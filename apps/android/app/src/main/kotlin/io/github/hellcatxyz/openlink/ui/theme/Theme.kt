@@ -137,6 +137,17 @@ fun isDark(preference: ThemePreference): Boolean = when (preference) {
 fun OpenLinkTheme(preference: ThemePreference, content: @Composable () -> Unit) {
     val dark = isDark(preference)
     val scheme: ColorScheme = if (dark) Dark else Light
+    // System bar icons follow the app theme, which can differ from the system theme.
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (!view.isInEditMode) {
+        androidx.compose.runtime.SideEffect {
+            val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+            androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
+    }
     CompositionLocalProvider(LocalOpenLinkColors provides if (dark) DarkExtra else LightExtra) {
         MaterialTheme(colorScheme = scheme, typography = Type, shapes = ShapeSet, content = content)
     }

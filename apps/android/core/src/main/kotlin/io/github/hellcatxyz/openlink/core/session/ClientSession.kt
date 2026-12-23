@@ -4,6 +4,7 @@ import io.github.hellcatxyz.openlink.core.framing.FrameErrorKind
 import io.github.hellcatxyz.openlink.core.framing.FrameException
 import io.github.hellcatxyz.openlink.core.framing.FrameReader
 import io.github.hellcatxyz.openlink.core.framing.FrameWriter
+import io.github.hellcatxyz.openlink.core.protocol.Capabilities
 import io.github.hellcatxyz.openlink.core.protocol.ConnState
 import io.github.hellcatxyz.openlink.core.protocol.DecodeResult
 import io.github.hellcatxyz.openlink.core.protocol.Envelope
@@ -74,6 +75,14 @@ public class ClientSession private constructor(
     /** Lifecycle state, ending with [SessionState.Closed]. */
     public val state: StateFlow<SessionState> = stateFlow.asStateFlow()
 
+    private val unpairedFlow = MutableStateFlow(false)
+
+    /**
+     * Becomes `true` when the PC sent `unpair`. A control signal, never dropped under event
+     * backpressure, and set before any later frame (such as `goodbye`) is processed.
+     */
+    public val peerUnpaired: StateFlow<Boolean> = unpairedFlow.asStateFlow()
+
     // Actor-owned state.
     private var conn = ConnState.AWAITING_HELLO
     private var receiveDeadline = 0L
@@ -105,6 +114,20 @@ public class ClientSession private constructor(
 
     /** Waits for the session to end. */
     public suspend fun awaitClosed(): CloseReason = result.await()
+
+    /**
+     * Sends a feature message or `unpair`. Dropped before the session is established and when the
+     * PC did not list the message's capability (specification §11).
+     */
+    public suspend fun send(message: Message) {
+        deliver(Input.SendCommand(message))
+    }
+
+    /** Sends `goodbye` with [reason] (for example `unpaired` or `disconnected`) and closes. */
+    public suspend fun closeWith(reason: GoodbyeReason): CloseReason {
+        deliver(Input.CloseWithCommand(reason))
+        return result.await()
+    }
 
     /** Queues [input] for the actor; `false` if the session already ended. */
     private suspend fun deliver(input: Input): Boolean = try {
@@ -196,6 +219,8 @@ public class ClientSession private constructor(
                 }
                 Input.PingCommand -> if (conn == ConnState.ESTABLISHED) sendPing()
                 Input.CloseCommand -> return close(null, GoodbyeReason.SHUTDOWN, CloseReason.LocalShutdown)
+                is Input.CloseWithCommand -> return close(null, input.reason, CloseReason.LocalShutdown)
+                is Input.SendCommand -> sendFeature(input.message)
             }
         }
         return CloseReason.LocalShutdown
@@ -255,6 +280,18 @@ public class ClientSession private constructor(
             }
             conn == ConnState.ESTABLISHED && message is Message.Error ->
                 notify(SessionEvent.PeerError(message.code, envelope.replyTo))
+            conn == ConnState.ESTABLISHED && message == Message.Unpair -> {
+                unpairedFlow.value = true
+                notify(SessionEvent.Received(message))
+            }
+            conn == ConnState.ESTABLISHED && (message is Message.DeviceInfo || message is Message.Battery) -> {
+                val capability = if (message is Message.DeviceInfo) Capabilities.DEVICE_INFO else Capabilities.BATTERY
+                if (capability in config.localHello.capabilities) {
+                    notify(SessionEvent.Received(message))
+                } else {
+                    send(Message.Error(ErrorCode.UNSUPPORTED_MESSAGE), envelope.id)
+                }
+            }
             // The decoder already rejects every other combination.
             else -> return close(
                 ErrorCode.INVALID_STATE to envelope.id,
@@ -263,6 +300,17 @@ public class ClientSession private constructor(
             )
         }
         return null
+    }
+
+    private fun sendFeature(message: Message) {
+        val peer = (stateFlow.value as? SessionState.Established)?.peer ?: return
+        val allowed = when (message) {
+            is Message.DeviceInfo -> Capabilities.DEVICE_INFO in peer.capabilities
+            is Message.Battery -> Capabilities.BATTERY in peer.capabilities
+            Message.Unpair -> true
+            else -> false
+        }
+        if (allowed) send(message, null)
     }
 
     /** Queues an informational event without waiting; drops it when the channel is full. */
@@ -359,12 +407,19 @@ public class ClientSession private constructor(
 
     private fun now(): Long = System.nanoTime()
 
-    /** Best effort: the socket may already be closed or reset. */
+    /**
+     * Best effort: the socket may already be closed or reset. TLS sockets are not half-closed:
+     * Conscrypt's `shutdownOutput()` sends no `close_notify` (spike S1), so the session waits for
+     * the PC's `close_notify` and then closes, which sends its own (specification §5 step 6).
+     */
     private fun shutdownOutputQuietly() {
+        if (socket is javax.net.ssl.SSLSocket) return
         try {
             socket.shutdownOutput()
         } catch (e: IOException) {
             // Nothing left to do on a broken socket.
+        } catch (e: UnsupportedOperationException) {
+            // Not supported by this socket type.
         }
     }
 
@@ -380,6 +435,8 @@ public class ClientSession private constructor(
         data object Tick : Input
         data object PingCommand : Input
         data object CloseCommand : Input
+        class CloseWithCommand(val reason: GoodbyeReason) : Input
+        class SendCommand(val message: Message) : Input
     }
 
     public companion object {

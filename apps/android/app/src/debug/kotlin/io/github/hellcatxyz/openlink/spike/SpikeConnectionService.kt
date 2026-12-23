@@ -183,6 +183,7 @@ class SpikeConnectionService : Service() {
                 when (event) {
                     is SessionEvent.PongReceived -> log.write("pong rtt=${event.rtt.inWholeMilliseconds}ms ${powerState()}")
                     is SessionEvent.PeerError -> log.write("peer error ${event.code}")
+                    is SessionEvent.Received -> log.write("received ${event.message.typeName}")
                 }
             }
         }
