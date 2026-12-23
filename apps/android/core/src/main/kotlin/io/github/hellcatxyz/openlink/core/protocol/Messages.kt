@@ -38,7 +38,8 @@ public enum class GoodbyeReason(public val wire: String) {
     PROTOCOL_ERROR("protocol_error"),
     UNSUPPORTED_VERSION("unsupported_version"),
     REPLACED("replaced"),
-    UNPAIRED("unpaired");
+    UNPAIRED("unpaired"),
+    DISCONNECTED("disconnected");
 
     public companion object {
         public fun fromWire(value: String): GoodbyeReason = entries.firstOrNull { it.wire == value } ?: SHUTDOWN
@@ -97,6 +98,105 @@ public sealed interface Message {
 
     public data class Goodbye(val reason: GoodbyeReason) : Message {
         override val typeName: String get() = "goodbye"
+    }
+
+    /** Phone to PC on a pairing connection (specification §8.2). */
+    public class PairRequest(proof: ByteArray) : Message {
+        public val proof: ByteArray = proof.copyOf()
+        override val typeName: String get() = "pair_request"
+
+        init {
+            require(proof.size == 32) { "proof length" }
+        }
+
+        override fun equals(other: Any?): Boolean = other is PairRequest && other.proof.contentEquals(proof)
+        override fun hashCode(): Int = proof.contentHashCode()
+        override fun toString(): String = "PairRequest(..)"
+    }
+
+    /** PC to phone after a valid proof. */
+    public class PairChallenge(nonce: ByteArray) : Message {
+        public val nonce: ByteArray = nonce.copyOf()
+        override val typeName: String get() = "pair_challenge"
+
+        init {
+            require(nonce.size == 16) { "nonce length" }
+        }
+
+        override fun equals(other: Any?): Boolean = other is PairChallenge && other.nonce.contentEquals(nonce)
+        override fun hashCode(): Int = nonce.contentHashCode()
+        override fun toString(): String = "PairChallenge(..)"
+    }
+
+    public data object PairAccepted : Message {
+        override val typeName: String get() = "pair_accepted"
+    }
+
+    public data class PairRejected(val reason: PairRejectReason) : Message {
+        override val typeName: String get() = "pair_rejected"
+    }
+
+    /** Either side in a trusted session: remove me from your trust store (§9). */
+    public data object Unpair : Message {
+        override val typeName: String get() = "unpair"
+    }
+
+    /** Phone to PC, capability `device_info` (§11.2). */
+    public data class DeviceInfo(
+        val model: String,
+        val manufacturer: String,
+        val osVersion: String,
+        val apiLevel: Int? = null,
+    ) : Message {
+        override val typeName: String get() = "device_info"
+
+        init {
+            require(model.utf8Length() in Limits.DEVICE_TEXT_LEN) { "model length" }
+            require(manufacturer.utf8Length() in Limits.DEVICE_TEXT_LEN) { "manufacturer length" }
+            require(osVersion.utf8Length() in Limits.KIND_LEN) { "os_version length" }
+            require(apiLevel == null || apiLevel in 1..Limits.MAX_API_LEVEL) { "api_level" }
+        }
+    }
+
+    /** Phone to PC, capability `battery` (§11.3). */
+    public data class Battery(val level: Int, val charging: Boolean, val plugged: PowerSource) : Message {
+        override val typeName: String get() = "battery"
+
+        init {
+            require(level in 0..100) { "level" }
+        }
+    }
+}
+
+/** Capability names (specification §11). */
+public object Capabilities {
+    public const val DEVICE_INFO: String = "device_info"
+    public const val BATTERY: String = "battery"
+}
+
+/** `pair_rejected.reason`. Unknown values decode as [INTERNAL]. */
+public enum class PairRejectReason(public val wire: String) {
+    USER_REJECTED("user_rejected"),
+    TIMEOUT("timeout"),
+    WINDOW_CLOSED("window_closed"),
+    INTERNAL("internal");
+
+    public companion object {
+        public fun fromWire(value: String): PairRejectReason = entries.firstOrNull { it.wire == value } ?: INTERNAL
+    }
+}
+
+/** `battery.plugged`. Unknown values decode as [UNKNOWN]. */
+public enum class PowerSource(public val wire: String) {
+    NONE("none"),
+    AC("ac"),
+    USB("usb"),
+    WIRELESS("wireless"),
+    DOCK("dock"),
+    UNKNOWN("unknown");
+
+    public companion object {
+        public fun fromWire(value: String): PowerSource = entries.firstOrNull { it.wire == value } ?: UNKNOWN
     }
 }
 

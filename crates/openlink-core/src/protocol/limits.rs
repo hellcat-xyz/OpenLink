@@ -32,3 +32,9 @@ pub const CAPABILITY_LEN: (usize, usize) = (1, 64);
 
 /// Maximum length of `error.message`, in UTF-8 bytes.
 pub const MAX_ERROR_MESSAGE_LEN: usize = 512;
+
+/// Maximum length of `device_info.model` and `device_info.manufacturer`, in UTF-8 bytes.
+pub const DEVICE_TEXT_LEN: usize = 64;
+
+/// Maximum `device_info.api_level`.
+pub const MAX_API_LEVEL: u64 = 1000;

@@ -1,3 +1,5 @@
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Map, Value, json};
 
 use super::envelope::Envelope;
@@ -33,6 +35,25 @@ pub fn encode_value(envelope: &Envelope) -> Value {
             Some(Value::Object(body))
         }
         Message::Goodbye(goodbye) => Some(json!({ "reason": goodbye.reason.as_str() })),
+        Message::PairRequest { proof } => Some(json!({ "proof": URL_SAFE_NO_PAD.encode(proof) })),
+        Message::PairChallenge { nonce } => Some(json!({ "nonce": URL_SAFE_NO_PAD.encode(nonce) })),
+        Message::PairAccepted | Message::Unpair => None,
+        Message::PairRejected { reason } => Some(json!({ "reason": reason.as_str() })),
+        Message::DeviceInfo(info) => {
+            let mut body = Map::new();
+            body.insert("model".into(), info.model.as_str().into());
+            body.insert("manufacturer".into(), info.manufacturer.as_str().into());
+            body.insert("os_version".into(), info.os_version.as_str().into());
+            if let Some(level) = info.api_level {
+                body.insert("api_level".into(), level.into());
+            }
+            Some(Value::Object(body))
+        }
+        Message::Battery(battery) => Some(json!({
+            "level": battery.level,
+            "charging": battery.charging,
+            "plugged": battery.plugged.as_str(),
+        })),
     };
     if let Some(body) = body {
         root.insert("body".into(), body);

@@ -3,10 +3,10 @@ use serde_json::{Map, Value};
 use super::envelope::{Envelope, MessageId};
 use super::error_code::ErrorCode;
 use super::json_check::{self, ScanError};
-use super::limits::{MAX_TYPE_LEN, PROTOCOL_VERSION};
+use super::limits::{MAX_API_LEVEL, MAX_TYPE_LEN, PROTOCOL_VERSION};
 use super::messages::{
-    BoundedString, Capabilities, Capability, DeviceKind, ErrorBody, Goodbye, GoodbyeReason, Hello,
-    Message, Platform,
+    Battery, BoundedString, Capabilities, Capability, DeviceInfo, DeviceKind, ErrorBody, Goodbye,
+    GoodbyeReason, Hello, Message, PairRejectReason, Platform, PowerSource,
 };
 
 /// The connection state that decides which messages are allowed (specification §5).
@@ -113,6 +113,13 @@ pub fn decode(payload: &[u8], state: ConnState) -> Result<Envelope, DecodeError>
             "pong" => object_or_empty(body).map(|_| Message::Pong),
             "error" => decode_error(body),
             "goodbye" => decode_goodbye(body),
+            "pair_request" => decode_pair_request(body),
+            "pair_challenge" => decode_pair_challenge(body),
+            "pair_accepted" => object_or_empty(body).map(|_| Message::PairAccepted),
+            "pair_rejected" => decode_pair_rejected(body),
+            "unpair" => object_or_empty(body).map(|_| Message::Unpair),
+            "device_info" => decode_device_info(body),
+            "battery" => decode_battery(body),
             _ => {
                 return Err(DecodeError::non_fatal(
                     UnsupportedMessage,
@@ -218,4 +225,79 @@ fn decode_goodbye(body: Option<&Value>) -> BodyResult<Message> {
     let obj = object_or_empty(body)?;
     let reason = GoodbyeReason::from_wire(required_str(obj, "reason")?);
     Ok(Message::Goodbye(Goodbye { reason }))
+}
+
+/// A base64url value without padding that decodes to exactly `N` bytes.
+fn fixed_bytes<const N: usize>(obj: &Map<String, Value>, key: &'static str) -> BodyResult<[u8; N]> {
+    use base64::Engine as _;
+    let text = required_str(obj, key)?;
+    // Reject before decoding so an oversized value costs nothing.
+    if text.len() != (N * 4).div_ceil(3) {
+        return Err((ErrorCode::MalformedMessage, key));
+    }
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(text)
+        .map_err(|_| (ErrorCode::MalformedMessage, key))?;
+    <[u8; N]>::try_from(bytes.as_slice()).map_err(|_| (ErrorCode::MalformedMessage, key))
+}
+
+fn decode_pair_request(body: Option<&Value>) -> BodyResult<Message> {
+    let obj = object_or_empty(body)?;
+    Ok(Message::PairRequest {
+        proof: fixed_bytes(obj, "proof")?,
+    })
+}
+
+fn decode_pair_challenge(body: Option<&Value>) -> BodyResult<Message> {
+    let obj = object_or_empty(body)?;
+    Ok(Message::PairChallenge {
+        nonce: fixed_bytes(obj, "nonce")?,
+    })
+}
+
+fn decode_pair_rejected(body: Option<&Value>) -> BodyResult<Message> {
+    let obj = object_or_empty(body)?;
+    Ok(Message::PairRejected {
+        reason: PairRejectReason::from_wire(required_str(obj, "reason")?),
+    })
+}
+
+fn decode_device_info(body: Option<&Value>) -> BodyResult<Message> {
+    let obj = object_or_empty(body)?;
+    let api_level = match obj.get("api_level") {
+        None => None,
+        Some(v) => Some(
+            v.as_u64()
+                .filter(|n| (1..=MAX_API_LEVEL).contains(n))
+                .and_then(|n| u32::try_from(n).ok())
+                .ok_or((ErrorCode::MalformedMessage, "api_level"))?,
+        ),
+    };
+    Ok(Message::DeviceInfo(DeviceInfo {
+        model: bounded(required_str(obj, "model")?, "model")?,
+        manufacturer: bounded(required_str(obj, "manufacturer")?, "manufacturer")?,
+        os_version: bounded(required_str(obj, "os_version")?, "os_version")?,
+        api_level,
+    }))
+}
+
+fn decode_battery(body: Option<&Value>) -> BodyResult<Message> {
+    let obj = object_or_empty(body)?;
+    let level = obj
+        .get("level")
+        .and_then(Value::as_u64)
+        .filter(|n| *n <= 100)
+        .and_then(|n| u8::try_from(n).ok())
+        .ok_or((ErrorCode::MalformedMessage, "level"))?;
+    let charging = obj
+        .get("charging")
+        .and_then(Value::as_bool)
+        .ok_or((ErrorCode::MalformedMessage, "charging"))?;
+    let plugged = required_str(obj, "plugged")?;
+    let _: Platform = bounded(plugged, "plugged")?;
+    Ok(Message::Battery(Battery {
+        level,
+        charging,
+        plugged: PowerSource::from_wire(plugged),
+    }))
 }

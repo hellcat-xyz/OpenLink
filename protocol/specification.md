@@ -23,8 +23,9 @@ The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 - TCP. The PC listens; the phone connects. There is no connection in the other direction.
 - TLS 1.3 only. Implementations MUST NOT negotiate TLS 1.2 or lower and MUST NOT fall back to plaintext.
 - Mutual authentication: both sides present a certificate. Section 7 defines verification.
-- ALPN: the client offers exactly `openlink/1`; the server MUST reject a handshake that does not select it. The ALPN value carries the protocol major version.
-- Implementations MUST check the negotiated ALPN value after the handshake and close the connection if it is not `openlink/1` (rustls completes a handshake when the client offers no ALPN at all).
+- ALPN: a trusted connection offers exactly `openlink/1`; a pairing-only connection offers exactly `openlink-pair/1` (§8.5). The PC selects its certificate verifier from the ClientHello's ALPN list before any certificate is verified. The ALPN value carries the protocol major version. ALPN states intent; it is not authorization: `openlink/1` admits only fingerprints in the trust set, `openlink-pair/1` only while a pairing window is open.
+- Implementations MUST check the negotiated ALPN value after the handshake and close the connection if it is not the one offered (rustls completes a handshake when the client offers no ALPN at all).
+- `CertificateVerify` uses only `ecdsa_secp256r1_sha256`. Android Keystore identity keys MUST allow digests `SHA-256` and `NONE`: Conscrypt signs with `NONEwithECDSA`, and a `SHA-256`-only key fails client authentication (spike S1, emulator and Samsung Galaxy A26).
 - 0-RTT early data MUST be disabled. The PC MUST NOT issue session tickets and MUST NOT store sessions (rustls: `send_tls13_tickets = 0`, `NoServerSessionStorage`), so every connection performs full certificate authentication. The phone cannot reliably disable client-side resumption on Android, and does not need to, because the server refuses it.
 - Cipher suites and key-exchange groups are the TLS library defaults for TLS 1.3. Hybrid post-quantum key exchange is used when both sides support it.
 
@@ -89,7 +90,7 @@ TCP connect ─► (M2: TLS handshake) ─► hello exchange ─► session ─�
 3. Before the peer's `hello`: a received `goodbye` closes the connection; any other message, including an unknown type, is fatal `invalid_state`.
 4. `hello` is validated in this order: first `body.protocol` alone; if it is missing, not an integer, or differs from the local major version, the side sends `error` (`unsupported_version`), then `goodbye` (`unsupported_version`), and closes. This lets a future version change the rest of `hello`. Then the remaining fields; any violation is **fatal** `malformed_message`, because a session cannot start without a valid `hello`.
 5. After both hellos are exchanged the connection is a session. A second `hello` is fatal `invalid_state`. Feature messages are allowed only for capabilities the **receiver** listed in its hello.
-6. Either side ends a session by sending `goodbye`, then closing its write half (TLS `close_notify` in M2). It waits up to 2 s for the peer to close, then closes the socket. Every write made while closing, including `error` and `goodbye`, shares this 2 s limit instead of the normal write timeout.
+6. Either side ends a session by sending `goodbye`, then closing its write half. Over TLS the PC sends `close_notify` and shuts down its write side; the phone does not half-close (Conscrypt's `shutdownOutput()` sends no `close_notify`), it waits for the PC's `close_notify` and then closes, which sends its own. Each side waits up to 2 s for the peer to close, then closes the socket. Every write made while closing, including `error` and `goodbye`, shares this 2 s limit instead of the normal write timeout. A TCP close without `close_notify` after `goodbye` is a normal end; before `goodbye` it is a possible truncation: anything in flight (for example a partly received message or transfer) MUST NOT be treated as complete.
 7. If a PC receives a new session from a device that already has one, the PC keeps the new session and closes the old one with `goodbye` (`replaced`). This makes reconnection after a silent network drop immediate. (*M2*; in M1 there is no device identity.)
 
 ### 5.1 Liveness
@@ -150,7 +151,9 @@ Reports a non-fatal problem with a received message, or precedes `goodbye` for f
 
 | Body field | Type | Required | Rules |
 |---|---|---|---|
-| `reason` | string | yes | `shutdown`, `idle_timeout`, `protocol_error`, `unsupported_version`, `replaced`, `unpaired`. Unknown values are treated as `shutdown`. |
+| `reason` | string | yes | `shutdown`, `idle_timeout`, `protocol_error`, `unsupported_version`, `replaced`, `unpaired`, `disconnected`. Unknown values are treated as `shutdown`. |
+
+`disconnected` means the user on the sending side ended this device's connection on purpose. A phone that receives it does not reconnect automatically to that PC until its own user asks; a PC that receives it shows the phone as disconnected by its user. `shutdown` (for example the PC app quitting) never stops automatic reconnection.
 
 ### 6.2 Error codes and handling
 
@@ -176,7 +179,7 @@ For a **non-fatal** condition the receiver replies with `error` and continues.
 | Item | Value |
 |---|---|
 | TCP connect, per address (phone) | 5 s |
-| TLS handshake (*M2*) | 10 s |
+| TLS handshake (*M2*) | 10 s; a socket read timeout used for it is cleared once the handshake completes |
 | Peer `hello` after transport established | 10 s |
 | Single frame write | 10 s; on expiry the connection is closed (closing the socket is how a blocked write is interrupted) |
 | Ping interval (phone, provisional, §5.1) | 30 s |
@@ -308,11 +311,13 @@ Phone side: `sent_request` (after sending `hello` and `pair_request`; accepts th
 
 Any other message, in either direction and in any state, is fatal `invalid_state`, including every feature message. Capabilities in a pairing-only `hello` are ignored, and the PC grants a newly paired device no permissions (*M4*: every per-device permission starts disabled).
 
-An interrupted pairing (§8.3) can leave the PC trusting a phone that pairs again. That phone's connection is classified as trusted, so the PC also accepts `pair_request` on a trusted connection, but only while the window is open and only as the phone's first message after its `hello`. The connection then follows the pairing-only rules from `awaiting_request` (the PC has already sent `hello`, so it sends only `pair_challenge`) and closes after the decision. A pairing phone always sends an empty `capabilities` list, so no feature message can be addressed to it on such a connection. In every other case `pair_*` messages are `invalid_state`. (*Provisional*: a separate ALPN value for pairing, selected before certificate verification with rustls' `Acceptor`, would make the intent explicit in the handshake. M2 decides this after spike S1.)
+Pairing always uses ALPN `openlink-pair/1` (decided after spike S1, D-23). The kind of a connection is fixed by the ALPN the PC selected: `openlink-pair/1` connections are pairing-only, also for a fingerprint that is already trusted (re-pairing after an interrupted pairing, §8.3), and `openlink/1` connections never carry `pair_*` messages: any `pair_*` message there is fatal `invalid_state`. A pairing phone sends an empty `capabilities` list.
+
+Every decision the user makes refers to one request: the PC identifies the request awaiting a decision, and a decision for any other request (replaced, expired, timed out or cancelled) is refused. Once the user accepted and the PC is writing its trust store, closing or expiring the window no longer cancels that request; it completes with `pair_accepted`, or with `pair_rejected` (`internal`) if the write fails.
 
 ## 9. Unpairing (*M2*)
 
-- `unpair` (empty body) may be sent by either side in a trusted session. The receiver removes the sender from its trust store, and the sender closes with `goodbye` (`unpaired`).
+- `unpair` (empty body) may be sent by either side in a trusted session. The receiver removes the sender from its trust store and closes the session with `goodbye` (`unpaired`); the sender waits for that close (or closes with `goodbye` `unpaired` itself after the 2 s grace). `unpair` is a control message: an implementation MUST NOT route it through a queue that can drop or reorder it behind the session's close, and the removal MUST be effective before the receiver processes any later frame of that session.
 - Revocation takes effect immediately. When a side removes a device locally, it first removes it from the in-memory trust set that the certificate verifier consults, then closes every active session with that device (`goodbye` `unpaired`), then persists the change. There is no window in which a revoked device can open a new session or keep an existing one.
 - If the devices are not connected, each side removes trust locally.
 - A PC that does not trust the phone's certificate aborts the handshake with the TLS alert `access_denied`. In TLS 1.3 the client may already consider its handshake complete, so the phone sees this alert on its first read, before the PC's `hello`. The alert is sent after the phone has verified the PC's pinned certificate, so it comes from the real PC. The phone treats `access_denied` before `hello` as "this PC no longer trusts this phone". After 3 consecutive such results it stops reconnecting to that PC and offers re-pairing or removal. Other failures (timeouts, resets) are retried with backoff.
@@ -321,6 +326,7 @@ An interrupted pairing (§8.3) can leave the PC trusting a phone that pairs agai
 
 - One owner per side (the engine on the PC, one repository on the phone) serializes every trust change. The in-memory trust set is authoritative for the certificate verifier; the file is its durable copy.
 - Every write replaces the whole store atomically: write a temporary file in the same directory, flush it to disk, then rename it over the old file (Windows `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH`; Android `AtomicFile`). A crash leaves either the old or the new store, never a partial one. The store carries a format version.
+- Trust mutations are totally ordered by a version taken inside the owner's critical section. A write records the version it persisted and clears only state belonging to that version or older. An addition whose device is removed while its write is in flight is dropped and the store is rewritten without it.
 - A store that cannot be read or parsed is not overwritten silently. The app moves it aside, starts with an empty trust set and tells the user that paired devices must be paired again.
 - **Adding trust** (pairing) is persisted before it takes effect: the PC writes before sending `pair_accepted`, the phone before closing. A failed write adds nothing (§8.3).
 - **Removing trust** takes effect before it is persisted (§9 order). If the write fails, the device stays removed from the in-memory set and its sessions stay closed, so it cannot connect while the app runs. The app shows that the removal was not saved, retries on every later trust change and on exit, and never reports the removal as done until a write succeeded. A restart with the removal still unsaved restores the device's trust; the warning says so.
@@ -346,17 +352,42 @@ An interrupted pairing (§8.3) can leave the PC trusting a phone that pairs agai
 
 ## 10. Discovery (*M2*)
 
-- The PC listens on a fixed default port (chosen in M2 after checking the IANA registry, configurable in settings). If that port is busy it uses an OS-assigned port and keeps using it across restarts. The port is part of the QR address list and the mDNS record.
-- The PC advertises a DNS-SD service over mDNS: type `_openlink._tcp.local.`, instance name `openlink-<first 8 characters of the PC device ID>`, the listening port, and TXT records `v=1` and `id=<PC device ID>`. No human-readable name, user name or app version is advertised; the phone shows the PC's name from its trust store. The `id` is a stable identifier visible to every device on the LAN, which can recognize the PC across networks (THREAT_MODEL T15).
+- The PC listens on TCP port 4716 by default (unassigned in the IANA registry, checked 2026-12-23). If that port is busy it uses an OS-assigned port. The port is part of the QR address list and the mDNS record.
+- The PC advertises a DNS-SD service over mDNS: type `_openlink._tcp.local.`, instance and host name `openlink-<first 8 characters of the PC device ID, lower case>` (`.local.`), the listening port, and TXT records `v=1` and `id=<PC device ID>`. PTR, SRV, TXT and address records use a TTL of 120 s so that a PC that crashed disappears quickly. It advertises only on interfaces that are up, not loopback, not virtual or tunnel adapters (Hyper-V, WSL, VMware, VirtualBox, Docker, VPNs), and that have a private IPv4 address (spike S2). No human-readable name, user name or app version is advertised; the phone shows the PC's name from its trust store. The `id` is a stable identifier visible to every device on the LAN, which can recognize the PC across networks (THREAT_MODEL T15).
 - The phone does not advertise.
 - Discovery data is unauthenticated. The phone uses it only to find addresses for PCs already in its trust store (matching `id`), then verifies the PC by its pinned fingerprint during TLS. A spoofed announcement can cause a failed connection attempt and nothing else.
 - When mDNS is unavailable (multicast filtering, client isolation), the phone tries the PC's last known addresses. The user can also enter an address manually.
 
-## 11. Capabilities (*M4 outline*)
+## 11. Capabilities
 
-Capabilities advertise what a side implements, not what the user has allowed. Per-device permissions are local policy enforced by the receiving side, which answers disallowed requests with `not_permitted`.
+Capabilities advertise what a side implements, not what the user has allowed. A feature message for capability X is sent only when the receiver listed X, and a receiver that did not list X answers it with `unsupported_message`. Per-device permissions are local policy enforced by the receiving side, which answers disallowed requests with `not_permitted` (*M4*).
 
-Reserved capability names for the initial release: `battery`, `device_info`, `notifications`, `notification_reply`, `files`, `clipboard`. Each is specified, with its messages, in the Milestone 4 spec.
+Reserved capability names for the initial release: `battery`, `device_info` (§11.2, §11.3), `notifications`, `notification_reply`, `files`, `clipboard` (specified in the Milestone 4 spec). Feature messages travel only in trusted sessions (`openlink/1`).
+
+### 11.2 `device_info` (phone → PC)
+
+Sent once after the session is established and again when a value changes.
+
+| Body field | Type | Required | Rules |
+|---|---|---|---|
+| `model` | string | yes | 1–64 bytes, e.g. `SM-A266B` |
+| `manufacturer` | string | yes | 1–64 bytes, e.g. `samsung` |
+| `os_version` | string | yes | 1–32 bytes, user-visible version, e.g. `17` |
+| `api_level` | integer | no | 1–1000 |
+
+The device's user-visible name is `hello.device_name`.
+
+### 11.3 `battery` (phone → PC)
+
+A full snapshot, sent after the session is established and when the level or charging state changes, at most once every 30 s for level-only changes. Charging-state changes are sent at once.
+
+| Body field | Type | Required | Rules |
+|---|---|---|---|
+| `level` | integer | yes | 0–100 |
+| `charging` | boolean | yes | Charging, or full while plugged in |
+| `plugged` | string | yes | 1–32 bytes: `none`, `ac`, `usb`, `wireless`, `dock`; unknown values are kept as `unknown` |
+
+A PC shows battery data only from the current session. After the session ends it shows none, never the last value as current.
 
 ### 11.1 Data connections (*M4 outline*)
 

@@ -1,6 +1,6 @@
 [package]
 name = "openlink-core"
-description = "OpenLink communication engine: protocol, sessions and transports"
+description = "OpenLink communication engine: protocol, sessions, TLS transport, pairing, trust and discovery"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,18 +8,29 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-# Plaintext TCP restricted to loopback addresses. Development and tests only (M1); removed from
-# production builds in M2. See protocol/specification.md §2.2.
+# Plaintext TCP restricted to loopback addresses. Development and tests only (specification §2.2);
+# never enabled by the desktop application.
 loopback-transport = ["tokio/net"]
 
 [dependencies]
-tokio = { workspace = true, features = ["io-util", "macros", "rt", "sync", "time"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 tokio-util = { workspace = true, features = ["codec", "rt"] }
 futures-util.workspace = true
 bytes.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+serde = { version = "1", features = ["derive"] }
+rustls = "0.23.49"
+tokio-rustls = "0.26.6"
+rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs"] }
+aws-lc-rs = "1"
+subtle = "2.6"
+zeroize = "1.9"
+base64 = "0.23"
+mdns-sd = "0.23.1"
+if-addrs = "0.15"
+atomicwrites = "0.4.4"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "test-util", "time"] }

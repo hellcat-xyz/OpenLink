@@ -302,6 +302,7 @@ async fn absent_consumers_do_not_affect_the_session() {
         events,
         state,
         cancel: _cancel,
+        peer_unpaired: _peer_unpaired,
     } = handle;
     drop(events);
     drop(state);

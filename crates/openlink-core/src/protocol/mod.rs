@@ -20,6 +20,7 @@ pub use envelope::{Envelope, MessageId};
 pub use error_code::ErrorCode;
 pub use frame::{FrameCodec, FrameError};
 pub use messages::{
-    BoundedString, Capabilities, DeviceKind, ErrorBody, Goodbye, GoodbyeReason, Hello, Message,
-    StringLimitError,
+    AppVersion, Battery, BoundedString, CAP_BATTERY, CAP_DEVICE_INFO, Capabilities, Capability,
+    DeviceInfo, DeviceKind, DeviceName, DeviceText, ErrorBody, Goodbye, GoodbyeReason, Hello,
+    Message, OsVersion, PairRejectReason, Platform, PowerSource, StringLimitError,
 };

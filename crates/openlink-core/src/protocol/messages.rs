@@ -172,6 +172,9 @@ pub enum GoodbyeReason {
     Replaced,
     /// The device was unpaired.
     Unpaired,
+    /// The user disconnected this device; the phone does not reconnect automatically until its
+    /// user asks (§5 step 6).
+    Disconnected,
 }
 
 impl GoodbyeReason {
@@ -184,6 +187,7 @@ impl GoodbyeReason {
             Self::UnsupportedVersion => "unsupported_version",
             Self::Replaced => "replaced",
             Self::Unpaired => "unpaired",
+            Self::Disconnected => "disconnected",
         }
     }
 
@@ -195,6 +199,7 @@ impl GoodbyeReason {
             "unsupported_version" => Self::UnsupportedVersion,
             "replaced" => Self::Replaced,
             "unpaired" => Self::Unpaired,
+            "disconnected" => Self::Disconnected,
             _ => Self::Shutdown,
         }
     }
@@ -207,7 +212,7 @@ pub struct Goodbye {
     pub reason: GoodbyeReason,
 }
 
-/// All message types defined for M1.
+/// All message types of protocol version 1.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Message {
     /// First message on every connection.
@@ -220,6 +225,29 @@ pub enum Message {
     Error(ErrorBody),
     /// Graceful close.
     Goodbye(Goodbye),
+    /// Phone to PC on a pairing connection: proof of the pairing secret (§8.2).
+    PairRequest {
+        /// HMAC-SHA256 proof.
+        proof: [u8; 32],
+    },
+    /// PC to phone after a valid proof: the nonce that completes the SAS input (§8.2).
+    PairChallenge {
+        /// 16 random bytes.
+        nonce: [u8; 16],
+    },
+    /// PC to phone: the user accepted and the PC stored the phone (§8.3).
+    PairAccepted,
+    /// PC to phone: pairing did not complete.
+    PairRejected {
+        /// Why.
+        reason: PairRejectReason,
+    },
+    /// Either side in a trusted session: remove me from your trust store (§9).
+    Unpair,
+    /// Phone to PC: device description (capability `device_info`, §11.2).
+    DeviceInfo(DeviceInfo),
+    /// Phone to PC: battery state (capability `battery`, §11.3).
+    Battery(Battery),
 }
 
 impl Message {
@@ -231,6 +259,145 @@ impl Message {
             Self::Pong => "pong",
             Self::Error(_) => "error",
             Self::Goodbye(_) => "goodbye",
+            Self::PairRequest { .. } => "pair_request",
+            Self::PairChallenge { .. } => "pair_challenge",
+            Self::PairAccepted => "pair_accepted",
+            Self::PairRejected { .. } => "pair_rejected",
+            Self::Unpair => "unpair",
+            Self::DeviceInfo(_) => "device_info",
+            Self::Battery(_) => "battery",
         }
     }
+
+    /// The capability a feature message belongs to, or `None` for core messages.
+    pub fn capability(&self) -> Option<&'static str> {
+        match self {
+            Self::DeviceInfo(_) => Some(CAP_DEVICE_INFO),
+            Self::Battery(_) => Some(CAP_BATTERY),
+            _ => None,
+        }
+    }
+
+    /// Whether this is one of the pairing messages, which only pairing connections carry.
+    pub fn is_pairing(&self) -> bool {
+        matches!(
+            self,
+            Self::PairRequest { .. }
+                | Self::PairChallenge { .. }
+                | Self::PairAccepted
+                | Self::PairRejected { .. }
+        )
+    }
+}
+
+/// Capability name of [`Message::DeviceInfo`].
+pub const CAP_DEVICE_INFO: &str = "device_info";
+/// Capability name of [`Message::Battery`].
+pub const CAP_BATTERY: &str = "battery";
+
+/// `pair_rejected.reason`. Unknown wire values decode as [`PairRejectReason::Internal`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PairRejectReason {
+    /// The user selected Reject.
+    UserRejected,
+    /// The user did not decide in time.
+    Timeout,
+    /// The pairing window closed or expired.
+    WindowClosed,
+    /// The PC failed, for example while writing its trust store.
+    Internal,
+}
+
+impl PairRejectReason {
+    /// Wire representation.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::UserRejected => "user_rejected",
+            Self::Timeout => "timeout",
+            Self::WindowClosed => "window_closed",
+            Self::Internal => "internal",
+        }
+    }
+
+    /// Parses a wire value with the `internal` fallback.
+    pub fn from_wire(value: &str) -> Self {
+        match value {
+            "user_rejected" => Self::UserRejected,
+            "timeout" => Self::Timeout,
+            "window_closed" => Self::WindowClosed,
+            _ => Self::Internal,
+        }
+    }
+}
+
+/// `device_info.model` and `device_info.manufacturer`.
+pub type DeviceText = BoundedString<1, { limits::DEVICE_TEXT_LEN }>;
+/// `device_info.os_version`.
+pub type OsVersion = BoundedString<1, { limits::KIND_LEN.1 }>;
+
+/// The `device_info` body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceInfo {
+    /// Model name, e.g. `SM-A266B`.
+    pub model: DeviceText,
+    /// Manufacturer, e.g. `samsung`.
+    pub manufacturer: DeviceText,
+    /// User-visible OS version, e.g. `17`.
+    pub os_version: OsVersion,
+    /// Android API level, if known.
+    pub api_level: Option<u32>,
+}
+
+/// `battery.plugged`. Unknown wire values decode as [`PowerSource::Unknown`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PowerSource {
+    /// Running on battery.
+    None,
+    /// AC charger.
+    Ac,
+    /// USB.
+    Usb,
+    /// Wireless charger.
+    Wireless,
+    /// Dock.
+    Dock,
+    /// A value this version does not know.
+    Unknown,
+}
+
+impl PowerSource {
+    /// Wire representation.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Ac => "ac",
+            Self::Usb => "usb",
+            Self::Wireless => "wireless",
+            Self::Dock => "dock",
+            Self::Unknown => "unknown",
+        }
+    }
+
+    /// Parses a wire value with the `unknown` fallback.
+    pub fn from_wire(value: &str) -> Self {
+        match value {
+            "none" => Self::None,
+            "ac" => Self::Ac,
+            "usb" => Self::Usb,
+            "wireless" => Self::Wireless,
+            "dock" => Self::Dock,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+/// The `battery` body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Battery {
+    /// Charge level, 0–100.
+    pub level: u8,
+    /// Whether the battery is charging (or full while plugged in).
+    pub charging: bool,
+    /// Power source.
+    pub plugged: PowerSource,
 }

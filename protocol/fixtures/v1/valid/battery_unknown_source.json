@@ -1,0 +1,14 @@
+{
+    "note":  "Unknown power sources decode as unknown.",
+    "state":  "established",
+    "payload":  "{\"type\":\"battery\",\"id\":6,\"body\":{\"level\":0,\"charging\":false,\"plugged\":\"solar\"}}",
+    "canonical":  {
+                      "type":  "battery",
+                      "id":  6,
+                      "body":  {
+                                   "level":  0,
+                                   "charging":  false,
+                                   "plugged":  "unknown"
+                               }
+                  }
+}

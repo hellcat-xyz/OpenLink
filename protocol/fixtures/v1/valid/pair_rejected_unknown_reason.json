@@ -1,0 +1,12 @@
+{
+    "note":  "Unknown reasons decode as internal.",
+    "state":  "established",
+    "payload":  "{\"type\":\"pair_rejected\",\"id\":3,\"body\":{\"reason\":\"solar_flare\"}}",
+    "canonical":  {
+                      "type":  "pair_rejected",
+                      "id":  3,
+                      "body":  {
+                                   "reason":  "internal"
+                               }
+                  }
+}

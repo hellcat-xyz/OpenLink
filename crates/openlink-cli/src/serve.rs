@@ -40,6 +40,9 @@ pub(crate) async fn run(port: u16) -> anyhow::Result<()> {
                 ServerEventKind::Session(SessionEvent::PeerError { code, .. }) => {
                     info!(%peer, %code, "peer reported error")
                 }
+                ServerEventKind::Session(SessionEvent::Received(message)) => {
+                    info!(%peer, r#type = message.type_name(), "message")
+                }
                 ServerEventKind::Closed { reason } => info!(%peer, ?reason, "session closed"),
             }
         }

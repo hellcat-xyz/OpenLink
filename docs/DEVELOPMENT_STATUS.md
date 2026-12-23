@@ -4,16 +4,60 @@ Single source of truth for progress, risks, open questions and recorded results.
 
 ## Current state
 
-- **Phase:** M1 (communication foundation) complete. It was verified locally on 2026-12-23, and the owner verified it on physical hardware the same day. M1.1 (reliability hardening) complete and verified locally on 2026-12-23. M2 not started.
-- **Code:**
-  - Rust engine `crates/openlink-core`: protocol, framing, session, and a loopback-only transport.
-  - Developer CLI `crates/openlink-cli`.
-  - Kotlin `apps/android/core`.
-  - A minimal Android test shell, `apps/android/app`, with no UI.
-  - Shared fixtures in `protocol/fixtures/v1`.
-- **Git:** M1 committed as `7ac6848`; M1.1 as local checkpoint commits on top of it. No pushes.
-- **Next step:** owner runs the physical-phone steps in `docs/spikes/S3-physical-phone-procedure.md` and reviews the M2.1 proposals below. Production TLS, pairing and discovery start only after the owner approves.
+- **Phase:** combined M2 + M3 in progress on `feat/m2-secure-connectivity`. M1 and M1.1 complete. M2.1 spikes complete; S1 verified on the physical Samsung Galaxy A26 (2026-12-23).
+- **Code:** `openlink-core` now contains the production TLS transport, identity, trust store, pairing, mDNS advertiser and PC engine; `apps/desktop` (Tauri 2) and the Compose app in `apps/android/app` exist (M3 phase A). The engine is not yet wired into either application.
+- **Git:** phase A `3a84bc2`; security corrections in the next checkpoint. No pushes.
+- **Next step:** see "M2 + M3 checklist" below.
 
+## M2 + M3 — Secure connectivity and application foundations (in progress)
+
+### Physical S1 run (owner, Samsung Galaxy A26 SM-A266B, Android 17, API 37)
+
+Report `target/spikes/s1-20261223-180357.log` (local). Run by the owner; the agent read the log.
+
+| Check | Result |
+|---|---|
+| Keystore ECDSA P-256 key security level | `tee` (hardware-backed); `getEncoded()` and `getFormat()` return null (not exportable through the API) |
+| StrongBox | Unavailable (`StrongBoxUnavailableException`) |
+| Key digests `SHA256` only | Client authentication fails |
+| Key digests `NONE` and `SHA256+NONE` | Handshake succeeds, `close_notify` received |
+| Negotiated | TLS 1.3, `TLS_AES_128_GCM_SHA256`, ALPN `openlink/1`; rustls chose secp384r1 after a HelloRetryRequest |
+| Enrollment, then trusted session (hello, close) | Accepted |
+| Unknown client identity | `access_denied` |
+| Wrong server pin | Rejected by the phone |
+| No client certificate | `certificate_required` |
+| Trusted certificate without its key | `decrypt_error` (BadSignature on the PC) |
+| Two-certificate chain | Rejected (ChainTooLong) |
+| Impostor server with the pinned certificate | Rejected (BAD_SIGNATURE on the phone) |
+| TLS 1.2-only client | `protocol_version` |
+| `openlink-pair/1` while the window is open | Accepted |
+| `openlink/1` from an unknown key while the window is open | `access_denied` |
+
+Still unverified on hardware: Wi-Fi discovery (NSD), real Doze with CPU suspend, Samsung app sleeping, Wi-Fi loss and roaming.
+
+### Review findings (independent static review), 2026-12-24
+
+| # | Finding | Verdict | Fix and evidence |
+|---|---|---|---|
+| A1 | `unpair` travelled through the lossy event channel; the supervisor's unbiased `select!` could see `Closed` before the queued `unpair` | Confirmed: explains the intermittent `unpair_from_the_phone_removes_trust` failure (unpair then goodbye) | `unpair` is now a control signal: a `watch` flag plus a hook that revokes in memory inside the session task before the next frame is read. `tests/control.rs` (full unread event channel, unpair+goodbye x20), engine tests for unpair+goodbye x10, reconnect after unpair, unpair during replacement, shutdown right after unpair, removal after restart. Stale `unpair` from an older pairing is ignored (per-device trust generation) |
+| A2 | Async trust writes: an addition in flight could re-insert a device the user removed meanwhile; any successful write cleared "removal not saved"; one task per scheduled save | Confirmed by reading the code (re-pair + forget race) | Every trust mutation bumps a version under the state lock; writes record the version they persisted and clear only flags for that version; additions are dropped (and the store rewritten) if the device was removed during the write; at most one queued background save. Tests `removal_during_a_trust_write_wins_over_the_addition`, `an_older_write_does_not_clear_a_newer_removal_flag` with a blockable, failing persistence |
+| A3 | `decide_pairing(accept)` applied to whatever request was pending; expiry during the trust write showed "Expired" for a pairing that succeeded | Confirmed | Decisions carry the request id from the snapshot and are refused when stale, replaced, expired, past the decision deadline or cancelled; an accepted request whose write is in flight completes; UI deadline and enforced deadline come from the same instant. Tests `stale_expired_cancelled_and_replaced_decisions_are_refused`, `decision_after_the_deadline_is_refused`, `cancelling_while_the_accepted_trust_is_written_completes_the_pairing` |
+| A4 | Snapshots built under the lock and published after it: concurrent publishers could publish out of order | Confirmed by construction | Snapshot `revision` assigned under the lock; `publish_ordered` refuses older revisions. Unit test `older_snapshot_never_replaces_newer` |
+| A5 | Trust store used `std::fs::rename` (no `MOVEFILE_WRITE_THROUGH`), contrary to §9.1 | Confirmed | `atomicwrites` 0.4.4 (MIT): temp file in the same directory, `sync_all`, `MoveFileExW(REPLACE_EXISTING | WRITE_THROUGH)`. Damaged store is moved aside and reported (test); identity errors are returned, never replaced (unit tests) |
+| A6 | Specification still described pairing on `openlink/1` | Confirmed | Spec §2.1, §5 step 6, §6.1, §6.3, §8.5, §9, §9.1, §10 and new §11.2/§11.3 updated with the S1 decisions; fixtures for every new message and a pairing proof/SAS vector computed independently with .NET HMACSHA256/SHA256 |
+
+### M2 + M3 checklist
+
+- [x] Production TLS (`transport/tls.rs`): TLS 1.3 only, separate ALPN verifiers chosen from the ClientHello, single certificate, SPKI pin, `CertificateVerify` checked by rustls, ALPN re-checked, no tickets, no early data, client resumption disabled, bounded handshake
+- [x] Identity type with load-or-create that never regenerates on storage errors (`identity.rs`); Windows Credential Manager store not yet wired
+- [x] Trust store with atomic write-through replace and damaged-store recovery (`trust.rs`)
+- [x] Pairing proof, SAS, QR payload (`pairing/`), Rust phone-side client for tests and CLI
+- [x] PC engine: listener with port fallback, limits (16 total, 8 handshaking, 4 pairing), pairing window, request-bound decisions, registry with re-check, replacement, revocation, unpair, device info and battery, ordered snapshots, mDNS advertiser
+- [x] Protocol messages `pair_*`, `unpair`, `device_info`, `battery`, goodbye `disconnected`, in Rust and Kotlin with shared fixtures
+- [ ] Desktop: Credential Manager key store, engine in the Tauri backend, typed IPC, pairing dialog with QR, devices, connected overview
+- [ ] Android: Keystore identity, TLS client in `:core`, pairing client, QR scanner, trust repository, NSD discovery, manual address, reconnection, foreground service, battery and device info
+- [ ] UI refinement (review items I1–I8), Android screens, visual QA
+- [ ] End-to-end pairing on a real LAN; packaging; documentation
 ## M2.1 — Feasibility spikes (emulator and PC done; physical phone pending)
 
 Experimental code is isolated: Rust in `spikes/` (workspace members, never shipped), Android in the `:app` **debug** source set and instrumented tests. Production crates and `:core` are unchanged unless noted.

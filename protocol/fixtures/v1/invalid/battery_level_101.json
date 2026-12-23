@@ -1,0 +1,10 @@
+{
+    "note":  "Level above 100.",
+    "state":  "established",
+    "payload":  "{\"type\":\"battery\",\"id\":6,\"body\":{\"level\":101,\"charging\":false,\"plugged\":\"none\"}}",
+    "expect":  {
+                   "code":  "malformed_message",
+                   "fatal":  false,
+                   "reply_to":  6
+               }
+}

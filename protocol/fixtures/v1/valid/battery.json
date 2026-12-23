@@ -1,0 +1,14 @@
+{
+    "note":  "Charging on USB.",
+    "state":  "established",
+    "payload":  "{\"type\":\"battery\",\"id\":6,\"body\":{\"level\":73,\"charging\":true,\"plugged\":\"usb\"}}",
+    "canonical":  {
+                      "type":  "battery",
+                      "id":  6,
+                      "body":  {
+                                   "level":  73,
+                                   "charging":  true,
+                                   "plugged":  "usb"
+                               }
+                  }
+}
