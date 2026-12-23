@@ -1,0 +1,9 @@
+{
+  "note": "Duplicate hello field: the earlier unpaired surrogate is rejected; the frame error carries no reply_to.",
+  "state": "awaiting_hello",
+  "payload": "{\"type\":\"hello\",\"id\":1,\"body\":{\"protocol\":1,\"app_version\":\"0.1.0\",\"device_name\":\"\\udfff\",\"device_name\":\"ok\",\"device_kind\":\"desktop\",\"platform\":\"windows\",\"capabilities\":[]}}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

@@ -104,8 +104,8 @@ public object ProtocolCodec {
         } catch (e: IllegalArgumentException) {
             fatal(ErrorCode.MALFORMED_FRAME, null, "not JSON")
         }
-        if (root !is JsonObject || !JsonCheck.isStrict(root)) {
-            fatal(ErrorCode.MALFORMED_FRAME, null, "not a strict JSON object")
+        if (root !is JsonObject) {
+            fatal(ErrorCode.MALFORMED_FRAME, null, "not a JSON object")
         }
 
         // `id` first, so later envelope errors can name the message.

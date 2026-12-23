@@ -1,0 +1,9 @@
+{
+  "note": "An unquoted key, even one spelled like a literal.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,true:1}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

@@ -49,9 +49,10 @@ The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 - The payload is one JSON object (RFC 8259) encoded as strict UTF-8 without a byte-order mark. Receivers MUST reject, as `malformed_frame`:
   - invalid UTF-8 (decoders MUST NOT substitute replacement characters);
   - string escapes that produce unpaired surrogates (for example `"\ud800"`), anywhere in the payload, including ignored fields;
+  - tokens that are not RFC 8259 literals or numbers (`NaN`, `Infinity`, `01`, `1.`, `+1`, unquoted text), and numbers outside the IEEE 754 double range (`1e400`). Underflow to zero (`1e-400`) is allowed;
   - nesting deeper than 32 levels of objects and arrays, counted before full parsing so that deep input cannot exhaust the stack;
   - a top-level value that is not an object.
-- Duplicate keys: senders MUST NOT emit them. Receivers parse the payload into a generic JSON tree first, where the last occurrence of a key wins, and only then decode typed values.
+- Duplicate keys: senders MUST NOT emit them. Receivers do not reject them, but every occurrence MUST be valid under the rules above, including occurrences that a later one overrides. `{"x":NaN,"x":1}` is `malformed_frame`. Only after that check does the last occurrence win, in the generic JSON tree from which typed values are decoded. A well-formed earlier value of the wrong type does not matter: `{"id":"x","id":1}` has `id` 1. Implementations whose parser keeps only the last occurrence MUST validate the raw payload before parsing (the Kotlin implementation scans tokens; serde_json validates every occurrence while parsing).
 - Frames are written atomically from the protocol's point of view: a sender never interleaves bytes of two frames.
 
 ## 4. Message envelope (*M1*)

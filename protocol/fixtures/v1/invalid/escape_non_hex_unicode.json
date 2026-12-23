@@ -1,0 +1,9 @@
+{
+  "note": "A \\u escape with a non-hex digit.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"x\":\"\\u12G4\"}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

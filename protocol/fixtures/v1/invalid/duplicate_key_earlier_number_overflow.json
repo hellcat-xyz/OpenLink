@@ -1,0 +1,9 @@
+{
+  "note": "Duplicate key: an earlier number outside the double range is rejected.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"x\":1e400,\"x\":1}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

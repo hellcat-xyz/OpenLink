@@ -1,0 +1,9 @@
+{
+  "note": "Hexadecimal numbers are not JSON.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"x\":0x10}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

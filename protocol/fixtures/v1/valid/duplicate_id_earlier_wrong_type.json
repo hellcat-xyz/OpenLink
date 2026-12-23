@@ -1,0 +1,9 @@
+{
+  "note": "Duplicate id: every value is well-formed JSON, so the last occurrence wins even though the earlier one is a string.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":\"x\",\"id\":1}",
+  "canonical": {
+    "type": "ping",
+    "id": 1
+  }
+}

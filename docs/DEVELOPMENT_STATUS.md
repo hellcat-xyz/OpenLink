@@ -33,7 +33,7 @@ Source review of the issues reported by the independent static review. Each find
 | 3c | Kotlin reader catches only `IOException`; any other throwable kills it without telling the actor. | Confirmed | Fixed: `RuntimeException` becomes `ReadFailed`. Test `unexpected exception while reading closes everything` |
 | 3d | Kotlin write watchdog: the `writeTimedOut` flag is set by the watchdog even when the write finishes at the same moment, and the write path does not check who won. The outcome depends on timing. | Confirmed (race) | Fixed: per-write `AtomicInteger` outcome decided by one compare-and-set; the loser defers to the winner. Tests `write completing after its limit is a write timeout`, `writes within their limit are not affected by the watchdog` |
 | 3e | Kotlin `ClientSession.start`: if the constructor throws (closed socket), the socket the session should own is not closed. | Confirmed | Fixed. Test `start closes the socket when the session cannot be created` |
-| 4a | Duplicate keys: serde_json parses every value before the last one wins, so `{"x":NaN,"x":1}` is `malformed_frame` in Rust. Kotlin validates strictness after parsing, on the tree where the earlier value is already gone, and accepts it. Same for unpaired surrogates and `1e400` in an overridden value. | Confirmed | Pending |
+| 4a | Duplicate keys: serde_json parses every value before the last one wins, so `{"x":NaN,"x":1}` is `malformed_frame` in Rust. Kotlin validates strictness after parsing, on the tree where the earlier value is already gone, and accepts it. Same for unpaired surrogates and `1e400` in an overridden value. | Confirmed: 15 of the new fixtures were accepted by the M1 Kotlin decoder | Fixed: one documented policy (specification §3): every occurrence must be valid, then the last wins. This is what serde_json already did, so Rust behavior is unchanged. Kotlin now validates tokens on the raw payload (`JsonCheck.scan`) instead of walking the parsed tree |
 | 5a | `rust-toolchain.toml` uses the floating `stable` channel. | Confirmed | Pending |
 | 5b | README says "JDK 17+" while only JDK 25 (JBR 25.0.4 locally, Temurin 25 in CI) was ever tested. | Confirmed | Pending |
 | 6 | M2 security clarifications (pairing states, deadlines, trust-store persistence, crash recovery, revocation races, pre-pairing feature access). | Docs | Pending |
@@ -116,6 +116,17 @@ Later, not blocking: Android distribution channels (GitHub releases, F-Droid, Go
 All manual checks are done; see "Owner manual verification" below. The only check still open is the first CI run on GitHub, after the owner pushes.
 
 ## Recorded results
+
+### 2026-12-23 — M1.1 group 3: duplicate keys and JSON boundary cases
+
+34 new fixtures: 29 invalid (`duplicate_*`, `number_*`, `escape_*`, `literal_uppercase`, `unquoted_key_*`, `whitespace_*`) and 5 valid (`duplicate_id_earlier_wrong_type`, `duplicate_body_earlier_null`, `duplicate_key_earlier_surrogate_pair`, `escaped_control_characters`, `number_exponent_forms`). Totals: 25 valid, 94 invalid, 14 frames.
+
+| Command | Exit | Result |
+|---|---|---|
+| `cargo test -p openlink-core --test fixtures`, unchanged Rust decoder | 0 | all new fixtures matched serde_json's behavior, so the expectations describe the existing Rust behavior |
+| `gradlew :core:test --tests *FixtureTest*`, M1 Kotlin decoder | 1 | 15 invalid fixtures decoded successfully: every duplicate-key case, including `duplicate_id_earlier_nan`, `duplicate_type_earlier_surrogate` and `duplicate_hello_field_earlier_surrogate` |
+| Same, after the fix | 0 | all fixtures pass; the random-input test has extra fragments for the scanner (escapes, surrogates, numbers, duplicate keys) |
+| `cargo fmt --all --check` | 0 | clean |
 
 ### 2026-12-23 — M1.1 group 2: Kotlin session cleanup, backpressure and timer
 

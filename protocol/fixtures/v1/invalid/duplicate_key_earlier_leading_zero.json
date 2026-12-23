@@ -1,0 +1,9 @@
+{
+  "note": "Duplicate key: an earlier number with a leading zero is rejected.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"x\":01,\"x\":1}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

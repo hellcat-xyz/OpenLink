@@ -1,0 +1,9 @@
+{
+  "note": "Literals are lower case.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"x\":True}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

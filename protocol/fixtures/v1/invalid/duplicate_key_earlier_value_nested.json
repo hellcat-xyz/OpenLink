@@ -1,0 +1,9 @@
+{
+  "note": "Duplicate key: an invalid number nested inside an earlier, overridden body is rejected.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"body\":{\"a\":[1,NaN]},\"body\":{}}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

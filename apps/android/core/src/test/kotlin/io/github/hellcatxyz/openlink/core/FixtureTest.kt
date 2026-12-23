@@ -39,7 +39,11 @@ class FixtureTest {
     @Test
     fun `decoder never throws on random input`() {
         val random = Random(20261223)
-        val fragments = listOf("{", "}", "[", "]", "\"", ":", ",", "type", "id", "body", "hello", "ping", "1", "-", "e", "\\u", "d800", "null", "true", " ", "\u00e9")
+        val fragments = listOf(
+            "{", "}", "[", "]", "\"", ":", ",", "type", "id", "body", "hello", "ping", "1", "-", "e", "\\u", "d800", "null", "true", " ", "\u00e9",
+            // Paths of the lexical scan: escapes, surrogate pairing, numbers, duplicate keys.
+            "\\", "\\ud83d\\ude00", "\\udc00", "dc00", "00", "NaN", "1e400", ".", "+", "0x", "\"x\":1,\"x\":", "\u00a0", "\u000c",
+        )
         repeat(10_000) { i ->
             val bytes = if (i % 2 == 0) {
                 Random(random.nextLong()).nextBytes(random.nextInt(0, 512))

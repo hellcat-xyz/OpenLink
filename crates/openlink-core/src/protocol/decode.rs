@@ -70,7 +70,8 @@ pub fn decode(payload: &[u8], state: ConnState) -> Result<Envelope, DecodeError>
         DecodeError::fatal(MalformedFrame, None, detail)
     })?;
     // serde_json rejects invalid UTF-8, unpaired surrogate escapes, non-object roots and numbers
-    // outside the f64 range. Duplicate keys resolve to the last occurrence.
+    // outside the f64 range. It parses and validates every occurrence of a repeated key before the
+    // last one wins (specification §3); the Kotlin decoder scans tokens to get the same result.
     let root: Map<String, Value> = serde_json::from_slice(payload)
         .map_err(|_| DecodeError::fatal(MalformedFrame, None, "not a strict JSON object"))?;
 
