@@ -1,0 +1,30 @@
+[package]
+name = "spike-s1-tls"
+description = "M2.1 spike S1: rustls TLS 1.3 mutual authentication with SPKI pinning. Experimental; never shipped."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+openlink-core.workspace = true
+rustls = "0.23.49"
+tokio-rustls = "0.26.6"
+rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs"] }
+aws-lc-rs = "1"
+subtle = "2.6"
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+clap.workspace = true
+
+[dev-dependencies]
+futures-util.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

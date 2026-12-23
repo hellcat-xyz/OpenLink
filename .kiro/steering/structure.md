@@ -26,6 +26,7 @@ OpenLink/
 ├─ protocol/
 │  ├─ specification.md        Normative wire protocol
 │  └─ fixtures/v1/            Shared conformance vectors (valid/, invalid/, frames/)
+├─ spikes/                    Feasibility experiments (workspace members, never shipped), e.g. s1-tls
 ├─ scripts/                   Developer and CI scripts (PowerShell), e.g. interop.ps1
 ├─ docs/                      ARCHITECTURE, DECISIONS, THREAT_MODEL, DEVELOPMENT_STATUS
 ├─ .kiro/steering/            Agent steering (product, tech, structure, security, design-system)

@@ -12,7 +12,17 @@ Single source of truth for progress, risks, open questions and recorded results.
   - A minimal Android test shell, `apps/android/app`, with no UI.
   - Shared fixtures in `protocol/fixtures/v1`.
 - **Git:** M1 committed as `7ac6848`; M1.1 as local checkpoint commits on top of it. No pushes.
-- **Next step:** owner review of M1.1, including a rerun of `scripts\interop.ps1 -Android` on the physical phone. M2 starts only after the owner approves it.
+- **Next step:** M2.1 feasibility spikes S1–S3 (in progress, see below). Production TLS, pairing and discovery start only after the owner approves the spike results.
+
+## M2.1 — Feasibility spikes (in progress)
+
+Experimental code is isolated: Rust in `spikes/` (workspace members, never shipped), Android in the `:app` **debug** source set and instrumented tests. Production crates and `:core` are unchanged unless noted.
+
+| Spike | Question | Status |
+|---|---|---|
+| S1 | Can a non-exportable Android Keystore ECDSA P-256 key authenticate the phone to a rustls TLS 1.3 server with SPKI pinning in both directions, with `CertificateVerify` really checked, unauthorized/missing/wrong identities rejected, `close_notify` handled, and no plaintext fallback? Which key digests does Conscrypt need? Pairing: separate ALPN or pairing states? | **Emulator verified; physical phone pending.** All checks pass (`docs/spikes/S1-keystore-mutual-tls.md`). Findings: Keystore key needs digest `NONE` (with `SHA256`); Conscrypt `shutdownOutput()` sends FIN without `close_notify`; rustls picks secp384r1 with a HelloRetryRequest for Conscrypt. Recommended: separate pairing ALPN `openlink-pair/1` |
+| S2 | Can `mdns-sd` advertise and browse on Windows next to the Windows mDNS responder (UDP 5353 shared), on the right interfaces, with cleanup on exit, and what do Windows Firewall and missing multicast do to it? | Pending |
+| S3 | What does Android 17 require for a persistent LAN connection (`connectedDevice` foreground service, `ACCESS_LOCAL_NETWORK`), and what happens to the connection and phone-side heartbeat timers in background, screen lock, Doze, network changes and Samsung battery management? | Pending |
 
 ## M1.1 — Reliability hardening (complete)
 
@@ -123,6 +133,17 @@ Later, not blocking: Android distribution channels (GitHub releases, F-Droid, Go
 All manual checks are done; see "Owner manual verification" below. The only check still open is the first CI run on GitHub, after the owner pushes.
 
 ## Recorded results
+
+### 2026-12-23 — M2.1 spike S1 (emulator)
+
+| Command | Exit | Result |
+|---|---|---|
+| `cargo test -p spike-s1-tls` | 0 | 21 passed: `tls` 16, `pairing_alpn` 5 |
+| `scripts\spike-s1.ps1` on `Medium_Phone_API_37.0` (API 37) | 0 | `S1KeystoreTlsTest` 3/3. Report: `target/spikes/s1-20261223-170704.log` (local, not committed). Earlier runs on the same day found the digest and key-exchange results recorded in the S1 report |
+| `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings` | 0 | clean |
+| `cargo test --workspace --all-features` | 0 | 74 passed (53 existing + 21 spike) |
+
+New Rust dependencies, used only by `spikes/s1-tls`: rustls 0.23.49, tokio-rustls 0.26.6, rcgen 0.14.12 (aws-lc-rs backend, no `ring`), aws-lc-rs 1.20.0, subtle 2.6.1, and their transitive dependencies (all MIT/Apache-2.0/ISC/BSD-3; aws-lc-sys also OpenSSL). These are the versions from the 2026-12-23 dependency build check. Production crates do not depend on them yet.
 
 ### 2026-12-23 — M1.1 final verification (pinned toolchain)
 
