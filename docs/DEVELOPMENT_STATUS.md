@@ -4,17 +4,17 @@ Single source of truth for progress, risks, open questions and recorded results.
 
 ## Current state
 
-- **Phase:** M1 (communication foundation) complete. It was verified locally on 2026-12-23, and the owner verified it on physical hardware the same day. M2 not started.
+- **Phase:** M1 (communication foundation) complete. It was verified locally on 2026-12-23, and the owner verified it on physical hardware the same day. M1.1 (reliability hardening) complete and verified locally on 2026-12-23. M2 not started.
 - **Code:**
   - Rust engine `crates/openlink-core`: protocol, framing, session, and a loopback-only transport.
   - Developer CLI `crates/openlink-cli`.
   - Kotlin `apps/android/core`.
   - A minimal Android test shell, `apps/android/app`, with no UI.
   - Shared fixtures in `protocol/fixtures/v1`.
-- **Git:** M1 committed as `7ac6848`. M1.1 adds local checkpoint commits per verified group. No pushes.
-- **Next step:** M1.1 reliability hardening (in progress, see below). M2 starts only after the owner approves it.
+- **Git:** M1 committed as `7ac6848`; M1.1 as local checkpoint commits on top of it. No pushes.
+- **Next step:** owner review of M1.1, including a rerun of `scripts\interop.ps1 -Android` on the physical phone. M2 starts only after the owner approves it.
 
-## M1.1 — Reliability hardening (in progress)
+## M1.1 — Reliability hardening (complete)
 
 Source review of the issues reported by the independent static review. Each finding was checked against the code before changing it.
 
@@ -34,9 +34,16 @@ Source review of the issues reported by the independent static review. Each find
 | 3d | Kotlin write watchdog: the `writeTimedOut` flag is set by the watchdog even when the write finishes at the same moment, and the write path does not check who won. The outcome depends on timing. | Confirmed (race) | Fixed: per-write `AtomicInteger` outcome decided by one compare-and-set; the loser defers to the winner. Tests `write completing after its limit is a write timeout`, `writes within their limit are not affected by the watchdog` |
 | 3e | Kotlin `ClientSession.start`: if the constructor throws (closed socket), the socket the session should own is not closed. | Confirmed | Fixed. Test `start closes the socket when the session cannot be created` |
 | 4a | Duplicate keys: serde_json parses every value before the last one wins, so `{"x":NaN,"x":1}` is `malformed_frame` in Rust. Kotlin validates strictness after parsing, on the tree where the earlier value is already gone, and accepts it. Same for unpaired surrogates and `1e400` in an overridden value. | Confirmed: 15 of the new fixtures were accepted by the M1 Kotlin decoder | Fixed: one documented policy (specification §3): every occurrence must be valid, then the last wins. This is what serde_json already did, so Rust behavior is unchanged. Kotlin now validates tokens on the raw payload (`JsonCheck.scan`) instead of walking the parsed tree |
-| 5a | `rust-toolchain.toml` uses the floating `stable` channel. | Confirmed | Pending |
-| 5b | README says "JDK 17+" while only JDK 25 (JBR 25.0.4 locally, Temurin 25 in CI) was ever tested. | Confirmed | Pending |
-| 6 | M2 security clarifications (pairing states, deadlines, trust-store persistence, crash recovery, revocation races, pre-pairing feature access). | Docs | Pending |
+| 5a | `rust-toolchain.toml` uses the floating `stable` channel. | Confirmed | Fixed: pinned to `1.100.1` (D-22 supersedes the D-21 choice); CI runs `rustup toolchain install`. Dependency locks unchanged; no dependency added or upgraded |
+| 5b | README says "JDK 17+" while only JDK 25 (JBR 25.0.4 locally, Temurin 25 in CI) was ever tested. | Confirmed | Fixed: README lists the verified Rust, JDK, Android SDK parts and device levels |
+| 6 | M2 security clarifications (pairing states, deadlines, trust-store persistence, crash recovery, revocation races, pre-pairing feature access). | Docs | Done: specification §8.2, §8.4 deadlines, §8.5 connection states, §9.1 persistence, §9.2 races, §9.3 crash recovery; THREAT_MODEL T5, T19–T21. Not implemented (M2) |
+
+Remaining limitations:
+- Cancellation (Rust) and a `close()` request (Kotlin) wait for a write that is already in progress, at most the 10 s write timeout. Interrupting it would leave the stream inside a frame, so `goodbye` could no longer be sent.
+- The loopback server forwards `Established` and `Closed` to its `ServerEvent` channel with `try_send`, so a full channel drops them. Only the CLI log consumes them; connection limits use each session's `watch` state. The M2 engine facade needs a reliable per-device state of its own.
+- Kotlin `shutdownOutput()` catches only `IOException`. Android's `SSLSocket` throws `UnsupportedOperationException` there, which the actor would now report as `CloseReason.Internal`. M2 must close TLS with `close_notify` instead (specification §5 step 6).
+- §8.5 allows `pair_request` on a trusted connection for re-pairing. The alternative, a separate pairing ALPN value, is open until spike S1.
+- The instrumented tests ran on the API 37 emulator only, not on the physical phone, after these changes.
 
 ## Roadmap
 
@@ -116,6 +123,20 @@ Later, not blocking: Android distribution channels (GitHub releases, F-Droid, Go
 All manual checks are done; see "Owner manual verification" below. The only check still open is the first CI run on GitHub, after the owner pushes.
 
 ## Recorded results
+
+### 2026-12-23 — M1.1 final verification (pinned toolchain)
+
+Toolchain: Rust 1.100.1 from `rust-toolchain.toml` (installed with `rustup toolchain install`; rustup updated itself from 1.29.3 to 1.29.4 while doing so). JDK: JBR 25.0.4.1.
+
+| Command (from repo root unless noted) | Exit | Duration | Result |
+|---|---|---|---|
+| `cargo fmt --all --check` | 0 | 0.8 s | clean |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | 0 | 1.8 s | no warnings |
+| `cargo test --workspace --all-features` with `PROPTEST_CASES=10000` | 0 | 116.6 s | 53 passed, 0 failed, 0 ignored. Unit 10, `fixtures` 7 (89 s, proptest), `load` 6, `server` 6, `session` 24 |
+| `apps/android: gradlew :core:test :app:assembleDebug --rerun-tasks` | 0 | 17 s | 29 passed: `FixtureTest` 3, `FramingTest` 5, `SessionReliabilityTest` 10, `SessionTest` 11. APK built |
+| `scripts\interop.ps1 -Android` | 0 | 20 s | JVM `RustServerInteropTest` 6/6. Instrumented `LoopbackInteropTest` 2/2 on `Medium_Phone_API_37.0` (API 37, emulator-5554): shared fixtures (including the 34 new ones) on the Android runtime, and hello + 3 pings against the Rust server |
+
+No `openlink-cli` process remained after the interop run. The emulator was started for this run and shut down afterwards. The physical Samsung Galaxy A26 was not connected, so the instrumented tests were not repeated on it.
 
 ### 2026-12-23 — M1.1 group 3: duplicate keys and JSON boundary cases
 

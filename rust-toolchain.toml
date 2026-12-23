@@ -1,3 +1,4 @@
 [toolchain]
-channel = "stable"
+# The version verified in docs/DEVELOPMENT_STATUS.md. Update it deliberately, with a full test run.
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]
