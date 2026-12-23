@@ -21,7 +21,7 @@ Experimental code is isolated: Rust in `spikes/` (workspace members, never shipp
 | Spike | Question | Status |
 |---|---|---|
 | S1 | Can a non-exportable Android Keystore ECDSA P-256 key authenticate the phone to a rustls TLS 1.3 server with SPKI pinning in both directions, with `CertificateVerify` really checked, unauthorized/missing/wrong identities rejected, `close_notify` handled, and no plaintext fallback? Which key digests does Conscrypt need? Pairing: separate ALPN or pairing states? | **Emulator verified; physical phone pending.** All checks pass (`docs/spikes/S1-keystore-mutual-tls.md`). Findings: Keystore key needs digest `NONE` (with `SHA256`); Conscrypt `shutdownOutput()` sends FIN without `close_notify`; rustls picks secp384r1 with a HelloRetryRequest for Conscrypt. Recommended: separate pairing ALPN `openlink-pair/1` |
-| S2 | Can `mdns-sd` advertise and browse on Windows next to the Windows mDNS responder (UDP 5353 shared), on the right interfaces, with cleanup on exit, and what do Windows Firewall and missing multicast do to it? | Pending |
+| S2 | Can `mdns-sd` advertise and browse on Windows next to the Windows mDNS responder (UDP 5353 shared), on the right interfaces, with cleanup on exit, and what do Windows Firewall and missing multicast do to it? | **PC side verified; phone discovery pending.** Coexists with `dnscache` in both directions (`docs/spikes/S2-windows-mdns.md`). Needs interface filtering (loopback and VMware adapters used by default), short TTLs (stale records after a crash), and a timeout-based fallback (no error without multicast). Windows DNS-SD API works but can only advertise the computer name. Keep mdns-sd |
 | S3 | What does Android 17 require for a persistent LAN connection (`connectedDevice` foreground service, `ACCESS_LOCAL_NETWORK`), and what happens to the connection and phone-side heartbeat timers in background, screen lock, Doze, network changes and Samsung battery management? | Pending |
 
 ## M1.1 — Reliability hardening (complete)
@@ -133,6 +133,18 @@ Later, not blocking: Android distribution channels (GitHub releases, F-Droid, Go
 All manual checks are done; see "Owner manual verification" below. The only check still open is the first CI run on GitHub, after the owner pushes.
 
 ## Recorded results
+
+### 2026-12-23 — M2.1 spike S2 (PC only)
+
+| Command | Exit | Result |
+|---|---|---|
+| `scripts\spike-s2.ps1` | 0 | All PC scenarios ran; report `target/spikes/s2-*.log` (local). Results in `docs/spikes/S2-windows-mdns.md` |
+| `spike-s2-mdns win-advertise --host openlink-….local [--ip4 <Wi-Fi IP>]` + `browse` + `Resolve-DnsName` | 0 | Service found, host not resolvable in both variants |
+| `cargo clippy -p spike-s2-mdns -- -D warnings` | 0 | clean |
+
+Observation for the owner: Windows Defender Firewall now has two inbound Allow rules for `target\debug\spike-s2-mdns.exe` on the **Public** profile, created by Windows' firewall prompt during the run. The agent did not create or change firewall rules. Remove them when the spikes are done (Windows Security → Allow an app through firewall).
+
+New Rust dependencies, used only by `spikes/s2-mdns`: mdns-sd 0.23.1 (Apache-2.0/MIT) and windows-sys 0.61 (MIT/Apache-2.0, Windows DNS-SD comparison).
 
 ### 2026-12-23 — M2.1 spike S1 (emulator)
 
