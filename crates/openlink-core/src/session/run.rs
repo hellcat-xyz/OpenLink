@@ -1,6 +1,6 @@
 use futures_util::{SinkExt, StreamExt};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::time::{Instant, sleep_until, timeout, timeout_at};
 use tokio_util::codec::Framed;
 use tokio_util::sync::CancellationToken;
@@ -9,6 +9,7 @@ use tracing::{debug, warn};
 use super::state::{IdAllocator, PingTracker};
 use super::{
     CloseReason, MAX_OUTSTANDING_PINGS, Role, SessionCommand, SessionConfig, SessionEvent,
+    SessionState,
 };
 use crate::protocol::{
     ConnState, Envelope, ErrorBody, ErrorCode, FrameCodec, FrameError, Goodbye, GoodbyeReason,
@@ -17,35 +18,44 @@ use crate::protocol::{
 
 /// Runs one session to completion and returns why it ended.
 ///
-/// `commands` may be closed at any time; the session then runs on its own. The last event sent is
-/// always [`SessionEvent::Closed`] (unless the event receiver was dropped).
+/// `commands` may be closed at any time; the session then runs on its own. Lifecycle changes are
+/// published on `state`, ending with [`SessionState::Closed`] after the stream was released.
+/// Informational events go to `events` and are dropped when it is full. Neither channel can make
+/// the session wait, and both may have no receiver.
 pub async fn run_session<S>(
     stream: S,
     config: SessionConfig,
     mut commands: mpsc::Receiver<SessionCommand>,
     events: mpsc::Sender<SessionEvent>,
+    state: watch::Sender<SessionState>,
     cancel: CancellationToken,
 ) -> CloseReason
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
+    state.send_replace(SessionState::AwaitingHello);
     let mut session = Session {
         framed: Framed::new(stream, FrameCodec::new()),
         config,
         events,
+        state,
+        dropped_events: 0,
         ids: IdAllocator::new(),
         pings: PingTracker::new(MAX_OUTSTANDING_PINGS),
-        state: ConnState::AwaitingHello,
+        conn: ConnState::AwaitingHello,
     };
     let reason = session.run(&mut commands, &cancel).await;
-    debug!(?reason, "session closed");
-    // Ignore a dropped receiver: nobody is listening any more.
-    let _ = session
-        .events
-        .send(SessionEvent::Closed {
-            reason: reason.clone(),
-        })
-        .await;
+    debug!(
+        ?reason,
+        dropped_events = session.dropped_events,
+        "session closed"
+    );
+    let Session { framed, state, .. } = session;
+    // Release the stream before reporting the terminal state.
+    drop(framed);
+    state.send_replace(SessionState::Closed {
+        reason: reason.clone(),
+    });
     reason
 }
 
@@ -53,9 +63,11 @@ struct Session<S> {
     framed: Framed<S, FrameCodec>,
     config: SessionConfig,
     events: mpsc::Sender<SessionEvent>,
+    state: watch::Sender<SessionState>,
+    dropped_events: u64,
     ids: IdAllocator,
     pings: PingTracker,
-    state: ConnState,
+    conn: ConnState,
 }
 
 /// What the loop does after handling one inbound payload.
@@ -65,10 +77,31 @@ enum Flow {
     Close(CloseReason),
 }
 
+/// Work that competes fairly inside the session loop.
+enum Input {
+    Frame(Option<Result<bytes::BytesMut, FrameError>>),
+    Command(Option<SessionCommand>),
+}
+
 async fn sleep_until_opt(at: Option<Instant>) {
     match at {
         Some(at) => sleep_until(at).await,
         None => std::future::pending().await,
+    }
+}
+
+/// The next inbound frame or command. Unbiased, so a steady stream of one cannot starve the other.
+async fn next_input<S>(
+    framed: &mut Framed<S, FrameCodec>,
+    commands: &mut mpsc::Receiver<SessionCommand>,
+    commands_open: bool,
+) -> Input
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    tokio::select! {
+        frame = framed.next() => Input::Frame(frame),
+        command = commands.recv(), if commands_open => Input::Command(command),
     }
 }
 
@@ -92,13 +125,15 @@ where
         let mut commands_open = true;
 
         loop {
-            tokio::select! {
+            // Cancellation first, then the timers. Timers re-arm into the future after firing,
+            // so they cannot starve frames or commands; frames and commands share `next_input`.
+            let input = tokio::select! {
                 biased;
                 () = cancel.cancelled() => {
                     return self.close(None, GoodbyeReason::Shutdown, CloseReason::LocalShutdown).await;
                 }
                 () = sleep_until(deadline) => {
-                    return match self.state {
+                    return match self.conn {
                         ConnState::AwaitingHello => {
                             self.close(None, GoodbyeReason::ProtocolError, CloseReason::HelloTimeout).await
                         }
@@ -107,7 +142,17 @@ where
                         }
                     };
                 }
-                frame = self.framed.next() => {
+                () = sleep_until_opt(next_ping) => {
+                    if let Err(reason) = self.send_ping().await {
+                        return reason;
+                    }
+                    next_ping = Some(Instant::now() + timing.ping_interval);
+                    continue;
+                }
+                input = next_input(&mut self.framed, commands, commands_open) => input,
+            };
+            match input {
+                Input::Frame(frame) => {
                     let payload = match frame {
                         None => return CloseReason::PeerClosed,
                         Some(Err(error)) => return self.on_frame_error(error).await,
@@ -125,33 +170,43 @@ where
                         Flow::Close(reason) => return reason,
                     }
                 }
-                command = commands.recv(), if commands_open => match command {
-                    None => commands_open = false,
-                    Some(SessionCommand::Close) => {
-                        return self.close(None, GoodbyeReason::Shutdown, CloseReason::LocalShutdown).await;
-                    }
-                    Some(SessionCommand::Ping) => {
-                        if self.state == ConnState::Established {
-                            if let Err(reason) = self.send_ping().await {
-                                return reason;
-                            }
-                        } else {
-                            debug!("ping requested before the session was established; ignored");
+                Input::Command(None) => commands_open = false,
+                Input::Command(Some(SessionCommand::Close)) => {
+                    return self
+                        .close(None, GoodbyeReason::Shutdown, CloseReason::LocalShutdown)
+                        .await;
+                }
+                Input::Command(Some(SessionCommand::Ping)) => {
+                    if self.conn == ConnState::Established {
+                        if let Err(reason) = self.send_ping().await {
+                            return reason;
                         }
+                    } else {
+                        debug!("ping requested before the session was established; ignored");
                     }
-                },
-                () = sleep_until_opt(next_ping) => {
-                    if let Err(reason) = self.send_ping().await {
-                        return reason;
-                    }
-                    next_ping = Some(Instant::now() + timing.ping_interval);
                 }
             }
         }
     }
 
+    /// Queues an informational event without waiting; drops it when the channel is full.
+    fn notify(&mut self, event: SessionEvent) {
+        match self.events.try_send(event) {
+            Ok(()) => {}
+            Err(mpsc::error::TrySendError::Full(_)) => {
+                self.dropped_events += 1;
+                debug!(
+                    dropped = self.dropped_events,
+                    "event channel full; event dropped"
+                );
+            }
+            // Nobody is listening.
+            Err(mpsc::error::TrySendError::Closed(_)) => {}
+        }
+    }
+
     async fn on_payload(&mut self, payload: &[u8]) -> Flow {
-        let envelope = match decode(payload, self.state) {
+        let envelope = match decode(payload, self.conn) {
             Ok(envelope) => envelope,
             Err(error) if error.fatal => {
                 warn!(code = %error.code, detail = error.detail, "fatal protocol error from peer");
@@ -184,10 +239,10 @@ where
             }
         };
 
-        match (self.state, envelope.message) {
+        match (self.conn, envelope.message) {
             (ConnState::AwaitingHello, Message::Hello(peer)) => {
-                self.state = ConnState::Established;
-                let _ = self.events.send(SessionEvent::Established { peer }).await;
+                self.conn = ConnState::Established;
+                self.state.send_replace(SessionState::Established { peer });
                 Flow::Established
             }
             (_, Message::Goodbye(Goodbye { reason })) => {
@@ -207,13 +262,7 @@ where
                 match sent_at {
                     Some(sent_at) => {
                         let rtt = Instant::now().saturating_duration_since(sent_at);
-                        if self
-                            .events
-                            .try_send(SessionEvent::PongReceived { rtt })
-                            .is_err()
-                        {
-                            debug!("event channel full; pong event dropped");
-                        }
+                        self.notify(SessionEvent::PongReceived { rtt });
                     }
                     None => debug!("pong for an unknown ping ignored"),
                 }
@@ -221,13 +270,10 @@ where
             }
             (ConnState::Established, Message::Error(ErrorBody { code, .. })) => {
                 debug!(%code, "peer reported an error");
-                let _ = self
-                    .events
-                    .send(SessionEvent::PeerError {
-                        code,
-                        reply_to: envelope.reply_to,
-                    })
-                    .await;
+                self.notify(SessionEvent::PeerError {
+                    code,
+                    reply_to: envelope.reply_to,
+                });
                 Flow::Continue
             }
             // `decode` already rejects every other combination; treat a mismatch as a state error.

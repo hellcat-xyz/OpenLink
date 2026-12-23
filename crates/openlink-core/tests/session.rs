@@ -10,6 +10,7 @@ use common::{RawPeer, config, hello_json};
 use openlink_core::protocol::{ErrorCode, GoodbyeReason};
 use openlink_core::session::{
     self, COMMAND_CAPACITY, CloseReason, Role, SessionCommand, SessionEvent, SessionHandle,
+    SessionState,
 };
 use serde_json::json;
 use tokio::io::{AsyncWriteExt, DuplexStream, duplex};
@@ -35,8 +36,14 @@ async fn established(role: Role) -> Started {
     assert_eq!(hello["id"], 1);
     assert_eq!(hello["body"]["device_name"], "openlink-test");
     peer.send(hello_json(1)).await;
-    match handle.events.recv().await.unwrap() {
-        SessionEvent::Established { peer } => {
+    let state = handle
+        .state
+        .wait_for(|state| !matches!(state, SessionState::AwaitingHello))
+        .await
+        .unwrap()
+        .clone();
+    match state {
+        SessionState::Established { peer } => {
             assert_eq!(peer.device_name.as_str(), "openlink-test")
         }
         other => panic!("expected Established, got {other:?}"),
@@ -324,12 +331,14 @@ async fn peer_goodbye_closes_without_reply() {
         closed(task).await,
         CloseReason::PeerGoodbye(GoodbyeReason::IdleTimeout)
     );
-    match handle.events.recv().await.unwrap() {
-        SessionEvent::Closed { reason } => {
-            assert_eq!(reason, CloseReason::PeerGoodbye(GoodbyeReason::IdleTimeout))
+    assert_eq!(
+        *handle.state.borrow_and_update(),
+        SessionState::Closed {
+            reason: CloseReason::PeerGoodbye(GoodbyeReason::IdleTimeout)
         }
-        other => panic!("expected Closed, got {other:?}"),
-    }
+    );
+    // The informational channel ends with the session.
+    assert_eq!(handle.events.recv().await, None);
 }
 
 #[tokio::test(start_paused = true)]

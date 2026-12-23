@@ -164,3 +164,11 @@ Owner requirements folded into the specification:
 - **Manual JSON mapping** instead of serde derive or the kotlinx-serialization compiler plugin. Messages are decoded by hand from the generic JSON tree on both sides. This makes the two-phase rules, fallback enums and byte limits explicit and identical, and it removes the serialization compiler plugin from the Android build. Revisit if the message count grows large in M4.
 - **A single actor coroutine per Kotlin session** owns all state, fed by a reader coroutine and a deadline-timer coroutine. It needs no mutex and no experimental `select` timeouts.
 - **`rust-toolchain.toml` uses the `stable` channel**, with `rust-version = "1.100"` in `Cargo.toml` as the minimum. Pinning an exact patch release would force a separate toolchain download for every contributor.
+
+### D-22 M1.1 reliability hardening
+**Status:** Accepted
+
+Choices made while fixing the findings recorded under M1.1 in `docs/DEVELOPMENT_STATUS.md`.
+
+- **Lifecycle state is separate from informational events.** A session publishes `AwaitingHello`, `Established` and `Closed` as state (Rust `tokio::sync::watch`, Kotlin `StateFlow`). Publishing never waits, the latest value is always readable, and the terminal `Closed` cannot be lost. Pong RTTs and peer errors are informational events on a bounded channel, sent with `try_send` and dropped when the consumer falls behind. Rejected: blocking sends (a slow consumer stalls networking, timeouts and cleanup) and reserving channel slots for lifecycle events (tokio supports it, kotlinx channels do not, so the two implementations would differ).
+- **Fair session loop (Rust).** Cancellation is polled first, then the hello/idle deadline and the ping timer. Timers move into the future after firing, so they cannot starve other work. Inbound frames and commands share an unbiased inner `select!`. Rejected: a fully unbiased loop, which would lose cancellation priority.

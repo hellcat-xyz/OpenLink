@@ -51,9 +51,9 @@ Platform services the engine needs but must not implement itself are passed in a
 ### 4.1 Concurrency model
 
 - Tokio multi-threaded runtime. In the desktop app the engine runs on Tauri's runtime.
-- **One task per connection.** The task owns the framed stream and runs a `tokio::select!` loop over: the next inbound frame, the bounded outbound queue, the liveness timer and a cancellation token. All per-connection state lives in that task, so it needs no locks.
+- **One task per connection.** The task owns the framed stream and runs a `tokio::select!` loop over: the next inbound frame, the bounded outbound queue, the liveness timer and a cancellation token. All per-connection state lives in that task, so it needs no locks. Cancellation is polled first, then the deadlines; inbound frames and commands share an unbiased inner `select!`, so neither can starve the other (D-22).
 - Writes happen inside the loop with a 10 s timeout, so a peer that stops reading cannot block the task forever.
-- The engine communicates with connection tasks through bounded `mpsc` channels and publishes events to the UI layer through a bounded channel. A full channel is handled explicitly (drop with a log entry for progress-type events, back-pressure for everything else), never by unbounded buffering.
+- The engine communicates with connection tasks through bounded `mpsc` channels, never by unbounded buffering. Commands use back-pressure. A session never waits on its consumers (D-22): lifecycle state (awaiting hello, established, closed) is published on a `watch` channel, which always holds the latest value, and informational events (pong RTT, peer errors) go to a bounded channel with `try_send` and are dropped with a log entry when it is full.
 - Shutdown uses a `CancellationToken` tree: engine → listener → connections. Each connection sends `goodbye` and closes within the 2 s grace period.
 
 ### 4.2 Framing

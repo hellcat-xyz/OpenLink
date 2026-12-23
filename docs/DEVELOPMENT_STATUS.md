@@ -11,8 +11,31 @@ Single source of truth for progress, risks, open questions and recorded results.
   - Kotlin `apps/android/core`.
   - A minimal Android test shell, `apps/android/app`, with no UI.
   - Shared fixtures in `protocol/fixtures/v1`.
-- **Git:** nothing committed yet; all files are untracked. The owner decides when to make the first commit. No pushes.
-- **Next step:** M1 task 10, the M2 spec starting with spikes S1–S3.
+- **Git:** M1 committed as `7ac6848`. M1.1 adds local checkpoint commits per verified group. No pushes.
+- **Next step:** M1.1 reliability hardening (in progress, see below). M2 starts only after the owner approves it.
+
+## M1.1 — Reliability hardening (in progress)
+
+Source review of the issues reported by the independent static review. Each finding was checked against the code before changing it.
+
+| # | Finding | Verdict | Status |
+|---|---|---|---|
+| 1a | Rust `run_session`: `PeerError` uses `send().await` inside the select arm. A peer that sends `error` messages to a session whose consumer stops reading fills the 32-slot channel, then the loop blocks: cancellation, deadlines, reads and socket cleanup all stop. | Confirmed | Fixed: lifecycle state on a `watch` channel, informational events via `try_send` (D-22). Tests `load::full_event_channel_does_not_stall_the_session`, `load::absent_consumers_do_not_affect_the_session` |
+| 1b | Rust `run_session`: the final `Closed` send has no bound. With a full channel and a live receiver, the task never returns and keeps the socket open. | Confirmed | Fixed: the stream is dropped, then `Closed` is published on the `watch` channel. Test `load::closed_state_is_published_while_event_channel_is_full` |
+| 1c | Rust `Established` uses `send().await`. It is the first event on a fresh channel, so it cannot block today, but only by an undocumented invariant. | Latent | Fixed with 1a: `Established` is state, not an event |
+| 1d | Kotlin `ClientSession`: `PeerError` uses `send` from the actor. A full event channel blocks the actor, so close commands, ticks and frames queue forever and `close()` never returns. | Confirmed | Pending |
+| 1e | Kotlin `finish()`: `Closed` is dropped after the 2 s grace if the channel is full. The socket is closed and `awaitClosed()` works, but the event stream loses its terminal event. | Confirmed | Pending |
+| 2a | Rust select loop is `biased` with frames polled before commands and the ping timer. While frames are continuously ready (buffered input), commands (including `Close`) and the client heartbeat are not polled. | Confirmed: `load::close_command_is_served_under_sustained_inbound_traffic` and `load::heartbeat_and_idle_deadline_under_sustained_inbound_traffic` failed on the M1 code | Fixed: cancellation, deadline, ping timer, then frames and commands in an unbiased inner `select!` (D-22) |
+| 2b | Kotlin shared inbox: one FIFO channel; suspended senders (commands, ticks) are served in order. A tick or command waits behind at most 32 queued frames, so nothing starves. | Disproven (no change; sustained-traffic test added) | Pending |
+| 3a | Kotlin actor catches only its internal `SessionClosed`. Any other throwable skips `finish()`: socket stays open, `result` never completes, reader and timer keep running; the exception reaches the uncaught handler (a crash on Android). | Confirmed | Pending |
+| 3b | Kotlin timer: `inbox.send(Tick)` after `finish()` closed the inbox throws `ClosedSendChannelException`, uncaught in a `SupervisorJob` scope. | Confirmed (race) | Pending |
+| 3c | Kotlin reader catches only `IOException`; any other throwable kills it without telling the actor. | Confirmed | Pending |
+| 3d | Kotlin write watchdog: the `writeTimedOut` flag is set by the watchdog even when the write finishes at the same moment, and the write path does not check who won. The outcome depends on timing. | Confirmed (race) | Pending |
+| 3e | Kotlin `ClientSession.start`: if the constructor throws (closed socket), the socket the session should own is not closed. | Confirmed | Pending |
+| 4a | Duplicate keys: serde_json parses every value before the last one wins, so `{"x":NaN,"x":1}` is `malformed_frame` in Rust. Kotlin validates strictness after parsing, on the tree where the earlier value is already gone, and accepts it. Same for unpaired surrogates and `1e400` in an overridden value. | Confirmed | Pending |
+| 5a | `rust-toolchain.toml` uses the floating `stable` channel. | Confirmed | Pending |
+| 5b | README says "JDK 17+" while only JDK 25 (JBR 25.0.4 locally, Temurin 25 in CI) was ever tested. | Confirmed | Pending |
+| 6 | M2 security clarifications (pairing states, deadlines, trust-store persistence, crash recovery, revocation races, pre-pairing feature access). | Docs | Pending |
 
 ## Roadmap
 
@@ -92,6 +115,20 @@ Later, not blocking: Android distribution channels (GitHub releases, F-Droid, Go
 All manual checks are done; see "Owner manual verification" below. The only check still open is the first CI run on GitHub, after the owner pushes.
 
 ## Recorded results
+
+### 2026-12-23 — M1.1 group 1: Rust session backpressure and fairness
+
+| Command | Exit | Result |
+|---|---|---|
+| `cargo test -p openlink-core --test load` on the M1 session code, before the fix | 1 | 2 of 3 sustained-traffic tests failed: no `goodbye` within 5 s after `Close`, and no heartbeat `ping` within 5 s, while the peer flooded pings |
+| Same, after the fix | 0 | 6/6 passed. Run 10 times in a row: 0 failures |
+| Mutation check: `PeerError` sent with the old blocking `send().await` | 1 | `full_event_channel_does_not_stall_the_session` and `closed_state_is_published_while_event_channel_is_full` failed, as intended |
+| `cargo fmt --all --check` | 0 | clean |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | 0 | no warnings |
+| `cargo test --workspace --all-features` (default proptest cases) | 0 | 53 passed: unit 10, `fixtures` 7, `load` 6 (new), `server` 6, `session` 24; 29.5 s including build |
+| `openlink-cli serve` + `openlink-cli ping --count 3` | 0 | connected, 3 pongs, closed |
+
+API change: `SessionEvent` now carries only `PongReceived` and `PeerError`. `SessionHandle.state` (`watch::Receiver<SessionState>`) reports `AwaitingHello`, `Established { peer }` and `Closed { reason }`. `run_session` takes the `watch::Sender`. The loopback server's `ServerEvent` has a `kind: ServerEventKind` field.
 
 ### 2026-12-23 — Owner manual verification on physical hardware
 
