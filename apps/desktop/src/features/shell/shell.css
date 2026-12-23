@@ -96,18 +96,52 @@
   color: var(--accent);
 }
 
+.nav-item[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+}
+
 .sidebar-spacer {
   flex: 1;
+}
+
+.sidebar-footer {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--separator);
 }
 
 .sidebar-status {
   display: flex;
   align-items: center;
   gap: 9px;
+  width: 100%;
   margin-top: 8px;
-  padding: 10px 8px 4px;
-  border-top: 1px solid var(--separator);
+  padding: 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
   color: var(--text-secondary);
+  text-align: left;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.sidebar-status:hover {
+  background: var(--bg-hover);
+}
+
+/* List-like controls use an inset ring so it does not overlap neighbours. */
+.nav-item:focus-visible,
+.settings-nav-item:focus-visible,
+.device-item:focus-visible,
+.sidebar-status:focus-visible {
+  box-shadow: var(--focus-ring-inset);
 }
 
 .sidebar-status-text {

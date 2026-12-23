@@ -8,6 +8,14 @@ fn main() {
             "get_settings",
             "set_settings",
             "quit_app",
+            "get_engine",
+            "open_pairing",
+            "close_pairing",
+            "decide_pairing",
+            "rename_device",
+            "disconnect_device",
+            "forget_device",
+            "network_profiles",
         ]));
     if let Err(error) = tauri_build::try_build(attributes) {
         println!("cargo::error={error}");

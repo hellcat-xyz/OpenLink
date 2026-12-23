@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-network-profiles"
+description = "Enables the network_profiles command without any pre-configured scope."
+commands.allow = ["network_profiles"]
+
+[[permission]]
+identifier = "deny-network-profiles"
+description = "Denies the network_profiles command without any pre-configured scope."
+commands.deny = ["network_profiles"]

@@ -54,7 +54,8 @@ Still unverified on hardware: Wi-Fi discovery (NSD), real Doze with CPU suspend,
 - [x] Pairing proof, SAS, QR payload (`pairing/`), Rust phone-side client for tests and CLI
 - [x] PC engine: listener with port fallback, limits (16 total, 8 handshaking, 4 pairing), pairing window, request-bound decisions, registry with re-check, replacement, revocation, unpair, device info and battery, ordered snapshots, mDNS advertiser
 - [x] Protocol messages `pair_*`, `unpair`, `device_info`, `battery`, goodbye `disconnected`, in Rust and Kotlin with shared fixtures
-- [ ] Desktop: Credential Manager key store, engine in the Tauri backend, typed IPC, pairing dialog with QR, devices, connected overview
+- [x] Desktop: Credential Manager key store, engine in the Tauri backend, typed IPC (engine view event, pairing, rename, disconnect, forget, network category), pairing dialog with QR and request-bound decisions, devices split pane, connected overview, settings Connection/Devices/Privacy, palette actions, tray status and "Pair a device", graceful Quit
+- [x] Desktop end-to-end with the developer phone (`openlink-cli pair`/`phone`) against the running app, 2026-12-24: QR read from the rendered window and decoded with jsQR; same code on both sides (`827 451`); trust stored; battery 73% shown from the trusted session; Forget closes the phone session with `goodbye unpaired`; the revoked identity cannot reconnect. Script `apps/desktop/scripts/ui-scenarios/pairing.mjs`, screenshots `target/ui/e2e/` (local). Real Android phone: pending
 - [ ] Android: Keystore identity, TLS client in `:core`, pairing client, QR scanner, trust repository, NSD discovery, manual address, reconnection, foreground service, battery and device info
 - [ ] UI refinement (review items I1–I8), Android screens, visual QA
 - [ ] End-to-end pairing on a real LAN; packaging; documentation

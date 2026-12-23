@@ -39,6 +39,15 @@ export function Dialog({
         <RadixDialog.Content
           className="dialog"
           style={{ width }}
+          onOpenAutoFocus={(event) => {
+            // Keep initial focus off the close button (its tooltip would open); autoFocus on a
+            // control inside the dialog still wins.
+            const content = event.currentTarget as HTMLElement | null;
+            if (content?.querySelector("[autofocus], [data-autofocus]")) return;
+            event.preventDefault();
+            content?.focus();
+          }}
+          tabIndex={-1}
           onEscapeKeyDown={(event) => {
             if (!closable) event.preventDefault();
           }}

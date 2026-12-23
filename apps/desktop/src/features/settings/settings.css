@@ -121,3 +121,31 @@
     grid-template-columns: 168px minmax(0, 1fr);
   }
 }
+
+.settings-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.settings-row-notice {
+  display: block;
+}
+
+.settings-diagnostics {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.settings-id {
+  color: var(--text-secondary);
+  word-break: break-all;
+}

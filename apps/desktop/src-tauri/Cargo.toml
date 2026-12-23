@@ -26,6 +26,11 @@ tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "macr
 tracing.workspace = true
 tracing-subscriber.workspace = true
 thiserror.workspace = true
+openlink-core.workspace = true
+keyring-core = "1.1.0"
+windows-native-keyring-store = "1.1.0"
+qrcode = { version = "0.15.0", default-features = false }
+zeroize = "1.9"
 
 [lints]
 workspace = true

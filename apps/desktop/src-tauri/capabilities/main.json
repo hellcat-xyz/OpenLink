@@ -9,6 +9,14 @@
     "allow-get-app-info",
     "allow-get-settings",
     "allow-set-settings",
-    "allow-quit-app"
+    "allow-quit-app",
+    "allow-get-engine",
+    "allow-open-pairing",
+    "allow-close-pairing",
+    "allow-decide-pairing",
+    "allow-rename-device",
+    "allow-disconnect-device",
+    "allow-forget-device",
+    "allow-network-profiles"
   ]
 }

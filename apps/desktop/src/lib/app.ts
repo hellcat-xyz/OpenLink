@@ -1,6 +1,7 @@
 import { commands, type AppInfo, type Settings_Serialize } from "./bindings";
 import { createStore } from "./store";
 import { applyTheme } from "./theme";
+import { startEngineSync } from "./engine";
 
 export type View = "overview" | "devices" | "settings";
 export type SettingsSection = "general" | "appearance" | "connection" | "devices" | "privacy" | "about";
@@ -12,6 +13,8 @@ export interface AppState {
   settingsSection: SettingsSection;
   paletteOpen: boolean;
   loadError: string | null;
+  /** Device shown on Overview and selected in Devices. */
+  selectedDevice: string | null;
 }
 
 export const app = createStore<AppState>({
@@ -21,6 +24,7 @@ export const app = createStore<AppState>({
   settingsSection: "general",
   paletteOpen: false,
   loadError: null,
+  selectedDevice: null,
 });
 
 export const useApp = app.useStore;
@@ -35,7 +39,7 @@ export function setPaletteOpen(open: boolean) {
 
 export async function loadInitialState() {
   try {
-    const [info, settings] = await Promise.all([commands.getAppInfo(), commands.getSettings()]);
+    const [info, settings] = await Promise.all([commands.getAppInfo(), commands.getSettings(), startEngineSync()]);
     applyTheme(settings.theme);
     app.set({ info, settings });
   } catch (error) {

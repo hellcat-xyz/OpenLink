@@ -3,6 +3,7 @@ import type { IconSvgElement } from "@hugeicons/react";
 import { DashboardSquare01Icon, Search01Icon, Settings02Icon, SmartPhone01Icon } from "@hugeicons/core-free-icons";
 import { Icon, Kbd } from "../../components/primitives";
 import { navigate, setPaletteOpen, useApp, type View } from "../../lib/app";
+import { openPairing } from "../../lib/engine";
 import { SidebarStatus } from "./SidebarStatus";
 import "./shell.css";
 
@@ -66,6 +67,9 @@ function useGlobalShortcuts() {
       } else if (key === "3" || key === ",") {
         event.preventDefault();
         navigate("settings");
+      } else if (key === "n" && !event.shiftKey) {
+        event.preventDefault();
+        void openPairing();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -103,7 +107,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             active={view === "settings"}
           />
         </nav>
-        <SidebarStatus />
+        <div className="sidebar-footer">
+          <SidebarStatus />
+        </div>
       </aside>
       <main className="content">{children}</main>
     </div>

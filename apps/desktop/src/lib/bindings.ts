@@ -14,6 +14,25 @@ export const commands = {
 	setSettings: (settings: Settings_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Settings_Serialize>("set_settings", { settings }, options),
 	/** Quits the application, ending every connection gracefully. */
 	quitApp: (options?: InvokeOptions) => __TAURI_INVOKE<void>("quit_app", undefined, options),
+	/** The latest engine state. Later changes arrive as the `engine` event. */
+	getEngine: (options?: InvokeOptions) => __TAURI_INVOKE<EngineView_Serialize>("get_engine", undefined, options),
+	/** Opens a pairing window with a new QR code (replacing a current one). */
+	openPairing: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_pairing", undefined, options),
+	/** Closes the pairing window or dismisses its final state. */
+	closePairing: (options?: InvokeOptions) => __TAURI_INVOKE<null>("close_pairing", undefined, options),
+	/** Accepts or rejects exactly the request the user was shown. */
+	decidePairing: (requestId: number | null, accept: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("decide_pairing", { requestId, accept }, options),
+	/** Sets a local name for a device (`None` or empty restores the reported name). */
+	renameDevice: (id: string, name: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("rename_device", { id, name }, options),
+	/** Ends a device's session; it reconnects when its user asks. */
+	disconnectDevice: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("disconnect_device", { id }, options),
+	/** Revokes a device: it is told to unpair if connected and cannot reconnect. */
+	forgetDevice: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("forget_device", { id }, options),
+	/**
+	 * Reads the network categories with `Get-NetConnectionProfile`. Public networks block inbound
+	 * connections unless the user allowed OpenLink there; OpenLink never changes firewall rules.
+	 */
+	networkProfiles: (options?: InvokeOptions) => __TAURI_INVOKE<NetworkProfile[]>("network_profiles", undefined, options),
 };
 
 /** Built-in Tauri events */
@@ -61,6 +80,316 @@ export type AppInfo = {
 	computer_name: string,
 };
 
+/**  Battery. */
+export type BatteryView = {
+	/**  0-100. */
+	level: number,
+	/**  Charging. */
+	charging: boolean,
+	/**  Power source. */
+	plugged: string,
+	/**  Received at. */
+	updated_ms: number,
+};
+
+/**  Connection state of a device. */
+export type ConnectionView = 
+/**  Session established. */
+"connected" | 
+/**  Hello exchange in progress. */
+"connecting" | 
+/**  Not connected. */
+"disconnected" | 
+/**  Disconnected by the user on this PC. */
+"disconnected_by_user";
+
+/**  Device description. */
+export type DeviceInfoView = DeviceInfoView_Serialize | DeviceInfoView_Deserialize;
+
+/**  Device description. */
+export type DeviceInfoView_Deserialize = {
+	/**  Model. */
+	model: string,
+	/**  Manufacturer. */
+	manufacturer?: string | null,
+	/**  OS version. */
+	os_version?: string | null,
+	/**  API level. */
+	api_level?: number | null,
+	/**  From the current session. */
+	live: boolean,
+};
+
+/**  Device description. */
+export type DeviceInfoView_Serialize = {
+	/**  Model. */
+	model: string,
+	/**  Manufacturer. */
+	manufacturer: string | null,
+	/**  OS version. */
+	os_version: string | null,
+	/**  API level. */
+	api_level: number | null,
+	/**  From the current session. */
+	live: boolean,
+};
+
+/**  A trusted device. */
+export type DeviceView = DeviceView_Serialize | DeviceView_Deserialize;
+
+/**  A trusted device. */
+export type DeviceView_Deserialize = {
+	/**  Device ID. */
+	id: string,
+	/**  Shown name. */
+	display_name: string,
+	/**  Name reported by the device. */
+	reported_name: string,
+	/**  Local name, if set. */
+	local_name?: string | null,
+	/**  Kind. */
+	kind: string,
+	/**  Platform. */
+	platform: string,
+	/**  Paired at. */
+	paired_at_ms: number,
+	/**  Last connected. */
+	last_seen_ms?: number | null,
+	/**  Connection. */
+	connection: ConnectionView,
+	/**  Connected since. */
+	connected_since_ms?: number | null,
+	/**  Ever connected after pairing. */
+	connected_once: boolean,
+	/**  Description. */
+	info?: DeviceInfoView_Deserialize | null,
+	/**  Battery, only while connected. */
+	battery?: BatteryView | null,
+	/**  Remote address. */
+	address?: string | null,
+};
+
+/**  A trusted device. */
+export type DeviceView_Serialize = {
+	/**  Device ID. */
+	id: string,
+	/**  Shown name. */
+	display_name: string,
+	/**  Name reported by the device. */
+	reported_name: string,
+	/**  Local name, if set. */
+	local_name: string | null,
+	/**  Kind. */
+	kind: string,
+	/**  Platform. */
+	platform: string,
+	/**  Paired at. */
+	paired_at_ms: number,
+	/**  Last connected. */
+	last_seen_ms: number | null,
+	/**  Connection. */
+	connection: ConnectionView,
+	/**  Connected since. */
+	connected_since_ms: number | null,
+	/**  Ever connected after pairing. */
+	connected_once: boolean,
+	/**  Description. */
+	info: DeviceInfoView_Serialize | null,
+	/**  Battery, only while connected. */
+	battery: BatteryView | null,
+	/**  Remote address. */
+	address: string | null,
+};
+
+/**  mDNS state. */
+export type DiscoveryView = 
+/**  Off. */
+{ state: "disabled" } | 
+/**  Announcing. */
+{ state: "advertising" } | 
+/**  Failed. */
+{ state: "failed"; 
+/**  Error. */
+message: string };
+
+/**  Engine availability. */
+export type EngineStatus = 
+/**  Loading the identity and binding the listener. */
+{ state: "starting" } | 
+/**  Running; `view` is current. */
+{ state: "running" } | 
+/**  The engine could not start; no connections are possible. */
+{ state: "failed"; 
+/**  What went wrong, for the user. */
+title: string; 
+/**  How to fix it. */
+detail: string };
+
+/**  Everything the UI shows about connectivity. */
+export type EngineView = EngineView_Serialize | EngineView_Deserialize;
+
+/**  Everything the UI shows about connectivity. */
+export type EngineView_Deserialize = {
+	/**  Availability. */
+	status: EngineStatus,
+	/**  Snapshot revision. */
+	revision: number,
+	/**  This PC. */
+	local: LocalView,
+	/**  Listener. */
+	listener: ListenerView,
+	/**  mDNS. */
+	discovery: DiscoveryView,
+	/**  Trusted devices. */
+	devices: DeviceView_Deserialize[],
+	/**  Pairing window. */
+	pairing: PairingView_Deserialize,
+	/**  Trust-store warning. */
+	trust_notice?: TrustNoticeView | null,
+};
+
+/**  Everything the UI shows about connectivity. */
+export type EngineView_Serialize = {
+	/**  Availability. */
+	status: EngineStatus,
+	/**  Snapshot revision. */
+	revision: number,
+	/**  This PC. */
+	local: LocalView,
+	/**  Listener. */
+	listener: ListenerView,
+	/**  mDNS. */
+	discovery: DiscoveryView,
+	/**  Trusted devices. */
+	devices: DeviceView_Serialize[],
+	/**  Pairing window. */
+	pairing: PairingView_Serialize,
+	/**  Trust-store warning. */
+	trust_notice: TrustNoticeView | null,
+};
+
+/**  Listener state. */
+export type ListenerView = 
+/**  Binding. */
+{ state: "starting" } | 
+/**  Accepting connections. */
+{ state: "listening"; 
+/**  Port. */
+port: number; 
+/**  The default port was busy. */
+fallback: boolean } | 
+/**  Failed. */
+{ state: "failed"; 
+/**  OS error. */
+message: string };
+
+/**  This PC. */
+export type LocalView = {
+	/**  Device ID. */
+	device_id: string,
+	/**  Name. */
+	name: string,
+	/**  LAN addresses. */
+	addresses: string[],
+};
+
+/**  The Windows network category of one connected network. */
+export type NetworkProfile = {
+	/**  Adapter name, e.g. `Wi-Fi`. */
+	interface: string,
+	/**  `public`, `private`, `domain` or `unknown`. */
+	category: string,
+};
+
+/**  Pairing window state. */
+export type PairingView = PairingView_Serialize | PairingView_Deserialize;
+
+/**  Pairing window state. */
+export type PairingView_Deserialize = 
+/**  No window. */
+{ state: "closed" } | 
+/**  Showing a code. */
+{ state: "open"; 
+/**  The code. */
+qr: QrView; 
+/**  Addresses in the code. */
+addresses: string[]; 
+/**  Expiry. */
+expires_at_ms: number; 
+/**  Notice. */
+notice?: string | null } | 
+/**  A phone is waiting for the user's decision. */
+{ state: "awaiting_decision"; 
+/**  Must accompany the decision. */
+request_id: number; 
+/**  Phone name. */
+phone_name: string; 
+/**  Phone platform. */
+platform: string; 
+/**  Verification code. */
+sas: string; 
+/**  Decision deadline. */
+deadline_ms: number } | 
+/**  Paired. */
+{ state: "succeeded"; 
+/**  Device ID. */
+device_id: string; 
+/**  Name. */
+name: string } | 
+/**  The code expired. */
+{ state: "expired" } | 
+/**  Pairing failed. */
+{ state: "failed"; 
+/**  Reason key. */
+reason: string };
+
+/**  Pairing window state. */
+export type PairingView_Serialize = 
+/**  No window. */
+{ state: "closed" } | 
+/**  Showing a code. */
+{ state: "open"; 
+/**  The code. */
+qr: QrView; 
+/**  Addresses in the code. */
+addresses: string[]; 
+/**  Expiry. */
+expires_at_ms: number; 
+/**  Notice. */
+notice: string | null } | 
+/**  A phone is waiting for the user's decision. */
+{ state: "awaiting_decision"; 
+/**  Must accompany the decision. */
+request_id: number; 
+/**  Phone name. */
+phone_name: string; 
+/**  Phone platform. */
+platform: string; 
+/**  Verification code. */
+sas: string; 
+/**  Decision deadline. */
+deadline_ms: number } | 
+/**  Paired. */
+{ state: "succeeded"; 
+/**  Device ID. */
+device_id: string; 
+/**  Name. */
+name: string } | 
+/**  The code expired. */
+{ state: "expired" } | 
+/**  Pairing failed. */
+{ state: "failed"; 
+/**  Reason key. */
+reason: string };
+
+/**  QR module matrix, row-major, `1` dark. */
+export type QrView = {
+	/**  Modules per side. */
+	size: number,
+	/**  `size * size` characters of `0`/`1`. */
+	modules: string,
+};
+
 /**
  *  User preferences. Unknown fields in the file are ignored and missing ones take defaults, so
  *  older and newer files both load.
@@ -101,6 +430,15 @@ export type ThemePreference =
 "light" | 
 /**  Always dark. */
 "dark";
+
+/**  Trust-store warning. */
+export type TrustNoticeView = 
+/**  The store was damaged and moved aside. */
+{ kind: "recovered"; 
+/**  Where the damaged file is. */
+backup: string } | 
+/**  A removal is not saved yet. */
+{ kind: "removal_not_saved" };
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

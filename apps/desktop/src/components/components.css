@@ -511,6 +511,10 @@
   animation: dialog-in var(--duration-base) var(--ease-out);
 }
 
+.dialog:focus-visible {
+  box-shadow: var(--shadow-dialog);
+}
+
 .dialog-header {
   display: flex;
   align-items: center;

@@ -69,7 +69,8 @@
   --destructive: #f87171;
   --destructive-soft: rgb(248 113 113 / 0.12);
 
-  --focus-ring: 0 0 0 2px var(--bg-window), 0 0 0 4px rgb(109 154 255 / 0.75);
+  --focus-ring: 0 0 0 1px var(--bg-window), 0 0 0 3px rgb(109 154 255 / 0.5);
+  --focus-ring-inset: inset 0 0 0 1.5px rgb(109 154 255 / 0.7);
   --shadow-popover: 0 0 0 1px rgb(255 255 255 / 0.06), 0 12px 32px -8px rgb(0 0 0 / 0.6),
     0 2px 6px rgb(0 0 0 / 0.35);
   --shadow-dialog: 0 0 0 1px rgb(255 255 255 / 0.07), 0 24px 64px -12px rgb(0 0 0 / 0.7);
@@ -105,7 +106,8 @@
   --destructive: #dc2626;
   --destructive-soft: rgb(220 38 38 / 0.08);
 
-  --focus-ring: 0 0 0 2px var(--bg-window), 0 0 0 4px rgb(37 99 235 / 0.6);
+  --focus-ring: 0 0 0 1px var(--bg-window), 0 0 0 3px rgb(37 99 235 / 0.45);
+  --focus-ring-inset: inset 0 0 0 1.5px rgb(37 99 235 / 0.65);
   --shadow-popover: 0 0 0 1px rgb(24 24 27 / 0.08), 0 12px 32px -8px rgb(24 24 27 / 0.18),
     0 2px 6px rgb(24 24 27 / 0.06);
   --shadow-dialog: 0 0 0 1px rgb(24 24 27 / 0.08), 0 24px 64px -12px rgb(24 24 27 / 0.28);

@@ -5,6 +5,7 @@ import { OverviewPage } from "./features/overview/OverviewPage";
 import { DevicesPage } from "./features/devices/DevicesPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
 import { CommandPalette } from "./features/palette/CommandPalette";
+import { PairingDialog } from "./features/pairing/PairingDialog";
 import { useApp } from "./lib/app";
 
 function CurrentView() {
@@ -38,6 +39,7 @@ export function App() {
           <CurrentView />
         </AppShell>
         <CommandPalette />
+        <PairingDialog />
       </Tooltip.Provider>
     </ToastProvider>
   );

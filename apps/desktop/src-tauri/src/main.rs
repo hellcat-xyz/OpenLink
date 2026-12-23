@@ -2,16 +2,22 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod backend;
 mod commands;
+mod keystore;
 mod settings;
 mod tray;
+mod view;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use tauri::{AppHandle, Manager, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 
 use settings::{Settings, SettingsFile, ThemePreference};
+
+/// Event asking the UI to open a view, e.g. `pair` from the tray menu.
+pub const UI_REQUEST_EVENT: &str = "ui-request";
 
 /// State shared by commands, tray and window handlers.
 pub struct AppState {
@@ -35,18 +41,28 @@ impl AppState {
     }
 }
 
-/// The tauri-specta builder: commands and events exposed to the frontend.
+/// The tauri-specta builder: commands and types exposed to the frontend.
 fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
-    tauri_specta::Builder::<tauri::Wry>::new().commands(tauri_specta::collect_commands![
-        commands::get_app_info,
-        commands::get_settings,
-        commands::set_settings,
-        commands::quit_app,
-    ])
+    tauri_specta::Builder::<tauri::Wry>::new()
+        .commands(tauri_specta::collect_commands![
+            commands::get_app_info,
+            commands::get_settings,
+            commands::set_settings,
+            commands::quit_app,
+            commands::get_engine,
+            commands::open_pairing,
+            commands::close_pairing,
+            commands::decide_pairing,
+            commands::rename_device,
+            commands::disconnect_device,
+            commands::forget_device,
+            commands::network_profiles,
+        ])
+        .typ::<view::EngineView>()
 }
 
 /// Applies a theme preference to the native window frame. The web content follows through
-/// `prefers-color-scheme` for `System` and through its own class otherwise.
+/// `prefers-color-scheme` for `System` and through its own attribute otherwise.
 pub fn apply_theme(app: &AppHandle, theme: ThemePreference) {
     if let Some(window) = app.get_webview_window("main") {
         let theme = match theme {
@@ -58,12 +74,30 @@ pub fn apply_theme(app: &AppHandle, theme: ThemePreference) {
     }
 }
 
-/// Ends the application. Connections are closed by the engine's shutdown on exit.
+/// Ends the application: closes every session gracefully, withdraws the mDNS record, flushes
+/// trust writes, then exits.
 pub fn quit(app: &AppHandle) {
-    if let Some(state) = app.try_state::<AppState>() {
-        state.quitting.store(true, Ordering::SeqCst);
+    if let Some(state) = app.try_state::<AppState>()
+        && state.quitting.swap(true, Ordering::SeqCst)
+    {
+        return;
     }
-    app.exit(0);
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Some(backend) = app.try_state::<backend::Backend>() {
+            backend.shutdown().await;
+        }
+        app.exit(0);
+    });
+}
+
+/// Shows the window and asks the UI to open the pairing dialog.
+pub fn request_pairing(app: &AppHandle) {
+    commands::show_main_window(app);
+    let _ = app.emit(UI_REQUEST_EVENT, "pair");
 }
 
 fn main() {
@@ -95,9 +129,11 @@ fn main() {
                 file,
                 quitting: AtomicBool::new(false),
             });
+            app.manage(backend::Backend::new(commands::computer_name()));
             let handle = app.handle().clone();
             apply_theme(&handle, theme);
             tray::create(&handle)?;
+            backend::start(handle.clone());
             if !start_hidden {
                 commands::show_main_window(&handle);
             }
@@ -109,8 +145,11 @@ fn main() {
                 let Some(state) = app.try_state::<AppState>() else {
                     return;
                 };
-                if !state.quitting.load(Ordering::SeqCst) && state.settings().close_to_tray {
-                    api.prevent_close();
+                if state.quitting.load(Ordering::SeqCst) {
+                    return;
+                }
+                api.prevent_close();
+                if state.settings().close_to_tray {
                     let _ = window.hide();
                 } else {
                     quit(app);

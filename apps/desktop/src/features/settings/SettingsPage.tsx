@@ -3,13 +3,19 @@ import type { IconSvgElement } from "@hugeicons/react";
 import {
   InformationCircleIcon,
   PaintBoardIcon,
+  SecurityCheckIcon,
   Settings05Icon,
+  SmartPhone01Icon,
+  Wifi01Icon,
 } from "@hugeicons/core-free-icons";
 import { Icon, Kbd } from "../../components/primitives";
 import { TextField } from "../../components/overlays";
 import { PageHeader } from "../shell/AppShell";
 import { navigate, useApp, type SettingsSection } from "../../lib/app";
-import { settingsItems, type SettingsItem } from "./items";
+import { settingsItems as baseItems, type SettingsItem } from "./items";
+import { connectionItems } from "./connection";
+
+const settingsItems: SettingsItem[] = [...baseItems, ...connectionItems];
 import "./settings.css";
 
 interface SectionMeta {
@@ -21,6 +27,9 @@ interface SectionMeta {
 const SECTIONS: SectionMeta[] = [
   { id: "general", label: "General", icon: Settings05Icon },
   { id: "appearance", label: "Appearance", icon: PaintBoardIcon },
+  { id: "connection", label: "Connection", icon: Wifi01Icon },
+  { id: "devices", label: "Devices", icon: SmartPhone01Icon },
+  { id: "privacy", label: "Privacy and security", icon: SecurityCheckIcon },
   { id: "about", label: "About", icon: InformationCircleIcon },
 ];
 
