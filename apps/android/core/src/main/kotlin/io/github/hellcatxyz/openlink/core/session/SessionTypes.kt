@@ -22,19 +22,28 @@ public data class SessionConfig(
     val timing: Timing = Timing(),
 )
 
-/** Notifications from a running session. */
-public sealed interface SessionEvent {
-    /** Both hellos were exchanged. */
-    public data class Established(val peer: Message.Hello) : SessionEvent
+/** Lifecycle state of a session, published as a `StateFlow`. Moves only forward. */
+public sealed interface SessionState {
+    /** Our hello is sent or being sent; the peer's hello has not arrived. */
+    public data object AwaitingHello : SessionState
 
-    /** A pong answered one of our pings. Dropped if the event channel is full. */
+    /** Both hellos were exchanged. */
+    public data class Established(val peer: Message.Hello) : SessionState
+
+    /** The session ended: its socket is closed and its coroutines have finished. Terminal. */
+    public data class Closed(val reason: CloseReason) : SessionState
+}
+
+/**
+ * Informational notifications from a running session. Disposable: dropped when the event channel
+ * is full. Lifecycle changes are reported through [SessionState] instead.
+ */
+public sealed interface SessionEvent {
+    /** A pong answered one of our pings. */
     public data class PongReceived(val rtt: Duration) : SessionEvent
 
     /** The peer reported a non-fatal error. */
     public data class PeerError(val code: ErrorCode, val replyTo: MessageId?) : SessionEvent
-
-    /** The session ended. Always the last event. */
-    public data class Closed(val reason: CloseReason) : SessionEvent
 }
 
 /** Why a session ended. */
@@ -71,4 +80,10 @@ public sealed interface CloseReason {
 
     /** All message ids were used. */
     public data object IdsExhausted : CloseReason
+
+    /**
+     * An unexpected local failure (a bug, not a peer or network condition). The socket was closed.
+     * [type] is the exception class name. Has no Rust counterpart, where such a bug is a panic.
+     */
+    public data class Internal(val type: String?) : CloseReason
 }

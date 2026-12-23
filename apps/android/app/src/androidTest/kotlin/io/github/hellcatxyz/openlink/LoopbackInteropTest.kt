@@ -9,9 +9,11 @@ import io.github.hellcatxyz.openlink.core.session.ClientSession
 import io.github.hellcatxyz.openlink.core.session.CloseReason
 import io.github.hellcatxyz.openlink.core.session.SessionConfig
 import io.github.hellcatxyz.openlink.core.session.SessionEvent
+import io.github.hellcatxyz.openlink.core.session.SessionState
 import io.github.hellcatxyz.openlink.core.transport.LoopbackTransport
 import java.net.InetAddress
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -53,9 +55,9 @@ class LoopbackInteropTest {
         val socket = LoopbackTransport.connect(InetAddress.getByName("127.0.0.1"), port)
         val session = ClientSession.start(socket, SessionConfig(hello))
         withTimeout(15.seconds) {
-            val established = session.events.receive()
-            assertTrue("got $established", established is SessionEvent.Established)
-            assertEquals(DeviceKind.DESKTOP, (established as SessionEvent.Established).peer.deviceKind)
+            val established = session.state.first { it !is SessionState.AwaitingHello }
+            assertTrue("got $established", established is SessionState.Established)
+            assertEquals(DeviceKind.DESKTOP, (established as SessionState.Established).peer.deviceKind)
             repeat(3) {
                 session.ping()
                 val pong = session.events.receive()

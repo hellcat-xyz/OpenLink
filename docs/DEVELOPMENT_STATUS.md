@@ -23,15 +23,16 @@ Source review of the issues reported by the independent static review. Each find
 | 1a | Rust `run_session`: `PeerError` uses `send().await` inside the select arm. A peer that sends `error` messages to a session whose consumer stops reading fills the 32-slot channel, then the loop blocks: cancellation, deadlines, reads and socket cleanup all stop. | Confirmed | Fixed: lifecycle state on a `watch` channel, informational events via `try_send` (D-22). Tests `load::full_event_channel_does_not_stall_the_session`, `load::absent_consumers_do_not_affect_the_session` |
 | 1b | Rust `run_session`: the final `Closed` send has no bound. With a full channel and a live receiver, the task never returns and keeps the socket open. | Confirmed | Fixed: the stream is dropped, then `Closed` is published on the `watch` channel. Test `load::closed_state_is_published_while_event_channel_is_full` |
 | 1c | Rust `Established` uses `send().await`. It is the first event on a fresh channel, so it cannot block today, but only by an undocumented invariant. | Latent | Fixed with 1a: `Established` is state, not an event |
-| 1d | Kotlin `ClientSession`: `PeerError` uses `send` from the actor. A full event channel blocks the actor, so close commands, ticks and frames queue forever and `close()` never returns. | Confirmed | Pending |
-| 1e | Kotlin `finish()`: `Closed` is dropped after the 2 s grace if the channel is full. The socket is closed and `awaitClosed()` works, but the event stream loses its terminal event. | Confirmed | Pending |
+| 1d | Kotlin `ClientSession`: `PeerError` uses `send` from the actor. A full event channel blocks the actor, so close commands, ticks and frames queue forever and `close()` never returns. | Confirmed | Fixed: `state: StateFlow<SessionState>`, events via `trySend` (D-22). Test `SessionReliabilityTest.full event channel does not stall the session` |
+| 1e | Kotlin `finish()`: `Closed` is dropped after the 2 s grace if the channel is full. The socket is closed and `awaitClosed()` works, but the event stream loses its terminal event. | Confirmed | Fixed: `Closed` is state. Test `closed state is published while the event channel is full` |
 | 2a | Rust select loop is `biased` with frames polled before commands and the ping timer. While frames are continuously ready (buffered input), commands (including `Close`) and the client heartbeat are not polled. | Confirmed: `load::close_command_is_served_under_sustained_inbound_traffic` and `load::heartbeat_and_idle_deadline_under_sustained_inbound_traffic` failed on the M1 code | Fixed: cancellation, deadline, ping timer, then frames and commands in an unbiased inner `select!` (D-22) |
-| 2b | Kotlin shared inbox: one FIFO channel; suspended senders (commands, ticks) are served in order. A tick or command waits behind at most 32 queued frames, so nothing starves. | Disproven (no change; sustained-traffic test added) | Pending |
-| 3a | Kotlin actor catches only its internal `SessionClosed`. Any other throwable skips `finish()`: socket stays open, `result` never completes, reader and timer keep running; the exception reaches the uncaught handler (a crash on Android). | Confirmed | Pending |
-| 3b | Kotlin timer: `inbox.send(Tick)` after `finish()` closed the inbox throws `ClosedSendChannelException`, uncaught in a `SupervisorJob` scope. | Confirmed (race) | Pending |
-| 3c | Kotlin reader catches only `IOException`; any other throwable kills it without telling the actor. | Confirmed | Pending |
-| 3d | Kotlin write watchdog: the `writeTimedOut` flag is set by the watchdog even when the write finishes at the same moment, and the write path does not check who won. The outcome depends on timing. | Confirmed (race) | Pending |
-| 3e | Kotlin `ClientSession.start`: if the constructor throws (closed socket), the socket the session should own is not closed. | Confirmed | Pending |
+| 2b | Kotlin shared inbox: one FIFO channel; suspended senders (commands, ticks) are served in order. A tick or command waits behind at most 32 queued frames, so nothing starves. | Disproven for the inbox. The sustained-traffic test found a different timer defect, 2c | Test `heartbeat, idle deadline and close under sustained inbound traffic` |
+| 2c | Kotlin timer: it sleeps until the `wakeAt` it read. After the hello it was sleeping toward the 2 s hello deadline, so the first heartbeat (due after 100 ms in the test) came only after 2 s. With default timing the first ping was late by up to 10 s minus the hello time. | Confirmed by the new test (first heartbeat at 1999 ms) | Fixed: the actor wakes the timer through a conflated `reschedule` channel whenever the deadline moves earlier |
+| 3a | Kotlin actor catches only its internal `SessionClosed`. Any other throwable skips `finish()`: socket stays open, `result` never completes, reader and timer keep running; the exception reaches the uncaught handler (a crash on Android). | Confirmed | Fixed: `runActor` maps any exception to `CloseReason.Internal` and always runs `finish()`, which closes the socket and both channels, cancels the scope, and publishes `Closed` and completes `awaitClosed()` only after every session coroutine has finished. Test `unexpected exception while writing closes everything` |
+| 3b | Kotlin timer: `inbox.send(Tick)` after `finish()` closed the inbox throws `ClosedSendChannelException`, uncaught in a `SupervisorJob` scope. | Confirmed (race) | Fixed: every inbox send goes through `deliver()`, which treats a closed inbox as "session ended". Test `ending sessions repeatedly leaks no exceptions`; every reliability test fails on an uncaught exception |
+| 3c | Kotlin reader catches only `IOException`; any other throwable kills it without telling the actor. | Confirmed | Fixed: `RuntimeException` becomes `ReadFailed`. Test `unexpected exception while reading closes everything` |
+| 3d | Kotlin write watchdog: the `writeTimedOut` flag is set by the watchdog even when the write finishes at the same moment, and the write path does not check who won. The outcome depends on timing. | Confirmed (race) | Fixed: per-write `AtomicInteger` outcome decided by one compare-and-set; the loser defers to the winner. Tests `write completing after its limit is a write timeout`, `writes within their limit are not affected by the watchdog` |
+| 3e | Kotlin `ClientSession.start`: if the constructor throws (closed socket), the socket the session should own is not closed. | Confirmed | Fixed. Test `start closes the socket when the session cannot be created` |
 | 4a | Duplicate keys: serde_json parses every value before the last one wins, so `{"x":NaN,"x":1}` is `malformed_frame` in Rust. Kotlin validates strictness after parsing, on the tree where the earlier value is already gone, and accepts it. Same for unpaired surrogates and `1e400` in an overridden value. | Confirmed | Pending |
 | 5a | `rust-toolchain.toml` uses the floating `stable` channel. | Confirmed | Pending |
 | 5b | README says "JDK 17+" while only JDK 25 (JBR 25.0.4 locally, Temurin 25 in CI) was ever tested. | Confirmed | Pending |
@@ -115,6 +116,17 @@ Later, not blocking: Android distribution channels (GitHub releases, F-Droid, Go
 All manual checks are done; see "Owner manual verification" below. The only check still open is the first CI run on GitHub, after the owner pushes.
 
 ## Recorded results
+
+### 2026-12-23 — M1.1 group 2: Kotlin session cleanup, backpressure and timer
+
+| Command | Exit | Result |
+|---|---|---|
+| `apps/android: gradlew :core:test` | 0 | 29 passed: `FixtureTest` 3, `FramingTest` 5, `SessionTest` 11, `SessionReliabilityTest` 10 (new). Repeated 5 times with `--rerun-tasks`: 0 failures |
+| Mutation check: blocking `send` for `PeerError`, no `catch (e: Exception)` in the actor, no `RuntimeException` catch in the reader | 1 | 4 of 10 reliability tests failed, as intended (both backpressure tests and both injected-failure tests) |
+| `apps/android: gradlew :app:assembleDebug` | 0 | built |
+| `scripts\interop.ps1` | 0 | `RustServerInteropTest` 6/6 against the group 1 Rust server |
+
+API change: Kotlin `SessionEvent` now carries only `PongReceived` and `PeerError`. `ClientSession.state` (`StateFlow<SessionState>`) reports `AwaitingHello`, `Established(peer)` and `Closed(reason)`. New `CloseReason.Internal(type)` for unexpected local exceptions.
 
 ### 2026-12-23 — M1.1 group 1: Rust session backpressure and fairness
 

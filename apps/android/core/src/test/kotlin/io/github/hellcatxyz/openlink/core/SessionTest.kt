@@ -10,6 +10,7 @@ import io.github.hellcatxyz.openlink.core.session.ClientSession
 import io.github.hellcatxyz.openlink.core.session.CloseReason
 import io.github.hellcatxyz.openlink.core.session.SessionConfig
 import io.github.hellcatxyz.openlink.core.session.SessionEvent
+import io.github.hellcatxyz.openlink.core.session.SessionState
 import io.github.hellcatxyz.openlink.core.session.Timing
 import io.github.hellcatxyz.openlink.core.transport.LoopbackTransport
 import io.github.hellcatxyz.openlink.core.transport.NotLoopbackException
@@ -21,6 +22,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -87,8 +89,8 @@ class SessionTest {
         assertEquals("1", ours["id"]!!.jsonPrimitive.content)
         assertEquals("openlink-test", ours.body("device_name"))
         sendHello()
-        val event = runBlocking { withTimeout(2.seconds) { session.events.receive() } }
-        assertTrue(event is SessionEvent.Established, "got $event")
+        val state = runBlocking { withTimeout(2.seconds) { session.state.first { it !is SessionState.AwaitingHello } } }
+        assertTrue(state is SessionState.Established, "got $state")
     }
 
     private fun closed(session: ClientSession): CloseReason = runBlocking { withTimeout(5.seconds) { session.awaitClosed() } }
