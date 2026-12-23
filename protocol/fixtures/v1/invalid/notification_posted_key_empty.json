@@ -1,0 +1,10 @@
+{
+  "note": "Keys are at least 1 character",
+  "state": "established",
+  "payload": "{\"type\":\"notification_posted\",\"id\":7,\"body\":{\"key\":\"\",\"seq\":1,\"package\":\"a\",\"app_name\":\"A\",\"title\":\"\",\"text\":\"\",\"posted_ms\":0,\"dismissible\":false,\"redacted\":true,\"alert\":false}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

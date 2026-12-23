@@ -125,3 +125,98 @@ async fn unpair_followed_by_goodbye_is_seen_before_closed() -> TestResult {
 async fn unpair_followed_by_goodbye_under_backpressure() -> TestResult {
     run(64, true).await
 }
+
+fn with_clipboard(mut hello: Hello) -> Result<Hello, Box<dyn std::error::Error>> {
+    hello.capabilities = Capabilities::new(vec![openlink_core::protocol::Capability::new(
+        openlink_core::protocol::CAP_CLIPBOARD,
+    )?])?;
+    Ok(hello)
+}
+
+fn ack(transfer: &str) -> Result<Message, Box<dyn std::error::Error>> {
+    Ok(Message::ClipboardAck {
+        transfer: openlink_core::protocol::OpaqueId::new(transfer)?,
+        status: openlink_core::protocol::ClipStatus::Delivered,
+        reason: None,
+    })
+}
+
+/// A permission revocation closes the gate of feature messages already in the session's queue:
+/// they are never written (specification §11.4, "queued feature messages are cancelled").
+#[tokio::test]
+async fn closed_gate_cancels_a_queued_feature_message() -> TestResult {
+    use openlink_core::session::{Gate, SessionCommand};
+    use std::sync::atomic::AtomicU64;
+    let (server_io, client_io) = tokio::io::duplex(1 << 20);
+    let (mut handle, _task) = session::spawn(
+        server_io,
+        SessionConfig::new(Role::Server, with_clipboard(hello("PC")?)?),
+    );
+    let mut client = Framed::new(client_io, FrameCodec::new());
+    client
+        .send(frame(1, Message::Hello(with_clipboard(hello("Phone")?)?)))
+        .await?;
+    let _server_hello = client.next().await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !matches!(
+            *handle.state.borrow_and_update(),
+            SessionState::Established { .. }
+        ) {
+            if handle.state.changed().await.is_err() {
+                break;
+            }
+        }
+    })
+    .await?;
+    let epoch = Arc::new(AtomicU64::new(0));
+    let gate = Gate::new(&epoch);
+    // Revoked after queuing, before the session wrote it.
+    epoch.fetch_add(1, Ordering::SeqCst);
+    handle
+        .commands
+        .send(SessionCommand::SendGated(ack("cancelled")?, gate))
+        .await?;
+    handle
+        .commands
+        .send(SessionCommand::SendGated(
+            ack("current")?,
+            Gate::new(&epoch),
+        ))
+        .await?;
+    let frame = tokio::time::timeout(Duration::from_secs(5), client.next())
+        .await?
+        .ok_or("stream ended")??;
+    let value: serde_json::Value = serde_json::from_slice(&frame)?;
+    assert_eq!(value["body"]["transfer"], "current", "got {value}");
+    handle.cancel.cancel();
+    Ok(())
+}
+
+/// Feature messages dropped under event backpressure are counted, so the owner can resync.
+#[tokio::test]
+async fn dropped_feature_messages_are_counted() -> TestResult {
+    let (server_io, client_io) = tokio::io::duplex(1 << 20);
+    let (handle, _task) = session::spawn(
+        server_io,
+        SessionConfig::new(Role::Server, with_clipboard(hello("PC")?)?),
+    );
+    let mut client = Framed::new(client_io, FrameCodec::new());
+    client
+        .send(frame(1, Message::Hello(with_clipboard(hello("Phone")?)?)))
+        .await?;
+    for i in 0..64u32 {
+        client.send(frame(i + 2, ack(&format!("t{i}"))?)).await?;
+    }
+    let mut dropped = handle.dropped_feature_events.clone();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while *dropped.borrow_and_update() < 32 {
+            if dropped.changed().await.is_err() {
+                break;
+            }
+        }
+    })
+    .await?;
+    assert_eq!(*handle.dropped_feature_events.borrow(), 32);
+    handle.cancel.cancel();
+    Ok(())
+}

@@ -1,0 +1,15 @@
+{
+  "note": "Dismissal result",
+  "state": "established",
+  "payload": "{\"type\":\"notification_dismiss_result\",\"id\":7,\"reply_to\":3,\"body\":{\"request\":5,\"key\":\"Zk3tq0Vx1yP9aB2cD4eF6g\",\"result\":\"not_dismissible\"}}",
+  "canonical": {
+    "type": "notification_dismiss_result",
+    "id": 7,
+    "reply_to": 3,
+    "body": {
+      "request": 5,
+      "key": "Zk3tq0Vx1yP9aB2cD4eF6g",
+      "result": "not_dismissible"
+    }
+  }
+}

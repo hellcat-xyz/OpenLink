@@ -1,0 +1,17 @@
+{
+  "note": "feature_state from a PC: no notification_access field",
+  "state": "established",
+  "payload": "{\"type\":\"feature_state\",\"id\":7,\"body\":{\"notifications_send\":false,\"notifications_receive\":true,\"dismiss_send\":false,\"dismiss_receive\":true,\"clipboard_send\":true,\"clipboard_receive\":true}}",
+  "canonical": {
+    "type": "feature_state",
+    "id": 7,
+    "body": {
+      "notifications_send": false,
+      "notifications_receive": true,
+      "dismiss_send": false,
+      "dismiss_receive": true,
+      "clipboard_send": true,
+      "clipboard_receive": true
+    }
+  }
+}

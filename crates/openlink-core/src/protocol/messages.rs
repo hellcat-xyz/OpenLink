@@ -2,6 +2,11 @@ use std::collections::HashSet;
 use std::fmt;
 
 use super::error_code::ErrorCode;
+use super::features::{
+    CAP_CLIPBOARD, CAP_FEATURES, CAP_NOTIFICATIONS, ClipReason, ClipStatus, ClipboardText,
+    DismissResult, FeatureState, NotificationIcon, NotificationItem, NotificationSnapshot,
+    OpaqueId,
+};
 use super::limits;
 
 /// A string whose UTF-8 length is within `MIN..=MAX` bytes. Invalid values cannot be constructed.
@@ -248,6 +253,55 @@ pub enum Message {
     DeviceInfo(DeviceInfo),
     /// Phone to PC: battery state (capability `battery`, §11.3).
     Battery(Battery),
+    /// Both directions: the sender's feature policy for this peer (capability `features`, §11.4).
+    FeatureState(FeatureState),
+    /// PC to phone: send a full snapshot of the active notifications (§11.5.1).
+    NotificationSnapshotRequest,
+    /// Phone to PC: one part of a full snapshot (§11.5.2).
+    NotificationSnapshot(Box<NotificationSnapshot>),
+    /// Phone to PC: a notification was posted or updated (§11.5.3).
+    NotificationPosted {
+        /// The notification.
+        item: Box<NotificationItem>,
+        /// Whether the phone alerted the user for this version (new, not a silent update).
+        alert: bool,
+    },
+    /// Phone to PC: a notification was removed (§11.5.3).
+    NotificationRemoved {
+        /// Its key.
+        key: OpaqueId,
+        /// The phone's sequence number of the removal.
+        seq: u64,
+    },
+    /// Phone to PC: an app icon (§11.5.4).
+    NotificationIcon(Box<NotificationIcon>),
+    /// PC to phone: dismiss this notification on the phone (§11.5.5).
+    NotificationDismiss {
+        /// Correlates the result.
+        request: u32,
+        /// The notification.
+        key: OpaqueId,
+    },
+    /// Phone to PC: outcome of a dismissal request.
+    NotificationDismissResult {
+        /// The request this answers.
+        request: u32,
+        /// The notification.
+        key: OpaqueId,
+        /// Outcome.
+        result: DismissResult,
+    },
+    /// Both directions: clipboard text (§11.6).
+    ClipboardText(Box<ClipboardText>),
+    /// Both directions: receipt, application or rejection of a clipboard transfer.
+    ClipboardAck {
+        /// The transfer.
+        transfer: OpaqueId,
+        /// What happened.
+        status: ClipStatus,
+        /// Why it was rejected.
+        reason: Option<ClipReason>,
+    },
 }
 
 impl Message {
@@ -266,6 +320,16 @@ impl Message {
             Self::Unpair => "unpair",
             Self::DeviceInfo(_) => "device_info",
             Self::Battery(_) => "battery",
+            Self::FeatureState(_) => "feature_state",
+            Self::NotificationSnapshotRequest => "notification_snapshot_request",
+            Self::NotificationSnapshot(_) => "notification_snapshot",
+            Self::NotificationPosted { .. } => "notification_posted",
+            Self::NotificationRemoved { .. } => "notification_removed",
+            Self::NotificationIcon(_) => "notification_icon",
+            Self::NotificationDismiss { .. } => "notification_dismiss",
+            Self::NotificationDismissResult { .. } => "notification_dismiss_result",
+            Self::ClipboardText(_) => "clipboard_text",
+            Self::ClipboardAck { .. } => "clipboard_ack",
         }
     }
 
@@ -274,6 +338,15 @@ impl Message {
         match self {
             Self::DeviceInfo(_) => Some(CAP_DEVICE_INFO),
             Self::Battery(_) => Some(CAP_BATTERY),
+            Self::FeatureState(_) => Some(CAP_FEATURES),
+            Self::NotificationSnapshotRequest
+            | Self::NotificationSnapshot(_)
+            | Self::NotificationPosted { .. }
+            | Self::NotificationRemoved { .. }
+            | Self::NotificationIcon(_)
+            | Self::NotificationDismiss { .. }
+            | Self::NotificationDismissResult { .. } => Some(CAP_NOTIFICATIONS),
+            Self::ClipboardText(_) | Self::ClipboardAck { .. } => Some(CAP_CLIPBOARD),
             _ => None,
         }
     }

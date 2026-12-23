@@ -1,0 +1,10 @@
+{
+  "note": "snapshot starts at 1",
+  "state": "established",
+  "payload": "{\"type\":\"notification_snapshot\",\"id\":7,\"body\":{\"snapshot\":0,\"part\":0,\"last\":true,\"as_of\":0,\"items\":[]}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

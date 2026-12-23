@@ -362,7 +362,7 @@ Every decision the user makes refers to one request: the PC identifies the reque
 
 Capabilities advertise what a side implements, not what the user has allowed. A feature message for capability X is sent only when the receiver listed X, and a receiver that did not list X answers it with `unsupported_message`. Per-device permissions are local policy enforced by the receiving side, which answers disallowed requests with `not_permitted` (*M4*).
 
-Reserved capability names for the initial release: `battery`, `device_info` (§11.2, §11.3), `notifications`, `notification_reply`, `files`, `clipboard` (specified in the Milestone 4 spec). Feature messages travel only in trusted sessions (`openlink/1`).
+Reserved capability names for the initial release: `battery`, `device_info` (§11.2, §11.3), `features`, `notifications`, `clipboard` (§11.4–§11.6), `notification_reply`, `files` (later milestones). Feature messages travel only in trusted sessions (`openlink/1`).
 
 ### 11.2 `device_info` (phone → PC)
 
@@ -389,6 +389,129 @@ A full snapshot, sent after the session is established and when the level or cha
 
 A PC shows battery data only from the current session. After the session ends it shows none, never the last value as current.
 
+### 11.4 `features`: feature authorization (*M4*)
+
+Capabilities say what a side implements. Whether a feature may be used is decided by the users on both sides, per device, and every permission starts disabled: pairing grants nothing (§8.5), and entries stored before M4 load with every permission off. A side that lists `notifications` or `clipboard` MUST also list `features`; a receiver treats `notifications` or `clipboard` without `features` as not listed.
+
+`feature_state` (both directions) carries the sender's own policy for this peer. Each side sends it right after the session is established and again whenever its policy changes. Until the peer's first `feature_state` arrives, every peer flag is `false`.
+
+| Body field | Type | Required | Rules |
+|---|---|---|---|
+| `notifications_send` | boolean | yes | The sender sends its notifications (phone: sharing enabled and notification access granted) |
+| `notifications_receive` | boolean | yes | The sender accepts notifications (PC: mirroring enabled for this phone) |
+| `dismiss_send` | boolean | yes | The sender may ask the peer to dismiss notifications |
+| `dismiss_receive` | boolean | yes | The sender accepts dismissal requests |
+| `clipboard_send` | boolean | yes | The sender may send clipboard text |
+| `clipboard_receive` | boolean | yes | The sender accepts clipboard text |
+| `notification_access` | string | no | Phone only, 1–32 bytes: `granted`, `not_granted`, `disconnected` (granted but the listener is not bound); unknown values decode as `unknown` |
+
+Effective access, recomputed on every change:
+
+- notifications flow phone → PC iff phone `notifications_send` ∧ PC `notifications_receive`;
+- dismissal requests flow PC → phone iff that holds ∧ PC `dismiss_send` ∧ phone `dismiss_receive`;
+- clipboard text flows A → B iff A `clipboard_send` ∧ B `clipboard_receive`.
+
+Enforcement is local and immediate on both sides. A sender MUST NOT send what the peer's latest `feature_state` does not accept; a receiver MUST discard what its own policy does not allow, even if the peer believes otherwise. Requests that expect an answer are answered with a typed refusal (`notification_dismiss_result` `not_permitted`, `clipboard_ack` `rejected`/`not_permitted`); for discarded notification events the receiver repeats its `feature_state`, at most every 5 s. A revocation takes effect before anything else: feature messages already queued for the session are cancelled, mirrored notifications are deleted when mirroring stops, pending clipboard text is deleted when receiving stops, and transfers in flight are cancelled. Unpairing (§9) deletes all feature data of that device. Messages sent in the wrong direction (for example `notification_dismiss` from a phone) are ignored.
+
+### 11.5 `notifications`: notification mirroring (*M4*)
+
+The phone mirrors its active notifications that its user selected (§11.5.6). The PC never asks for anything the phone did not decide to share, and never stores notification content on disk.
+
+**Notification object** (used in `notification_snapshot.items` and as the body of `notification_posted`):
+
+| Field | Type | Required | Rules |
+|---|---|---|---|
+| `key` | string | yes | Opaque id (below), stable for the notification's lifetime on the phone. The phone derives it from its own key (hash); it is meaningless to the PC |
+| `seq` | integer | yes | 1–2^53−1. The phone's event sequence number for this version (below) |
+| `package` | string | yes | 1–255 characters from `[A-Za-z0-9_.]` |
+| `app_name` | string | yes | 1–64 bytes |
+| `title` | string | yes | 0–256 bytes |
+| `text` | string | yes | 0–1024 bytes |
+| `big_text` | string | no | 0–4096 bytes, the expanded text when it differs from `text` |
+| `posted_ms` | integer | yes | 0–2^53−1, phone clock |
+| `category` | string | no | 1–32 bytes, Android category, kept verbatim |
+| `group` | string | no | Opaque id of the group |
+| `dismissible` | boolean | yes | Neither ongoing nor marked not clearable |
+| `redacted` | boolean | yes | The phone withheld the content under its privacy policy; `title`/`text` are generic |
+| `icon` | string | no | Opaque id of the app icon (§11.5.4) |
+
+An **opaque id** is 1–64 characters from `[A-Za-z0-9_-]`. All strings are inert text: receivers render them as text, never as markup. Senders remove control characters other than line feed and tab and cut text at a character boundary to fit the limits.
+
+**Ordering.** The phone numbers every notification event (post, update, removal) with one increasing `seq` per app process. Within a session the PC applies an event for a key only if its `seq` is greater than the newest `seq` it knows for that key, including removals, which it remembers (bounded, at least 256). Duplicates and delayed older events therefore change nothing. Entries from earlier sessions are stale: they are shown as such, not compared by `seq` (a restarted phone starts again at 1), and replaced by the first snapshot of the new session.
+
+#### 11.5.1 `notification_snapshot_request` (PC → phone)
+
+Empty body. The PC sends it when notifications become effective in a session (§11.4), when a snapshot part arrives out of order, and when it lost feature messages under backpressure. The phone answers with a complete snapshot.
+
+#### 11.5.2 `notification_snapshot` (phone → PC)
+
+A full set of the active mirrored notifications, in parts.
+
+| Body field | Type | Required | Rules |
+|---|---|---|---|
+| `snapshot` | integer | yes | 1–4294967295, increases per snapshot |
+| `part` | integer | yes | 0–15, consecutive from 0 |
+| `last` | boolean | yes | Final part |
+| `as_of` | integer | yes | 0–2^53−1, the phone's `seq` when the snapshot was taken |
+| `items` | array | yes | 0–32 notification objects |
+
+A phone mirrors at most 200 notifications and keeps every encoded part below 512 KiB. The PC assembles parts of one `snapshot` in order; a part that does not continue the current assembly discards it and the PC requests a new snapshot. The previous set stays until the final part arrives; then the snapshot replaces it atomically, except that entries and removals of the current session with `seq` greater than `as_of` win over the snapshot. Snapshot entries never raise desktop alerts, so a reconnect does not replay old notifications. A phone sends an unsolicited snapshot when its selection changes (filter, privacy policy, listener reconnected).
+
+#### 11.5.3 `notification_posted`, `notification_removed` (phone → PC)
+
+`notification_posted`: the notification object plus `alert` (boolean, required): whether the phone alerted its user for this version (`false` for silent and only-alert-once updates). The PC raises a desktop alert only if `alert` is true, a snapshot of the current session was applied, and the notification is new or its title or text changed.
+
+`notification_removed`: `key` (opaque id) and `seq` (1–2^53−1).
+
+#### 11.5.4 `notification_icon` (phone → PC)
+
+| Body field | Type | Required | Rules |
+|---|---|---|---|
+| `icon` | string | yes | Opaque id, referenced by notification objects |
+| `png` | string | yes | base64url without padding of a PNG file of at most 16,384 bytes whose IHDR declares 1–128 × 1–128 pixels |
+
+The decoder checks the size, the PNG signature and the IHDR dimensions. Receivers MUST decode the complete image (with memory limits) before showing it and discard icons that fail. The phone sends an icon at most once per session, before the first notification that references it. Receivers keep at most 64 icons per device. Remote image URLs are never used.
+
+#### 11.5.5 `notification_dismiss` (PC → phone), `notification_dismiss_result` (phone → PC)
+
+`notification_dismiss`: `request` (1–4294967295, correlates the result) and `key`. The PC sends it only after an explicit user action, only for a current, dismissible notification and only while dismissal is effective; at most 32 requests wait at a time. The phone checks its own policy, that the key is currently mirrored and that the notification is dismissible, then cancels it through the platform API.
+
+`notification_dismiss_result`: `request`, `key` and `result`: `dismissed`, `not_found`, `not_dismissible`, `not_permitted`, `failed` (unknown values decode as `failed`). A result for an unknown request or for another key is ignored. `dismissed` does not remove the entry: the phone's `notification_removed` does. `not_found` removes it. Without a result within 10 s the PC reports the request as failed.
+
+#### 11.5.6 Phone-side selection (informative for the PC)
+
+The phone never mirrors: its own notifications; notifications whose visibility (or the user's lock-screen override) is secret; group summaries; notifications without a title and text; apps excluded by the user's app filter. Private notifications are sent redacted (the app's public version, or a generic text) unless the user chose to show private contents. OS-level redaction of sensitive content (Android 15+) is passed through as received; the phone does not try to reconstruct it.
+
+### 11.6 `clipboard`: text clipboard sharing (*M4*)
+
+Plain text only. Every transfer is explicit or covered by an explicit automatic-sharing setting, goes to exactly one device, and is never forwarded automatically to another device.
+
+#### `clipboard_text` (both directions)
+
+| Body field | Type | Required | Rules |
+|---|---|---|---|
+| `transfer` | string | yes | Opaque id; 16 random bytes in base64url from the sender's CSPRNG |
+| `text` | string | yes | 1–65,536 UTF-8 bytes. MUST NOT contain U+0000. Never truncated: larger text is refused by the sender and rejected by the receiver as `malformed_message` |
+| `sensitive` | boolean | yes | The source marked it sensitive (password manager formats, `EXTRA_IS_SENSITIVE`, or the user's choice) |
+| `origin` | string | yes | 1–32 bytes: `manual`, `automatic`, `share`; unknown values decode as `manual` |
+| `seq` | integer | yes | 1–2^53−1, increases per sender for each transfer |
+
+The source device is the TLS-authenticated peer; there is no identity field. The receiver refuses a transfer id it has already seen (bounded memory of at least 64 per device) and a `seq` that is not greater than the last accepted one from that device, as `duplicate`. Automatic sending never carries text marked sensitive. There is no offline queue: a transfer that cannot be written to the current session fails at once, and transfers in flight are cancelled when the session ends.
+
+#### `clipboard_ack` (both directions)
+
+| Body field | Type | Required | Rules |
+|---|---|---|---|
+| `transfer` | string | yes | The transfer |
+| `status` | string | yes | `delivered` (kept for the user), `applied` (written to the receiver's clipboard), `rejected`; unknown values decode as `rejected` |
+| `reason` | string | no | With `rejected`: `not_permitted`, `too_large`, `sensitive`, `duplicate`, `busy`, `other`; unknown values decode as `other` |
+
+A receiver answers every `clipboard_text` with `delivered` or `rejected`, and later with `applied` when the text is written to its clipboard (automatically if its user enabled that, otherwise when the user copies it). Without an answer within 15 s the sender reports the transfer as unanswered. Answers for unknown or finished transfers are ignored.
+
+**Loop prevention.** A side never sends text because it wrote that text itself: the PC ignores clipboard changes whose Windows clipboard sequence number it produced by writing, the phone marks its own writes in the clip description and ignores them. Identical text copied again by the user is a new transfer.
+
+**Retention.** Received text is kept in memory only: until copied or deleted and at most 10 minutes (2 minutes when sensitive), or, with the user's opt-in history, at most 50 items, 1 MiB and the configured age. Sensitive text never enters history. Nothing is written to disk.
+
 ### 11.1 Data connections (*M4 outline*)
 
 File contents do not travel on the session connection. For each transfer the phone opens an additional TLS connection to the PC with the same identity verification, sends one JSON frame naming the transfer, and then the connection carries the raw file bytes. This keeps control messages responsive during large transfers and uses TCP flow control instead of a custom one. The design is confirmed or revised in the M4 spec.
@@ -409,5 +532,6 @@ All fixture files are JSON.
 - `invalid/*.json`: `{"note", "state": "awaiting_hello"|"established", "payload": "<payload text>", "expect": {"code", "fatal", "reply_to"?}}`.
 - `frames/*.json`: `{"note", "hex": "<bytes of a connection's inbound stream>", "expect": [...]}`. The expectations are the results of reading frames from the start of the stream, in order: `{"payload": "<text>"}` for a frame whose payload decodes, `{"decode": "<code>"}` for a frame that is read but whose payload fails decoding, or `{"error": "<code>"|"truncated"}` for a framing error, which ends the list. If the list ends without an error, the stream ends cleanly. The first-frame limit applies to the first frame of each fixture.
 - M2 adds pairing vectors: fixed fingerprints, secret and nonce with the expected `proof` and SAS.
+- M4 adds `feature_state`, `notification_*` and `clipboard_*` vectors, generated by `scripts/gen-m4-fixtures.mjs` (synthetic data only).
 
 A change to this specification that affects the wire format MUST update the fixtures in the same commit.

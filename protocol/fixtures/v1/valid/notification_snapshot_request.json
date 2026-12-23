@@ -1,0 +1,9 @@
+{
+  "note": "Empty body; canonical form omits it",
+  "state": "established",
+  "payload": "{\"type\":\"notification_snapshot_request\",\"id\":7}",
+  "canonical": {
+    "type": "notification_snapshot_request",
+    "id": 7
+  }
+}

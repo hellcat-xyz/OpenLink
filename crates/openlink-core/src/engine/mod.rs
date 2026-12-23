@@ -11,6 +11,7 @@
 //! cannot stall networking.
 
 mod conn;
+mod features_view;
 mod pairing;
 mod state;
 
@@ -27,7 +28,12 @@ use crate::identity::{Fingerprint, Identity};
 use crate::session::Timing;
 use crate::trust::{TrustFile, TrustPersistence};
 
+pub use features_view::{DeviceFeatures, FeaturesSnapshot, NotificationView};
 pub use state::Decision;
+
+use crate::features::DevicePermissions;
+use crate::features::clipboard::HistoryConfig;
+use crate::protocol::ClipOrigin;
 
 /// The default TCP port (unassigned in the IANA registry, checked 2026-12-23).
 pub const DEFAULT_PORT: u16 = 4716;
@@ -130,6 +136,24 @@ pub enum CommandError {
     /// The change took effect but could not be saved.
     #[error("the change could not be saved: {0}")]
     NotSaved(String),
+    /// The feature is not allowed for this device (here or on the device).
+    #[error("this is not allowed for this device")]
+    NotPermitted,
+    /// The device's app does not support the feature.
+    #[error("the device's OpenLink app does not support this; update it")]
+    NotSupported,
+    /// Too many requests are waiting; try again.
+    #[error("the device is busy; try again")]
+    Busy,
+    /// The text is larger than the 64 KiB limit.
+    #[error("the text is larger than 64 KiB")]
+    TooLarge,
+    /// A malformed argument.
+    #[error("invalid input: {0}")]
+    InvalidInput(&'static str),
+    /// The request cannot be carried out now.
+    #[error("{0}")]
+    Refused(String),
 }
 
 /// Everything the UI shows, published on every change.
@@ -225,6 +249,8 @@ pub struct DeviceSnapshot {
     pub battery: Option<BatterySnapshot>,
     /// Remote address of the current session.
     pub address: Option<SocketAddr>,
+    /// Feature permissions granted on this PC.
+    pub permissions: DevicePermissions,
 }
 
 /// Connection state of a trusted device.
@@ -419,6 +445,82 @@ impl Engine {
     /// `unpair` when connected), then the removal is saved.
     pub async fn forget(&self, id: &str) -> Result<(), CommandError> {
         self.inner.forget(id).await
+    }
+
+    // ----- Features (specification §11.4–§11.6) -----
+
+    /// Notification and clipboard state, published on every change.
+    pub fn subscribe_features(&self) -> watch::Receiver<FeaturesSnapshot> {
+        self.inner.features_tx.subscribe()
+    }
+
+    /// Sets a device's feature permissions. Revocations take effect immediately.
+    pub async fn set_permissions(
+        &self,
+        id: &str,
+        permissions: DevicePermissions,
+    ) -> Result<(), CommandError> {
+        self.inner.set_permissions(id, permissions).await
+    }
+
+    /// Asks the phone to dismiss one of its notifications; the result is published later.
+    pub fn dismiss_notification(&self, id: &str, key: &str) -> Result<(), CommandError> {
+        self.inner.dismiss_notification(id, key)
+    }
+
+    /// Marks notifications as seen on this PC; None marks all of the device.
+    pub fn mark_notifications_seen(
+        &self,
+        id: &str,
+        keys: Option<Vec<String>>,
+    ) -> Result<(), CommandError> {
+        self.inner.mark_seen(id, keys)
+    }
+
+    /// Hides a notification on this PC; it stays on the phone.
+    pub fn hide_notification(&self, id: &str, key: &str) -> Result<(), CommandError> {
+        self.inner.hide_notification(id, key)
+    }
+
+    /// The validated PNG of an app icon, if received.
+    pub fn notification_icon(&self, id: &str, icon: &str) -> Option<std::sync::Arc<[u8]>> {
+        self.inner.notification_icon(id, icon)
+    }
+
+    /// Requests a full notification snapshot from the phone.
+    pub fn refresh_notifications(&self, id: &str) -> Result<(), CommandError> {
+        self.inner.request_snapshot(id)
+    }
+
+    /// Sends text to one device. Returns the transfer id.
+    pub fn send_clipboard(
+        &self,
+        id: &str,
+        text: &str,
+        origin: ClipOrigin,
+        sensitive: bool,
+    ) -> Result<String, CommandError> {
+        self.inner.send_clipboard(id, text, origin, sensitive)
+    }
+
+    /// The text of a retained clipboard transfer.
+    pub fn clipboard_text(&self, transfer: &str) -> Option<std::sync::Arc<str>> {
+        self.inner.clipboard_text(transfer)
+    }
+
+    /// Records that received text was written to this PC's clipboard (acknowledged as applied).
+    pub fn clipboard_copied(&self, transfer: &str) -> Result<(), CommandError> {
+        self.inner.clipboard_copied(transfer)
+    }
+
+    /// Deletes one clipboard entry, or all with None.
+    pub fn delete_clipboard(&self, transfer: Option<&str>) -> Result<(), CommandError> {
+        self.inner.delete_clipboard(transfer)
+    }
+
+    /// Applies clipboard history preferences; disabling history clears it.
+    pub fn configure_clipboard_history(&self, config: HistoryConfig) {
+        self.inner.configure_history(config);
     }
 
     /// Closes every session gracefully, withdraws the mDNS record and retries unsaved trust

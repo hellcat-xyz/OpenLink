@@ -27,7 +27,7 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 pub use config::{Role, SessionConfig, Timing};
-pub use run::{UnpairHook, run_session, run_session_with_control};
+pub use run::{Control, UnpairHook, run_session, run_session_with_control};
 
 use crate::protocol::{ErrorCode, GoodbyeReason, Hello, Message, MessageId};
 
@@ -50,7 +50,41 @@ pub enum SessionCommand {
     /// Send a feature or `unpair` message. Ignored before the session is established, and
     /// dropped when the peer did not list the message's capability.
     Send(Message),
+    /// Like `Send`, but dropped if `gate` closed while the command waited in the queue, so a
+    /// permission revocation cancels feature messages that are already queued.
+    SendGated(Message, Gate),
 }
+
+/// Cancels queued feature messages: a message sent with a gate is written only if the gate's
+/// epoch is still the one it was created with.
+#[derive(Debug, Clone)]
+pub struct Gate {
+    epoch: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    expected: u64,
+}
+
+impl Gate {
+    /// A gate that stays open until `epoch` changes.
+    pub fn new(epoch: &std::sync::Arc<std::sync::atomic::AtomicU64>) -> Self {
+        Self {
+            epoch: std::sync::Arc::clone(epoch),
+            expected: epoch.load(std::sync::atomic::Ordering::SeqCst),
+        }
+    }
+
+    /// Whether the epoch is unchanged.
+    pub fn is_open(&self) -> bool {
+        self.epoch.load(std::sync::atomic::Ordering::SeqCst) == self.expected
+    }
+}
+
+impl PartialEq for Gate {
+    fn eq(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.epoch, &other.epoch) && self.expected == other.expected
+    }
+}
+
+impl Eq for Gate {}
 
 /// Lifecycle state of a session, published on a `watch` channel. It only moves forward:
 /// `AwaitingHello`, then optionally `Established`, then `Closed`.
@@ -137,6 +171,9 @@ pub struct SessionHandle {
     /// `watch` value, so it is never dropped under event backpressure and is set before any
     /// later message (such as `goodbye`) is processed, hence before `Closed` is published.
     pub peer_unpaired: watch::Receiver<bool>,
+    /// Number of `Received` events dropped because `events` was full. Owners that derive state
+    /// from feature messages resynchronize when it changes.
+    pub dropped_feature_events: watch::Receiver<u64>,
 }
 
 /// Spawns [`run_session`] on the current runtime with bounded channels.
@@ -161,6 +198,7 @@ where
     let (event_tx, event_rx) = mpsc::channel(EVENT_CAPACITY);
     let (state_tx, state_rx) = watch::channel(SessionState::AwaitingHello);
     let (unpaired_tx, unpaired_rx) = watch::channel(false);
+    let (dropped_tx, dropped_rx) = watch::channel(0u64);
     let cancel = CancellationToken::new();
     let task = tokio::spawn(run_session_with_control(
         stream,
@@ -168,8 +206,11 @@ where
         command_rx,
         event_tx,
         state_tx,
-        unpaired_tx,
-        on_unpair,
+        Control {
+            unpaired: unpaired_tx,
+            dropped: dropped_tx,
+            on_unpair,
+        },
         cancel.clone(),
     ));
     let handle = SessionHandle {
@@ -178,6 +219,7 @@ where
         state: state_rx,
         cancel,
         peer_unpaired: unpaired_rx,
+        dropped_feature_events: dropped_rx,
     };
     (handle, task)
 }

@@ -1,0 +1,10 @@
+{
+  "note": "seq is required",
+  "state": "established",
+  "payload": "{\"type\":\"notification_removed\",\"id\":7,\"body\":{\"key\":\"k\"}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

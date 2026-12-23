@@ -1,0 +1,43 @@
+{
+  "note": "First part of a two-part snapshot",
+  "state": "established",
+  "payload": "{\"type\":\"notification_snapshot\",\"id\":7,\"body\":{\"snapshot\":3,\"part\":0,\"last\":false,\"as_of\":41,\"items\":[{\"key\":\"Zk3tq0Vx1yP9aB2cD4eF6g\",\"seq\":41,\"package\":\"org.example.chat\",\"app_name\":\"Example Chat\",\"title\":\"Ana 👋\",\"text\":\"Line one\\nLine two – ünïcödé 漢字\",\"big_text\":\"Line one\\nLine two – ünïcödé 漢字\\n\\nThird line\",\"posted_ms\":1798000000000,\"category\":\"msg\",\"group\":\"g_7Hq2\",\"dismissible\":true,\"redacted\":false,\"icon\":\"icon-Ab12\"},{\"key\":\"k1\",\"seq\":1,\"package\":\"a\",\"app_name\":\"A\",\"title\":\"\",\"text\":\"\",\"posted_ms\":0,\"dismissible\":false,\"redacted\":true}]}}",
+  "canonical": {
+    "type": "notification_snapshot",
+    "id": 7,
+    "body": {
+      "snapshot": 3,
+      "part": 0,
+      "last": false,
+      "as_of": 41,
+      "items": [
+        {
+          "key": "Zk3tq0Vx1yP9aB2cD4eF6g",
+          "seq": 41,
+          "package": "org.example.chat",
+          "app_name": "Example Chat",
+          "title": "Ana 👋",
+          "text": "Line one\nLine two – ünïcödé 漢字",
+          "big_text": "Line one\nLine two – ünïcödé 漢字\n\nThird line",
+          "posted_ms": 1798000000000,
+          "category": "msg",
+          "group": "g_7Hq2",
+          "dismissible": true,
+          "redacted": false,
+          "icon": "icon-Ab12"
+        },
+        {
+          "key": "k1",
+          "seq": 1,
+          "package": "a",
+          "app_name": "A",
+          "title": "",
+          "text": "",
+          "posted_ms": 0,
+          "dismissible": false,
+          "redacted": true
+        }
+      ]
+    }
+  }
+}

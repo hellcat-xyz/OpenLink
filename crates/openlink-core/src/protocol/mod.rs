@@ -9,6 +9,9 @@ mod decode;
 mod encode;
 mod envelope;
 mod error_code;
+mod features;
+mod features_decode;
+mod features_encode;
 mod frame;
 mod json_check;
 pub mod limits;
@@ -18,6 +21,13 @@ pub use decode::{ConnState, DecodeError, decode};
 pub use encode::{encode, encode_value};
 pub use envelope::{Envelope, MessageId};
 pub use error_code::ErrorCode;
+pub use features::{
+    AppName, CAP_CLIPBOARD, CAP_FEATURES, CAP_NOTIFICATIONS, ClipOrigin, ClipReason, ClipStatus,
+    ClipText, ClipboardText, DismissResult, FeatureState, InvalidId, NotificationAccess,
+    NotificationBigText, NotificationCategory, NotificationIcon, NotificationItem,
+    NotificationSnapshot, NotificationText, NotificationTitle, OpaqueId, PackageName,
+    png_dimensions,
+};
 pub use frame::{FrameCodec, FrameError};
 pub use messages::{
     AppVersion, Battery, BoundedString, CAP_BATTERY, CAP_DEVICE_INFO, Capabilities, Capability,

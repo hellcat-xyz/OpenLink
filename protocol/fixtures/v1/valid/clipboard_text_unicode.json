@@ -1,0 +1,16 @@
+{
+  "note": "Emoji, CJK, RTL, tabs, CRLF and surrounding whitespace are preserved",
+  "state": "established",
+  "payload": "{\"type\":\"clipboard_text\",\"id\":7,\"body\":{\"transfer\":\"T0aZ9-_q\",\"text\":\"  👩‍💻 Grüße, 世界, مرحبا\\tTab\\r\\nNext line \\n\\n\",\"sensitive\":true,\"origin\":\"share\",\"seq\":9007199254740991}}",
+  "canonical": {
+    "type": "clipboard_text",
+    "id": 7,
+    "body": {
+      "transfer": "T0aZ9-_q",
+      "text": "  👩‍💻 Grüße, 世界, مرحبا\tTab\r\nNext line \n\n",
+      "sensitive": true,
+      "origin": "share",
+      "seq": 9007199254740991
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "note": "Unknown status decodes as rejected, unknown reason as other",
+  "state": "established",
+  "payload": "{\"type\":\"clipboard_ack\",\"id\":7,\"body\":{\"transfer\":\"x\",\"status\":\"teleported\",\"reason\":\"cosmic_rays\"}}",
+  "canonical": {
+    "type": "clipboard_ack",
+    "id": 7,
+    "body": {
+      "transfer": "x",
+      "status": "rejected",
+      "reason": "other"
+    }
+  }
+}

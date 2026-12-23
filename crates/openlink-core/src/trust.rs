@@ -38,6 +38,10 @@ pub struct TrustedDevice {
     /// Last reported model, shown while the device is offline.
     #[serde(default)]
     pub model: Option<String>,
+    /// Feature permissions the user granted on this PC. Absent in stores written before M4,
+    /// which therefore load with everything disabled.
+    #[serde(default)]
+    pub permissions: crate::features::DevicePermissions,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -167,7 +171,33 @@ mod tests {
             last_seen_ms: None,
             connected_once: false,
             model: None,
+            permissions: crate::features::DevicePermissions::default(),
         }
+    }
+
+    #[test]
+    fn m3_store_without_permissions_loads_with_everything_disabled() -> io::Result<()> {
+        let dir = temp_dir("migrate");
+        fs::create_dir_all(&dir)?;
+        let file = TrustFile::new(&dir);
+        // A store written by the M3 build: no `permissions` field.
+        fs::write(
+            file.path(),
+            br#"{"format":1,"devices":[{"id":"a","name":"Phone","kind":"phone","platform":"android","paired_at_ms":1,"connected_once":true,"model":"SM-A266B"}]}"#,
+        )?;
+        let loaded = file.load()?;
+        assert_eq!(loaded.devices.len(), 1);
+        assert!(loaded.recovered_from.is_none());
+        assert_eq!(
+            loaded.devices[0].permissions,
+            crate::features::DevicePermissions::default()
+        );
+        // Saving and loading keeps granted permissions.
+        let mut granted = loaded.devices[0].clone();
+        granted.permissions.clipboard_send = true;
+        file.save(&[granted])?;
+        assert!(file.load()?.devices[0].permissions.clipboard_send);
+        fs::remove_dir_all(dir)
     }
 
     #[test]

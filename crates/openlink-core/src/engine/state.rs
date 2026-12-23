@@ -73,6 +73,8 @@ pub(super) struct Device {
     pub info: Option<crate::protocol::DeviceInfo>,
     pub battery: Option<BatterySnapshot>,
     pub by_user: bool,
+    /// Notification and clipboard state of the current session.
+    pub feat: feature_ops::DeviceFeatureState,
 }
 
 pub(super) struct State {
@@ -95,6 +97,12 @@ pub(super) struct State {
     pub save_queued: bool,
     pub revision: u64,
     pub next_id: u64,
+    /// Clipboard transfers of all devices.
+    pub clipboard: crate::features::clipboard::ClipboardBook,
+    /// Last alert number handed to a notification.
+    pub alert_seq: u64,
+    /// Revision of the features snapshot.
+    pub features_revision: u64,
 }
 
 impl State {
@@ -105,6 +113,8 @@ impl State {
     /// Removes a device from the in-memory trust set. Returns its session, if any.
     fn remove(&mut self, fingerprint: &Fingerprint) -> Option<Option<Conn>> {
         let device = self.devices.remove(fingerprint)?;
+        // Forgetting a device deletes its notifications (with the entry) and its clipboard data.
+        self.clipboard.drop_device(&device.stored.id, true, true);
         self.trust_version += 1;
         self.removal_pending = Some(self.trust_version);
         if self.adding {
@@ -156,6 +166,7 @@ pub(super) struct Shared {
     snapshot: watch::Sender<Snapshot>,
     persistence: Arc<dyn TrustPersistence>,
     write_lock: tokio::sync::Mutex<()>,
+    pub(super) features_tx: watch::Sender<super::FeaturesSnapshot>,
 }
 
 fn hello(config: &EngineConfig, capabilities: &[&str]) -> Result<Hello, EngineError> {
@@ -209,6 +220,7 @@ impl Shared {
                         info: None,
                         battery: None,
                         by_user: false,
+                        feat: feature_ops::DeviceFeatureState::default(),
                     },
                 );
             }
@@ -230,6 +242,9 @@ impl Shared {
             save_queued: false,
             revision: 0,
             next_id: 1,
+            clipboard: crate::features::clipboard::ClipboardBook::default(),
+            alert_seq: 0,
+            features_revision: 0,
         }));
         let tls = ServerTls::new(&identity, Arc::new(PolicyView(Arc::clone(&state))))?
             .with_handshake_timeout(config.timing.handshake);
@@ -250,7 +265,16 @@ impl Shared {
         let shared = Arc::new(Self {
             fingerprint,
             device_name: config.device_name.clone(),
-            session_hello: hello(config, &[CAP_DEVICE_INFO, CAP_BATTERY])?,
+            session_hello: hello(
+                config,
+                &[
+                    CAP_DEVICE_INFO,
+                    CAP_BATTERY,
+                    crate::protocol::CAP_FEATURES,
+                    crate::protocol::CAP_NOTIFICATIONS,
+                    crate::protocol::CAP_CLIPBOARD,
+                ],
+            )?,
             pairing_hello: hello(config, &[])?,
             timing: config.timing,
             cancel: CancellationToken::new(),
@@ -259,6 +283,7 @@ impl Shared {
             snapshot,
             persistence,
             write_lock: tokio::sync::Mutex::new(()),
+            features_tx: watch::channel(super::FeaturesSnapshot::default()).0,
         });
         shared.publish();
         Ok((shared, rx))
@@ -323,16 +348,19 @@ impl Shared {
         conn: Conn,
     ) -> Result<(u64, Option<Conn>), Conn> {
         let result = {
-            let mut state = self.lock();
+            let mut guard = self.lock();
+            let state = &mut *guard;
             let Some(device) = state.devices.get_mut(&fingerprint) else {
                 return Err(conn);
             };
             device.by_user = false;
             device.battery = None;
             device.info = None;
+            feature_ops::reset_session(device, &mut state.clipboard);
             (device.generation, device.conn.replace(conn))
         };
         self.publish();
+        self.publish_features();
         Ok(result)
     }
 
@@ -370,6 +398,7 @@ impl Shared {
                     stored.platform = peer.platform.to_string();
                     stored.connected_once = true;
                     stored.last_seen_ms = Some(now);
+                    feature_ops::session_started(device, peer);
                     true
                 }
                 _ => false,
@@ -381,12 +410,20 @@ impl Shared {
         };
         if updated {
             self.publish();
+            self.publish_features();
             self.schedule_save();
         }
     }
 
     /// Handles a feature message, only while the connection is registered.
     pub fn received(self: &Arc<Self>, fingerprint: &Fingerprint, conn_id: u64, message: Message) {
+        match message {
+            Message::DeviceInfo(_) | Message::Battery(_) => {}
+            other => {
+                self.feature_message(fingerprint, conn_id, other);
+                return;
+            }
+        }
         match message {
             Message::DeviceInfo(info) => {
                 let changed = {
@@ -455,18 +492,21 @@ impl Shared {
             conn.close(GoodbyeReason::Unpaired);
         }
         self.publish();
+        self.publish_features();
         self.schedule_save();
     }
 
     pub fn unregister(self: &Arc<Self>, fingerprint: &Fingerprint, conn_id: u64) {
         let now = now_ms();
         let was_established = {
-            let mut state = self.lock();
+            let mut guard = self.lock();
+            let state = &mut *guard;
             let established = match state.devices.get_mut(fingerprint) {
                 Some(device) if device.conn.as_ref().map(|c| c.id) == Some(conn_id) => {
                     let established = device.conn.take().and_then(|c| c.established_ms).is_some();
                     device.battery = None;
                     device.info = None;
+                    feature_ops::reset_session(device, &mut state.clipboard);
                     if established {
                         device.stored.last_seen_ms = Some(now);
                     }
@@ -475,12 +515,13 @@ impl Shared {
                 _ => None,
             };
             if established == Some(true) {
-                Self::touch(&mut state);
+                Self::touch(state);
             }
             established
         };
         if let Some(established) = was_established {
             self.publish();
+            self.publish_features();
             if established {
                 self.schedule_save();
             }
@@ -560,6 +601,7 @@ impl Shared {
             conn.close(GoodbyeReason::Unpaired);
         }
         self.publish();
+        self.publish_features();
         self.save_current().await.map_err(CommandError::NotSaved)
     }
 
@@ -648,6 +690,8 @@ impl Shared {
                 last_seen_ms: existing.as_ref().and_then(|e| e.last_seen_ms),
                 connected_once: false,
                 model: existing.as_ref().and_then(|e| e.model.clone()),
+                // Pairing never grants feature access, also when an entry is re-paired.
+                permissions: crate::features::DevicePermissions::default(),
             };
             let mut list: Vec<TrustedDevice> = state
                 .devices
@@ -686,6 +730,7 @@ impl Shared {
                             info: None,
                             battery: None,
                             by_user: false,
+                            feat: feature_ops::DeviceFeatureState::default(),
                         },
                     );
                     if clean {
@@ -758,6 +803,7 @@ fn build_snapshot(shared: &Shared, state: &State) -> Snapshot {
                 info,
                 battery: device.battery,
                 address: device.conn.as_ref().map(|c| c.address),
+                permissions: stored.permissions,
             }
         })
         .collect();
@@ -781,6 +827,8 @@ fn build_snapshot(shared: &Shared, state: &State) -> Snapshot {
         trust_notice: state.trust_notice.clone(),
     }
 }
+
+mod feature_ops;
 
 #[cfg(test)]
 mod tests {

@@ -1,0 +1,10 @@
+{
+  "note": "part is 0-15",
+  "state": "established",
+  "payload": "{\"type\":\"notification_snapshot\",\"id\":7,\"body\":{\"snapshot\":1,\"part\":16,\"last\":true,\"as_of\":0,\"items\":[]}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

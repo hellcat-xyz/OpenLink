@@ -1,0 +1,16 @@
+{
+  "note": "Unknown origin decodes as manual",
+  "state": "established",
+  "payload": "{\"type\":\"clipboard_text\",\"id\":7,\"body\":{\"transfer\":\"T0aZ9-_q\",\"text\":\"hi\",\"sensitive\":false,\"origin\":\"telepathy\",\"seq\":1}}",
+  "canonical": {
+    "type": "clipboard_text",
+    "id": 7,
+    "body": {
+      "transfer": "T0aZ9-_q",
+      "text": "hi",
+      "sensitive": false,
+      "origin": "manual",
+      "seq": 1
+    }
+  }
+}

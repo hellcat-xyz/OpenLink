@@ -23,6 +23,8 @@ const MAX_TOTAL: usize = 16;
 const MAX_PAIRING: usize = 4;
 /// How often LAN addresses are re-read for the UI and QR codes.
 const ADDRESS_REFRESH: Duration = Duration::from_secs(30);
+/// Interval of feature timeouts and expiry.
+const FEATURE_TICK: Duration = Duration::from_secs(1);
 
 /// Decrements a counter when dropped.
 struct Slot(Arc<AtomicUsize>);
@@ -106,10 +108,15 @@ pub(super) fn start(
         let counters = Counters::default();
         let mut refresh = tokio::time::interval(ADDRESS_REFRESH);
         refresh.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        // Feature timeouts (dismissal results, clipboard answers, expiry): one cheap check per
+        // second under the state lock; nothing is sent unless something is due.
+        let mut features = tokio::time::interval(FEATURE_TICK);
+        features.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tokio::select! {
                 () = shared.cancel.cancelled() => break,
                 _ = refresh.tick() => shared.refresh_addresses(),
+                _ = features.tick() => shared.feature_tick(),
                 accepted = listener.accept() => match accepted {
                     Ok((tcp, peer)) => {
                         let Some(total) = Slot::try_take(&counters.total, MAX_TOTAL) else {
@@ -251,6 +258,13 @@ async fn serve_trusted(
                 if *handle.peer_unpaired.borrow_and_update() {
                     shared.peer_unpaired(&fingerprint, Some(generation));
                 }
+            }
+            changed = handle.dropped_feature_events.changed() => {
+                if changed.is_err() {
+                    break;
+                }
+                handle.dropped_feature_events.borrow_and_update();
+                shared.feature_overflow(&fingerprint, conn_id);
             }
             event = handle.events.recv(), if events_open => match event {
                 Some(SessionEvent::Received(message)) => shared.received(&fingerprint, conn_id, message),

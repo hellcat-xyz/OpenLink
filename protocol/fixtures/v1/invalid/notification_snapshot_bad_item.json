@@ -1,0 +1,10 @@
+{
+  "note": "Every item is validated",
+  "state": "established",
+  "payload": "{\"type\":\"notification_snapshot\",\"id\":7,\"body\":{\"snapshot\":1,\"part\":0,\"last\":true,\"as_of\":0,\"items\":[{\"key\":\"bad key\",\"seq\":1,\"package\":\"a\",\"app_name\":\"A\",\"title\":\"\",\"text\":\"\",\"posted_ms\":0,\"dismissible\":false,\"redacted\":true}]}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

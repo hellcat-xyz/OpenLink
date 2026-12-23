@@ -94,6 +94,7 @@ public object ProtocolCodec {
                     put("plugged", m.plugged.wire)
                 },
             )
+            else -> FeatureCodec.body(m)?.let { put("body", it) }
         }
     }
 
@@ -110,12 +111,6 @@ public object ProtocolCodec {
 
     private fun nonFatal(code: ErrorCode, replyTo: MessageId, detail: String): Nothing =
         throw DecodeFailure(DecodeError(code, fatal = false, replyTo = replyTo, detail = detail))
-
-    /** A body field violated the specification. */
-    private class BodyFailure(val code: ErrorCode, val field: String) : Exception(null, null, false, false)
-
-    private fun bodyError(field: String, code: ErrorCode = ErrorCode.MALFORMED_MESSAGE): Nothing =
-        throw BodyFailure(code, field)
 
     private fun decodeOrThrow(payload: ByteArray, state: ConnState): Envelope {
         JsonCheck.scan(payload)?.let { fatal(ErrorCode.MALFORMED_FRAME, null, it) }
@@ -160,7 +155,7 @@ public object ProtocolCodec {
                     "unpair" -> objectOrEmpty(body).let { Message.Unpair }
                     "device_info" -> decodeDeviceInfo(body)
                     "battery" -> decodeBattery(body)
-                    else -> nonFatal(ErrorCode.UNSUPPORTED_MESSAGE, id, "unknown type")
+                    else -> FeatureCodec.decode(type, body) ?: nonFatal(ErrorCode.UNSUPPORTED_MESSAGE, id, "unknown type")
                 }
             }
         } catch (e: BodyFailure) {
@@ -190,21 +185,6 @@ public object ProtocolCodec {
         val value = primitive.content.toLong()
         return if (value in 1..Limits.MAX_MESSAGE_ID) MessageId(value) else null
     }
-
-    private fun objectOrEmpty(body: JsonElement?): JsonObject = when (body) {
-        null -> JsonObject(emptyMap())
-        is JsonObject -> body
-        else -> bodyError("body is not an object")
-    }
-
-    private fun JsonObject.requiredString(key: String): String {
-        val p = this[key] as? JsonPrimitive
-        if (p == null || !p.isString) bodyError(key)
-        return p.content
-    }
-
-    private fun String.bounded(range: IntRange, key: String): String =
-        if (utf8Length() in range) this else bodyError(key)
 
     private fun decodeHello(body: JsonElement?): Message.Hello {
         // An absent body has no protocol field: a version problem, not a schema problem.
@@ -255,14 +235,6 @@ public object ProtocolCodec {
         }
         if (bytes.size != size) bodyError(key)
         return bytes
-    }
-
-    private fun JsonObject.integer(key: String, range: LongRange): Long? {
-        val p = this[key] ?: return null
-        if (p !is JsonPrimitive || p.isString || !Regex("-?[0-9]{1,10}").matches(p.content)) bodyError(key)
-        val value = p.content.toLong()
-        if (value !in range) bodyError(key)
-        return value
     }
 
     private fun decodeDeviceInfo(body: JsonElement?): Message.DeviceInfo {

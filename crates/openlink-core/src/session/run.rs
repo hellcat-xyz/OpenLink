@@ -34,8 +34,19 @@ where
     S: AsyncRead + AsyncWrite + Unpin,
 {
     let (unpaired, _) = watch::channel(false);
+    let (dropped, _) = watch::channel(0);
     run_session_with_control(
-        stream, config, commands, events, state, unpaired, None, cancel,
+        stream,
+        config,
+        commands,
+        events,
+        state,
+        Control {
+            unpaired,
+            dropped,
+            on_unpair: None,
+        },
+        cancel,
     )
     .await
 }
@@ -43,18 +54,27 @@ where
 /// Called inside the session task when the peer sends `unpair`. It must not block.
 pub type UnpairHook = std::sync::Arc<dyn Fn() + Send + Sync>;
 
-/// [`run_session`] that also reports a received `unpair` on `unpaired` and through `on_unpair`.
-/// Both happen in the session task before the next frame is read, so an owner that sees
-/// `Closed` also sees the flag, and the peer cannot observe the close before the hook ran.
-#[allow(clippy::too_many_arguments)]
+/// Control outputs of a session that must never be lost under event backpressure.
+pub struct Control {
+    /// Set to `true` when the peer sends `unpair`.
+    pub unpaired: watch::Sender<bool>,
+    /// Counts feature messages dropped because the event channel was full.
+    pub dropped: watch::Sender<u64>,
+    /// Runs inside the session task on `unpair`, before the next frame is read.
+    pub on_unpair: Option<UnpairHook>,
+}
+
+/// [`run_session`] that also reports a received `unpair` on `control.unpaired` and through
+/// `control.on_unpair`. Both happen in the session task before the next frame is read, so an
+/// owner that sees `Closed` also sees the flag, and the peer cannot observe the close before the
+/// hook ran.
 pub async fn run_session_with_control<S>(
     stream: S,
     config: SessionConfig,
     mut commands: mpsc::Receiver<SessionCommand>,
     events: mpsc::Sender<SessionEvent>,
     state: watch::Sender<SessionState>,
-    unpaired: watch::Sender<bool>,
-    on_unpair: Option<UnpairHook>,
+    control: Control,
     cancel: CancellationToken,
 ) -> CloseReason
 where
@@ -66,8 +86,9 @@ where
         config,
         events,
         state,
-        unpaired,
-        on_unpair,
+        unpaired: control.unpaired,
+        dropped: control.dropped,
+        on_unpair: control.on_unpair,
         dropped_events: 0,
         ids: IdAllocator::new(),
         pings: PingTracker::new(MAX_OUTSTANDING_PINGS),
@@ -94,6 +115,7 @@ struct Session<S> {
     events: mpsc::Sender<SessionEvent>,
     state: watch::Sender<SessionState>,
     unpaired: watch::Sender<bool>,
+    dropped: watch::Sender<u64>,
     on_unpair: Option<UnpairHook>,
     dropped_events: u64,
     ids: IdAllocator,
@@ -220,6 +242,16 @@ where
                         return reason;
                     }
                 }
+                Input::Command(Some(SessionCommand::SendGated(message, gate))) => {
+                    if !gate.is_open() {
+                        debug!(
+                            r#type = message.type_name(),
+                            "queued message cancelled by its gate"
+                        );
+                    } else if let Some(reason) = self.send_feature(message).await {
+                        return reason;
+                    }
+                }
                 Input::Command(Some(SessionCommand::Ping)) => {
                     if self.conn == ConnState::Established {
                         if let Err(reason) = self.send_ping().await {
@@ -237,8 +269,11 @@ where
     fn notify(&mut self, event: SessionEvent) {
         match self.events.try_send(event) {
             Ok(()) => {}
-            Err(mpsc::error::TrySendError::Full(_)) => {
+            Err(mpsc::error::TrySendError::Full(event)) => {
                 self.dropped_events += 1;
+                if matches!(event, SessionEvent::Received(_)) {
+                    self.dropped.send_modify(|n| *n += 1);
+                }
                 debug!(
                     dropped = self.dropped_events,
                     "event channel full; event dropped"

@@ -2613,6 +2613,7 @@ dependencies = [
  "futures-util",
  "if-addrs",
  "mdns-sd",
+ "png",
  "proptest",
  "rcgen",
  "rustls",

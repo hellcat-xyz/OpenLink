@@ -4,7 +4,25 @@ Single source of truth for progress, risks, open questions and recorded results.
 
 ## Current state
 
-- **Phase:** combined M2 + M3 in progress on `feat/m2-secure-connectivity`. M1 and M1.1 complete. M2.1 spikes complete; S1 verified on the physical Samsung Galaxy A26 (2026-12-23).
+- **Phase:** M4.1 (notification mirroring) and M4.2 (clipboard sharing) in progress on `feat/m2-secure-connectivity`, on top of the M2 + M3 checkpoints `3a84bc2`, `5cc6843`, `426a9d2`, `a8aaef8`, `42f82f5` (verified in `git log` at the start of M4; working tree was clean).
+- **Next step:** see "M4.1 + M4.2 checklist" below.
+
+## M4.1 + M4.2 — Notifications and clipboard (in progress)
+
+### Physical phone: first real connection (owner, reported at the start of M4)
+
+Reported by the owner; the agent did not observe it. The Samsung Galaxy A26 (SM-A266B, Android 17, API 37) paired with and connected to the Windows app. The desktop showed the phone's real device name, model SM-A266B, "Android 17, API 37", the battery percentage, "Charging via USB" and Connected. This verifies on hardware: QR pairing with the camera, the trusted TLS session, `device_info` and `battery`. It does **not** verify: NSD discovery over Wi-Fi without a known address, long-duration Doze, Samsung app sleeping, reconnection after Wi-Fi loss, the remaining M3 acceptance checks.
+
+### M4.1 + M4.2 checklist
+
+- [x] Phase A: protocol §11.4–§11.6 (`feature_state`, `notification_*`, `clipboard_*`), Rust and Kotlin codecs, 58 shared fixtures (20 valid, 38 invalid) (`scripts/gen-m4-fixtures.mjs`), per-device permissions in the PC trust store (default off, M3 stores migrate to off), effective access from both endpoints, gated session sends that revocation cancels, dropped-feature-event counter with resync, engine notification store, icon cache (full PNG decode), clipboard book (acks, replay, retention)
+- [ ] Phase B: Android notification listener, permission flow, filters, dismissal; desktop Notifications page, toasts, dismissal UI
+- [ ] Phase C: Windows clipboard listener, Android clipboard and share sheet, Clipboard pages, loop prevention
+- [ ] Phase D: overview summaries, palette, visual QA, end-to-end runs, packaging, documentation
+
+## Previous phase
+
+- **Phase:** combined M2 + M3 on `feat/m2-secure-connectivity`. M1 and M1.1 complete. M2.1 spikes complete; S1 verified on the physical Samsung Galaxy A26 (2026-12-23).
 - **Code:** `openlink-core` now contains the production TLS transport, identity, trust store, pairing, mDNS advertiser and PC engine; `apps/desktop` (Tauri 2) and the Compose app in `apps/android/app` exist (M3 phase A). The engine is not yet wired into either application.
 - **Git:** phase A `3a84bc2`; security corrections in the next checkpoint. No pushes.
 - **Next step:** see "M2 + M3 checklist" below.

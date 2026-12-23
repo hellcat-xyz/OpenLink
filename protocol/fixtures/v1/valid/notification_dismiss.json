@@ -1,0 +1,13 @@
+{
+  "note": "Dismissal request",
+  "state": "established",
+  "payload": "{\"type\":\"notification_dismiss\",\"id\":7,\"body\":{\"request\":5,\"key\":\"Zk3tq0Vx1yP9aB2cD4eF6g\"}}",
+  "canonical": {
+    "type": "notification_dismiss",
+    "id": 7,
+    "body": {
+      "request": 5,
+      "key": "Zk3tq0Vx1yP9aB2cD4eF6g"
+    }
+  }
+}

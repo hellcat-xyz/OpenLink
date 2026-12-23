@@ -1,0 +1,10 @@
+{
+  "note": "status is required",
+  "state": "established",
+  "payload": "{\"type\":\"clipboard_ack\",\"id\":7,\"body\":{\"transfer\":\"x\"}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

@@ -4,16 +4,17 @@ import io.github.hellcatxyz.openlink.core.framing.FrameErrorKind
 import io.github.hellcatxyz.openlink.core.framing.FrameException
 import io.github.hellcatxyz.openlink.core.framing.FrameReader
 import io.github.hellcatxyz.openlink.core.framing.FrameWriter
-import io.github.hellcatxyz.openlink.core.protocol.Capabilities
 import io.github.hellcatxyz.openlink.core.protocol.ConnState
 import io.github.hellcatxyz.openlink.core.protocol.DecodeResult
 import io.github.hellcatxyz.openlink.core.protocol.Envelope
 import io.github.hellcatxyz.openlink.core.protocol.ErrorCode
+import io.github.hellcatxyz.openlink.core.protocol.FeatureState
 import io.github.hellcatxyz.openlink.core.protocol.GoodbyeReason
 import io.github.hellcatxyz.openlink.core.protocol.Limits
 import io.github.hellcatxyz.openlink.core.protocol.Message
 import io.github.hellcatxyz.openlink.core.protocol.MessageId
 import io.github.hellcatxyz.openlink.core.protocol.ProtocolCodec
+import io.github.hellcatxyz.openlink.core.protocol.capability
 import java.io.BufferedInputStream
 import java.io.IOException
 import java.net.Socket
@@ -82,6 +83,22 @@ public class ClientSession private constructor(
      * backpressure, and set before any later frame (such as `goodbye`) is processed.
      */
     public val peerUnpaired: StateFlow<Boolean> = unpairedFlow.asStateFlow()
+
+    private val peerFeatureFlow = MutableStateFlow(FeatureState())
+
+    /**
+     * The PC's latest `feature_state` (§11.4), all flags `false` until the first one arrives.
+     * Authorization state, so it is a `StateFlow`, never dropped under event backpressure.
+     */
+    public val peerFeatures: StateFlow<FeatureState> = peerFeatureFlow.asStateFlow()
+
+    private val droppedFlow = MutableStateFlow(0L)
+
+    /**
+     * Number of feature messages dropped because [events] was full. Owners that keep state
+     * derived from feature messages resynchronize when it changes.
+     */
+    public val droppedFeatureEvents: StateFlow<Long> = droppedFlow.asStateFlow()
 
     // Actor-owned state.
     private var conn = ConnState.AWAITING_HELLO
@@ -284,9 +301,9 @@ public class ClientSession private constructor(
                 unpairedFlow.value = true
                 notify(SessionEvent.Received(message))
             }
-            conn == ConnState.ESTABLISHED && (message is Message.DeviceInfo || message is Message.Battery) -> {
-                val capability = if (message is Message.DeviceInfo) Capabilities.DEVICE_INFO else Capabilities.BATTERY
-                if (capability in config.localHello.capabilities) {
+            conn == ConnState.ESTABLISHED && message.capability != null -> {
+                if (message.capability in config.localHello.capabilities) {
+                    if (message is Message.Features) peerFeatureFlow.value = message.state
                     notify(SessionEvent.Received(message))
                 } else {
                     send(Message.Error(ErrorCode.UNSUPPORTED_MESSAGE), envelope.id)
@@ -305,17 +322,18 @@ public class ClientSession private constructor(
     private fun sendFeature(message: Message) {
         val peer = (stateFlow.value as? SessionState.Established)?.peer ?: return
         val allowed = when (message) {
-            is Message.DeviceInfo -> Capabilities.DEVICE_INFO in peer.capabilities
-            is Message.Battery -> Capabilities.BATTERY in peer.capabilities
             Message.Unpair -> true
-            else -> false
+            else -> message.capability?.let { it in peer.capabilities } ?: false
         }
         if (allowed) send(message, null)
     }
 
     /** Queues an informational event without waiting; drops it when the channel is full. */
     private fun notify(event: SessionEvent) {
-        if (eventChannel.trySend(event).isFailure) droppedEvents++
+        if (eventChannel.trySend(event).isFailure) {
+            droppedEvents++
+            if (event is SessionEvent.Received) droppedFlow.value = droppedFlow.value + 1
+        }
     }
 
     private suspend fun sendPing() {

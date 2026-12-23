@@ -2,6 +2,7 @@ use serde_json::{Map, Value};
 
 use super::envelope::{Envelope, MessageId};
 use super::error_code::ErrorCode;
+use super::features_decode as fd;
 use super::json_check::{self, ScanError};
 use super::limits::{MAX_API_LEVEL, MAX_TYPE_LEN, PROTOCOL_VERSION};
 use super::messages::{
@@ -53,7 +54,7 @@ impl DecodeError {
 }
 
 /// A body field violated the specification. The `&'static str` names the field for logs.
-type BodyResult<T> = Result<T, (ErrorCode, &'static str)>;
+pub(super) type BodyResult<T> = Result<T, (ErrorCode, &'static str)>;
 
 /// Decodes one frame payload received in `state`.
 ///
@@ -120,6 +121,18 @@ pub fn decode(payload: &[u8], state: ConnState) -> Result<Envelope, DecodeError>
             "unpair" => object_or_empty(body).map(|_| Message::Unpair),
             "device_info" => decode_device_info(body),
             "battery" => decode_battery(body),
+            "feature_state" => fd::decode_feature_state(body),
+            "notification_snapshot_request" => {
+                object_or_empty(body).map(|_| Message::NotificationSnapshotRequest)
+            }
+            "notification_snapshot" => fd::decode_notification_snapshot(body),
+            "notification_posted" => fd::decode_notification_posted(body),
+            "notification_removed" => fd::decode_notification_removed(body),
+            "notification_icon" => fd::decode_notification_icon(body),
+            "notification_dismiss" => fd::decode_notification_dismiss(body),
+            "notification_dismiss_result" => fd::decode_notification_dismiss_result(body),
+            "clipboard_text" => fd::decode_clipboard_text(body),
+            "clipboard_ack" => fd::decode_clipboard_ack(body),
             _ => {
                 return Err(DecodeError::non_fatal(
                     UnsupportedMessage,
@@ -151,7 +164,7 @@ fn is_valid_type(t: &str) -> bool {
 
 static EMPTY: std::sync::LazyLock<Map<String, Value>> = std::sync::LazyLock::new(Map::new);
 
-fn object_or_empty(body: Option<&Value>) -> BodyResult<&Map<String, Value>> {
+pub(super) fn object_or_empty(body: Option<&Value>) -> BodyResult<&Map<String, Value>> {
     match body {
         None => Ok(&EMPTY),
         Some(Value::Object(map)) => Ok(map),
@@ -159,13 +172,16 @@ fn object_or_empty(body: Option<&Value>) -> BodyResult<&Map<String, Value>> {
     }
 }
 
-fn required_str<'a>(obj: &'a Map<String, Value>, key: &'static str) -> BodyResult<&'a str> {
+pub(super) fn required_str<'a>(
+    obj: &'a Map<String, Value>,
+    key: &'static str,
+) -> BodyResult<&'a str> {
     obj.get(key)
         .and_then(Value::as_str)
         .ok_or((ErrorCode::MalformedMessage, key))
 }
 
-fn bounded<const MIN: usize, const MAX: usize>(
+pub(super) fn bounded<const MIN: usize, const MAX: usize>(
     value: &str,
     key: &'static str,
 ) -> BodyResult<BoundedString<MIN, MAX>> {

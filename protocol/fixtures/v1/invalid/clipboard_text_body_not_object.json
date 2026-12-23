@@ -1,0 +1,10 @@
+{
+  "note": "Body must be an object",
+  "state": "established",
+  "payload": "{\"type\":\"clipboard_text\",\"id\":7,\"body\":\"hello\"}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

@@ -166,12 +166,140 @@ public sealed interface Message {
             require(level in 0..100) { "level" }
         }
     }
+
+    /** Both directions, capability `features` (§11.4). */
+    public data class Features(val state: FeatureState) : Message {
+        override val typeName: String get() = "feature_state"
+    }
+
+    /** PC to phone (§11.5.1). */
+    public data object NotificationSnapshotRequest : Message {
+        override val typeName: String get() = "notification_snapshot_request"
+    }
+
+    /** Phone to PC: one part of a full snapshot (§11.5.2). */
+    public data class NotificationSnapshot(
+        val snapshot: Long,
+        val part: Int,
+        val last: Boolean,
+        val asOf: Long,
+        val items: List<NotificationItem>,
+    ) : Message {
+        override val typeName: String get() = "notification_snapshot"
+
+        init {
+            require(snapshot in 1..Limits.MAX_MESSAGE_ID) { "snapshot" }
+            require(part in 0 until FeatureLimits.MAX_SNAPSHOT_PARTS) { "part" }
+            require(asOf in 0..FeatureLimits.MAX_SAFE_INTEGER) { "as_of" }
+            require(items.size <= FeatureLimits.MAX_SNAPSHOT_ITEMS) { "items" }
+        }
+    }
+
+    /** Phone to PC: posted or updated (§11.5.3). */
+    public data class NotificationPosted(val item: NotificationItem, val alert: Boolean) : Message {
+        override val typeName: String get() = "notification_posted"
+    }
+
+    /** Phone to PC: removed (§11.5.3). */
+    public data class NotificationRemoved(val key: String, val seq: Long) : Message {
+        override val typeName: String get() = "notification_removed"
+
+        init {
+            require(isOpaqueId(key)) { "key" }
+            require(seq in 1..FeatureLimits.MAX_SAFE_INTEGER) { "seq" }
+        }
+    }
+
+    /** Phone to PC: an app icon as PNG (§11.5.4). */
+    public class NotificationIcon(public val icon: String, png: ByteArray) : Message {
+        public val png: ByteArray = png.copyOf()
+        override val typeName: String get() = "notification_icon"
+
+        init {
+            require(isOpaqueId(icon)) { "icon" }
+            require(png.size in 1..FeatureLimits.MAX_ICON_BYTES) { "png size" }
+            val size = pngDimensions(png)
+            require(size != null && size.first in 1..FeatureLimits.MAX_ICON_DIMENSION.toLong() && size.second in 1..FeatureLimits.MAX_ICON_DIMENSION.toLong()) { "png header" }
+        }
+
+        override fun equals(other: Any?): Boolean = other is NotificationIcon && other.icon == icon && other.png.contentEquals(png)
+        override fun hashCode(): Int = icon.hashCode() * 31 + png.contentHashCode()
+        override fun toString(): String = "NotificationIcon($icon, ${png.size} bytes)"
+    }
+
+    /** PC to phone (§11.5.5). */
+    public data class NotificationDismiss(val request: Long, val key: String) : Message {
+        override val typeName: String get() = "notification_dismiss"
+
+        init {
+            require(request in 1..Limits.MAX_MESSAGE_ID) { "request" }
+            require(isOpaqueId(key)) { "key" }
+        }
+    }
+
+    /** Phone to PC (§11.5.5). */
+    public data class NotificationDismissResult(val request: Long, val key: String, val result: DismissResult) : Message {
+        override val typeName: String get() = "notification_dismiss_result"
+
+        init {
+            require(request in 1..Limits.MAX_MESSAGE_ID) { "request" }
+            require(isOpaqueId(key)) { "key" }
+        }
+    }
+
+    /** Both directions (§11.6). The text is inert and never logged. */
+    public class ClipboardText(
+        public val transfer: String,
+        public val text: String,
+        public val sensitive: Boolean,
+        public val origin: ClipOrigin,
+        public val seq: Long,
+    ) : Message {
+        override val typeName: String get() = "clipboard_text"
+
+        init {
+            require(isOpaqueId(transfer)) { "transfer" }
+            require(clipboardTextProblem(text) == null) { "text" }
+            require(seq in 1..FeatureLimits.MAX_SAFE_INTEGER) { "seq" }
+        }
+
+        override fun equals(other: Any?): Boolean = other is ClipboardText && other.transfer == transfer && other.text == text &&
+            other.sensitive == sensitive && other.origin == origin && other.seq == seq
+        override fun hashCode(): Int = transfer.hashCode()
+        override fun toString(): String = "ClipboardText($transfer, ${text.utf8Length()} bytes)"
+    }
+
+    /** Both directions (§11.6). */
+    public data class ClipboardAck(val transfer: String, val status: ClipStatus, val reason: ClipReason? = null) : Message {
+        override val typeName: String get() = "clipboard_ack"
+
+        init {
+            require(isOpaqueId(transfer)) { "transfer" }
+        }
+    }
 }
+
+/** The capability a feature message belongs to, or `null` for core messages (§11). */
+public val Message.capability: String?
+    get() = when (this) {
+        is Message.DeviceInfo -> Capabilities.DEVICE_INFO
+        is Message.Battery -> Capabilities.BATTERY
+        is Message.Features -> Capabilities.FEATURES
+        Message.NotificationSnapshotRequest, is Message.NotificationSnapshot, is Message.NotificationPosted,
+        is Message.NotificationRemoved, is Message.NotificationIcon, is Message.NotificationDismiss,
+        is Message.NotificationDismissResult,
+        -> Capabilities.NOTIFICATIONS
+        is Message.ClipboardText, is Message.ClipboardAck -> Capabilities.CLIPBOARD
+        else -> null
+    }
 
 /** Capability names (specification §11). */
 public object Capabilities {
     public const val DEVICE_INFO: String = "device_info"
     public const val BATTERY: String = "battery"
+    public const val FEATURES: String = "features"
+    public const val NOTIFICATIONS: String = "notifications"
+    public const val CLIPBOARD: String = "clipboard"
 }
 
 /** `pair_rejected.reason`. Unknown values decode as [INTERNAL]. */
