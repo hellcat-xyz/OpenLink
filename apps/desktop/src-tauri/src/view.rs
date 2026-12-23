@@ -321,7 +321,12 @@ pub fn from_snapshot(snapshot: &Snapshot) -> EngineView {
         local: LocalView {
             device_id: snapshot.local.device_id.clone(),
             name: snapshot.local.name.clone(),
-            addresses: snapshot.local.addresses.iter().map(ToString::to_string).collect(),
+            addresses: snapshot
+                .local
+                .addresses
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
         },
         listener: match &snapshot.listener {
             ListenerStatus::Starting => ListenerView::Starting,

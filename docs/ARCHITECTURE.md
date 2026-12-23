@@ -161,3 +161,18 @@ Every stored format has a `version` field and a migration path from its first re
 | LocalSend | Simple, documented protocol; receiver accepts or rejects transfers from metadata first | Unauthenticated fingerprints in multicast announcements used as identity ([protocol](https://github.com/localsend/protocol)) |
 | Sefirah | Product scope and Android limitations (restricted settings, sensitive-notification redaction) documented for users | Features that depend on ADB or Shizuku in the standard path ([README](https://github.com/shrimqy/Sefirah)) |
 | scrcpy | Separate sockets per stream, minimal framing, for future screen mirroring | Its ADB-based server model as a default requirement |
+
+## 12. Implemented components (M2 + M3, 2026-12-24)
+
+| Component | Location | Notes |
+|---|---|---|
+| TLS transport | `crates/openlink-core/src/transport/tls.rs` | Verifier chosen from the ClientHello ALPN (`openlink/1` trusted, `openlink-pair/1` window only) |
+| Identity | `crates/openlink-core/src/identity.rs`, `apps/desktop/src-tauri/src/keystore.rs`, `apps/android/app/.../identity/` | PC key in Credential Manager; phone key in Keystore |
+| Trust store | `crates/openlink-core/src/trust.rs`, `apps/android/app/.../trust/` | Atomic write-through replace (PC), `AtomicFile` (phone) |
+| Engine | `crates/openlink-core/src/engine/` | `state.rs` (trust set, registry, versions, snapshots), `conn.rs` (accept loop, limits, sessions), `pairing.rs` (window, request-bound decisions) |
+| Discovery | `crates/openlink-core/src/discovery.rs`, `apps/android/app/.../connection/Discovery.kt` | mdns-sd advertiser; NsdManager resolution by TXT `id` |
+| Desktop bridge | `apps/desktop/src-tauri/src/backend.rs`, `view.rs`, `commands.rs` | `engine` event with an `EngineView`; QR sent as a module matrix |
+| Phone connection | `apps/android/app/.../connection/ConnectionManager.kt`, `ConnectionService.kt` | Process-wide manager; `connectedDevice` service observes it |
+| Phone TLS and pairing | `apps/android/core/.../transport/TlsTransport.kt`, `pairing/` | Pure JVM, unit-tested |
+
+Unpair is a control signal: the session sets a `watch` flag (Rust) or `StateFlow` (Kotlin) and the PC revokes inside the session task before the next frame is read.

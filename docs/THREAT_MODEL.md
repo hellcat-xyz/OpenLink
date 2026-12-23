@@ -66,3 +66,10 @@ Scope: the communication between the OpenLink desktop app (Windows) and the Andr
 - [ ] No new code path accepts a connection without the verification in specification §7.
 - [ ] Logs reviewed for sensitive content.
 - [ ] Dependencies added are recorded in `docs/DECISIONS.md` with justification and license.
+
+## Implementation review (M2 + M3, 2026-12-24)
+
+- T5 (pairing hijack): proof bound to both fingerprints; SAS from both keys and a PC nonce chosen after the proof; decisions bound to the request id. Tests in `crates/openlink-core/tests/engine.rs`.
+- T19–T21 (revocation races, persistence): versioned trust mutations; removal effective in memory before persistence; additions lose to removals made during their write; unpair cannot be dropped under backpressure (`tests/control.rs`).
+- Residual: the developer CLI keeps its test key in a file under `target/` (never shipped). The PC's QR payload exists in backend memory while the window is open and as a QR image in the web view; it is not logged or written to disk.
+- Not yet reviewed on hardware: real-network attackers on Wi-Fi (mDNS spoofing only causes failed attempts by design; untested on a physical LAN).

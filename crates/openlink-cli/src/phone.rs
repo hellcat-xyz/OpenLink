@@ -108,7 +108,11 @@ pub async fn run_session(identity: &Path, options: PhoneOptions) -> anyhow::Resu
     send(Message::Battery(Battery {
         level: options.battery.min(100),
         charging: options.charging,
-        plugged: if options.charging { PowerSource::Usb } else { PowerSource::None },
+        plugged: if options.charging {
+            PowerSource::Usb
+        } else {
+            PowerSource::None
+        },
     }))
     .await?;
     if options.unpair {

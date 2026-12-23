@@ -33,7 +33,10 @@ impl Backend {
 
     /// The latest view.
     pub fn view(&self) -> EngineView {
-        self.view.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        self.view
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     fn set_view(&self, app: &AppHandle, view: EngineView) {
@@ -43,7 +46,10 @@ impl Backend {
     }
 
     /// Runs `f` with the engine, or fails if it is not running.
-    pub async fn with_engine<R>(&self, f: impl AsyncFnOnce(&Engine) -> Result<R, String>) -> Result<R, String> {
+    pub async fn with_engine<R>(
+        &self,
+        f: impl AsyncFnOnce(&Engine) -> Result<R, String>,
+    ) -> Result<R, String> {
         let guard = self.engine.read().await;
         match guard.as_ref() {
             Some(engine) => f(engine).await,
@@ -123,7 +129,8 @@ pub fn start(app: AppHandle) {
                 return;
             }
         };
-        let config = EngineConfig::new(name.clone(), env!("CARGO_PKG_VERSION").to_owned(), data_dir);
+        let config =
+            EngineConfig::new(name.clone(), env!("CARGO_PKG_VERSION").to_owned(), data_dir);
         let engine = match Engine::start(config, identity).await {
             Ok(engine) => engine,
             Err(error) => {

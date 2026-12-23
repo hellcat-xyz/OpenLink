@@ -113,10 +113,27 @@ async fn main() -> ExitCode {
         Command::Serve { port } => serve::run(port).await,
         Command::Ping { addr, count } => ping::run(addr, count).await,
         Command::Pair { qr, identity, name } => phone::run_pair(&qr, &identity, &name).await,
-        Command::Phone { addr, pc, identity, name, battery, charging, seconds, unpair } => {
+        Command::Phone {
+            addr,
+            pc,
+            identity,
+            name,
+            battery,
+            charging,
+            seconds,
+            unpair,
+        } => {
             phone::run_session(
                 &identity,
-                phone::PhoneOptions { addr, pc, name, battery, charging, seconds, unpair },
+                phone::PhoneOptions {
+                    addr,
+                    pc,
+                    name,
+                    battery,
+                    charging,
+                    seconds,
+                    unpair,
+                },
             )
             .await
         }

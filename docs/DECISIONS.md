@@ -184,3 +184,17 @@ Choices made while fixing the findings recorded under M1.1 in `docs/DEVELOPMENT_
 - **TLS close:** the phone never half-closes; see the proposed §5 change in DEVELOPMENT_STATUS.
 - **Keep mdns-sd (D-9)** with interface filtering and short TTLs. The Windows DNS-SD API was rejected because it can only advertise the computer name and needs FFI.
 - **Spike dependencies** (spikes only): rustls 0.23.49, tokio-rustls 0.26.6, rcgen 0.14.12 (aws-lc-rs backend), aws-lc-rs 1.20, subtle 2.6, mdns-sd 0.23.1, windows-sys 0.61. All under allowed licenses.
+### D-24 M2 + M3 implementation choices
+
+**Status:** Accepted (2026-12-24)
+
+- **D-23 approved by implementation:** separate pairing ALPN, digests `SHA256`+`NONE`, phone does not half-close TLS, interface-filtered mDNS with 120 s TTLs, handshake timeout cleared after the handshake. Recorded in the specification.
+- **Default port 4716** (IANA: unassigned range 4712–4724), OS-assigned port if busy.
+- **`unpair` is a control signal, not an event.** A `watch` flag plus an in-task hook revoke before the next frame; lifecycle state stays independent of the lossy event channel (M1.1 rule kept).
+- **Versioned trust mutations** in the engine instead of an owner task: the verifier needs synchronous reads, so the trust set stays behind one short-held mutex, and every write is tagged with the version it persisted.
+- **Pairing decisions carry the request id** shown in the UI.
+- **Goodbye reason `disconnected`** for a user-requested disconnect: the phone stops automatic reconnection until its user taps Connect. The PC cannot dial the phone (D-2), so there is no "reconnect" action on the PC.
+- **New runtime dependencies:** `atomicwrites` 0.4.4 (MIT; write-through atomic replace of the trust store, keeps `unsafe` out of our crates), `keyring-core` 1.1 + `windows-native-keyring-store` 1.1 (MIT/Apache-2.0, per D-8), `qrcode` 0.15 (MIT/Apache-2.0, QR matrix generated in Rust so the secret never reaches the web view as text), `zeroize` 1.9 (MIT/Apache-2.0). Android: CameraX 1.7.0 and ZXing core 3.6.0 (Apache-2.0, per D-13), Compose BOM 2026.08.00 (Apache-2.0; newer BOMs need compileSdk 37.1, which is not installed). Dev only: `jsqr` 1.4.0 (Apache-2.0) to read the QR code from the desktop window in end-to-end scripts.
+- **Native window frame** (Windows decorations with theme sync) instead of a custom title bar: keeps snap layouts and standard controls.
+- **Network category check** runs `Get-NetConnectionProfile` with fixed arguments from the backend; no shell access for the web view.
+- **Developer phone in `openlink-cli`** stores its development key in a file under `target/`; real devices keep keys in Credential Manager or Keystore.

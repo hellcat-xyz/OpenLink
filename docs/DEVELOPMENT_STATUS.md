@@ -58,8 +58,37 @@ Still unverified on hardware: Wi-Fi discovery (NSD), real Doze with CPU suspend,
 - [x] Desktop end-to-end with the developer phone (`openlink-cli pair`/`phone`) against the running app, 2026-12-24: QR read from the rendered window and decoded with jsQR; same code on both sides (`827 451`); trust stored; battery 73% shown from the trusted session; Forget closes the phone session with `goodbye unpaired`; the revoked identity cannot reconnect. Script `apps/desktop/scripts/ui-scenarios/pairing.mjs`, screenshots `target/ui/e2e/` (local). Real Android phone: pending
 - [x] Android: Keystore identity (P-256, SHA256+NONE, StrongBox when available, real security level shown), Conscrypt TLS 1.3 client in `:core` (pin, one certificate, ALPN checked, handshake timeout cleared), pairing client, ZXing/CameraX scanner (offline), AtomicFile trust repository, NSD discovery by `id`, last-known and manual addresses, backoff with jitter and network-change wake-up, `connectedDevice` foreground service with state notification, device info and event-driven battery (charging changes at once, level at most every 30 s), Disconnect/Connect, Forget with `unpair`, refusal after 3 `access_denied`
 - [x] Android end-to-end on the API 37 emulator against the running desktop app, 2026-12-24: QR read from the desktop window and given to the app's real pairing path by `PairingEndToEndTest` (only the camera is bypassed); same code on both (`961 834`); PC accepted; phone stored trust and reconnected over `openlink/1` to 10.148.70.222:4716 (the PC's LAN address); desktop showed battery 100% and "Google sdk_gphone64_x86_64, Android 17, API 37" from the phone; session held 20 s. Script `apps/desktop/scripts/ui-scenarios/android.mjs`. Physical phone over Wi-Fi with the camera: pending
-- [ ] UI refinement (review items I1–I8), Android screens, visual QA
-- [ ] End-to-end pairing on a real LAN; packaging; documentation
+- [x] UI: onboarding and connected Overview (I1, I2), Devices split pane (I3), pairing dialog (I4), sidebar status and inset focus rings (I5), Settings Connection/Devices/Privacy (I6), palette actions (I7); Android Home, scanner, pairing, manual address, settings. Screenshots of the real apps in `target/ui/` (local)
+- [x] Packaging: `target/release/bundle/nsis/OpenLink_0.1.0_x64-setup.exe` (4.12 MiB, unsigned); `apps/android/app/build/outputs/apk/release/app-release-unsigned.apk` (unsigned, R8 off; release manifest has no spike components)
+- [ ] I8 branding pass (icon is the phase A mark), desktop "launch at sign-in" (not implemented, so not offered), persistent window size
+- [ ] Physical phone: camera pairing over Wi-Fi, NSD discovery on a real LAN, Samsung background behavior and Doze over hours, Wi-Fi loss and roaming, hotspot
+- [ ] Windows: tray menu and close-to-tray verified by hand only through code paths exercised in dev runs; minimum-size and 150%/200% DPI screenshots pending
+
+### Recorded results, 2026-12-24
+
+| Command | Exit | Result |
+|---|---|---|
+| `cargo fmt --all --check` | 0 | clean (after `cargo fmt`) |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | 0 | no warnings |
+| `cargo test --workspace --all-features` | 0 | 125 passed, 0 failed (core unit 25, control 3, engine 31, fixtures 7, load 6, server 6, session 24, desktop 2, spikes 21) |
+| `gradlew :core:test --rerun-tasks` | 0 | 35 passed (29 previous + 6 pairing/QR/backoff) |
+| `scripts\interop.ps1 -Android` | 0 | JVM 6/6; instrumented loopback interop on the API 37 emulator passed |
+| `npx tsc --noEmit` (desktop) | 0 | clean |
+| UI scenario `pairing` (CLI phone) | 0 | 6/6 checks, see above |
+| UI scenario `android` (emulator) | 0 | 6/6 checks, see above |
+| `npm run tauri build` | 0 | NSIS installer |
+| `gradlew :app:assembleRelease` | 0 | unsigned APK |
+| Release `openlink.exe` idle | n/a | 29.9 MB working set (5.5 MB private) for `openlink.exe`, 172 ms CPU over 30 s idle; WebView2 6 processes, 373.6 MB working set in total; port open 1.46 s after launch (11.5 s on the very first launch of the new binary) |
+
+### Manual verification on the physical phone (owner)
+
+1. Install: `& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r apps\android\app\build\outputs\apk\debug\app-debug.apk` (or copy the APK to the phone).
+2. Run the installer `target\release\bundle\nsis\OpenLink_0.1.0_x64-setup.exe`, start OpenLink, allow it on Private networks when Windows asks.
+3. Phone and PC on the same Wi-Fi. On the PC: Pair a device. On the phone: allow local network, Pair with a PC, scan, compare codes, confirm on the PC.
+4. Check on the PC: phone name, Samsung SM-A266B, Android 17, battery and charging state; unplug/plug the charger and watch it change.
+5. Quit both apps, reopen: the phone reconnects without pairing.
+6. Lock the phone for 30, 60 and 90+ minutes; note whether the PC shows it connected (heartbeat and Doze behavior).
+7. On the PC: Forget the phone; the phone shows Not paired; pair again with a new code.
 ## M2.1 — Feasibility spikes (emulator and PC done; physical phone pending)
 
 Experimental code is isolated: Rust in `spikes/` (workspace members, never shipped), Android in the `:app` **debug** source set and instrumented tests. Production crates and `:core` are unchanged unless noted.
