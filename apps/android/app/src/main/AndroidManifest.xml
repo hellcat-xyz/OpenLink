@@ -1,14 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  M1 development shell. It has no activities and no UI: it exists so that the instrumented
-  interoperability test can run :core on the Android runtime. Product UI starts in M3.
--->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Android 17 (target 37): required for any LAN traffic, including mDNS (NsdManager). -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- QR pairing only; requested when the user opens the scanner. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- The connection runs in a connectedDevice foreground service with a visible notification. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- A normal permission; satisfies the connectedDevice runtime prerequisite. -->
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
+        android:name=".OpenLinkApplication"
         android:allowBackup="false"
-        android:label="OpenLink" />
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="OpenLink"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.OpenLink">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
 
 </manifest>

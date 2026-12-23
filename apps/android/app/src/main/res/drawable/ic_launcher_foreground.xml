@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The OpenLink mark (two linked rounded squares) inside the 66dp adaptive-icon safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F4F4F5"
+        android:strokeWidth="5.5"
+        android:pathData="M42,33h12a9,9 0 0 1 9,9v12a9,9 0 0 1 -9,9h-12a9,9 0 0 1 -9,-9v-12a9,9 0 0 1 9,-9z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F4F4F5"
+        android:strokeWidth="5.5"
+        android:pathData="M54,45h12a9,9 0 0 1 9,9v12a9,9 0 0 1 -9,9h-12a9,9 0 0 1 -9,-9v-12a9,9 0 0 1 9,-9z" />
+</vector>

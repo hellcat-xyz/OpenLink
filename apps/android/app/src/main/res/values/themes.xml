@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="launcher_background">#16161A</color>
+    <color name="window_dark">#111113</color>
+    <color name="window_light">#F8F8FA</color>
+
+    <!-- Compose draws everything; this theme only sets the window before the first frame. -->
+    <style name="Theme.OpenLink" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_light</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

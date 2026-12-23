@@ -1,0 +1,123 @@
+import { useEffect, type ReactNode } from "react";
+import type { IconSvgElement } from "@hugeicons/react";
+import { DashboardSquare01Icon, Search01Icon, Settings02Icon, SmartPhone01Icon } from "@hugeicons/core-free-icons";
+import { Icon, Kbd } from "../../components/primitives";
+import { navigate, setPaletteOpen, useApp, type View } from "../../lib/app";
+import { SidebarStatus } from "./SidebarStatus";
+import "./shell.css";
+
+const NAV: { view: View; label: string; icon: IconSvgElement; shortcut: string[] }[] = [
+  { view: "overview", label: "Overview", icon: DashboardSquare01Icon, shortcut: ["Ctrl", "1"] },
+  { view: "devices", label: "Devices", icon: SmartPhone01Icon, shortcut: ["Ctrl", "2"] },
+];
+
+export function Logo({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className="logo">
+      <rect x="4.5" y="4.5" width="9" height="9" rx="2.6" fill="none" stroke="currentColor" strokeWidth="2" />
+      <rect x="10.5" y="10.5" width="9" height="9" rx="2.6" fill="none" stroke="currentColor" strokeWidth="2" />
+      <rect x="11.5" y="11.5" width="1" height="1" fill="var(--accent)" />
+    </svg>
+  );
+}
+
+function NavItem({
+  view,
+  label,
+  icon,
+  shortcut,
+  active,
+}: {
+  view: View;
+  label: string;
+  icon: IconSvgElement;
+  shortcut: string[];
+  active: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className="nav-item"
+      aria-current={active ? "page" : undefined}
+      onClick={() => navigate(view)}
+      title={`${label} (${shortcut.join("+")})`}
+    >
+      <Icon icon={icon} size={16} />
+      <span>{label}</span>
+    </button>
+  );
+}
+
+/** Ctrl+1/2/3 switch views, Ctrl+, opens settings, Ctrl+K opens the palette. */
+function useGlobalShortcuts() {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || event.altKey || event.metaKey) return;
+      const key = event.key.toLowerCase();
+      if (key === "k" && !event.shiftKey) {
+        event.preventDefault();
+        setPaletteOpen(true);
+      } else if (key === "1") {
+        event.preventDefault();
+        navigate("overview");
+      } else if (key === "2") {
+        event.preventDefault();
+        navigate("devices");
+      } else if (key === "3" || key === ",") {
+        event.preventDefault();
+        navigate("settings");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const view = useApp((state) => state.view);
+  useGlobalShortcuts();
+  return (
+    <div className="shell">
+      <aside className="sidebar" aria-label="Navigation">
+        <div className="sidebar-brand">
+          <Logo />
+          <span>OpenLink</span>
+        </div>
+        <button type="button" className="sidebar-search" onClick={() => setPaletteOpen(true)}>
+          <Icon icon={Search01Icon} size={14} />
+          <span>Search</span>
+          <Kbd keys={["Ctrl", "K"]} subtle />
+        </button>
+        <nav className="sidebar-nav">
+          {NAV.map((item) => (
+            <NavItem key={item.view} {...item} active={view === item.view} />
+          ))}
+        </nav>
+        <div className="sidebar-spacer" />
+        <nav className="sidebar-nav" aria-label="Application">
+          <NavItem
+            view="settings"
+            label="Settings"
+            icon={Settings02Icon}
+            shortcut={["Ctrl", ","]}
+            active={view === "settings"}
+          />
+        </nav>
+        <SidebarStatus />
+      </aside>
+      <main className="content">{children}</main>
+    </div>
+  );
+}
+
+export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+  return (
+    <header className="page-header">
+      <div className="page-header-text">
+        <h1>{title}</h1>
+        {subtitle ? <p className="page-subtitle">{subtitle}</p> : null}
+      </div>
+      {actions ? <div className="page-actions">{actions}</div> : null}
+    </header>
+  );
+}

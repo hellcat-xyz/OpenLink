@@ -1,0 +1,120 @@
+/*
+  Design tokens. Values start from .kiro/steering/design-system.md and were adjusted for contrast:
+  muted text in dark mode is lighter than the suggested #71717A so 11-12px labels keep 4.5:1.
+  The theme is selected by `data-theme` on <html> (set from the stored preference); "system"
+  follows prefers-color-scheme.
+*/
+
+:root {
+  --font-sans: "Geist Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-lg: 15px;
+  --text-xl: 20px;
+  --text-display: 30px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  --radius-sm: 5px;
+  --radius-md: 7px;
+  --radius-lg: 10px;
+
+  --sidebar-width: 216px;
+  --header-height: 52px;
+  --control-height: 30px;
+  --control-height-sm: 26px;
+
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration-fast: 120ms;
+  --duration-base: 160ms;
+}
+
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-window: #111113;
+  --bg-sidebar: #151517;
+  --bg-elevated: #1c1c1f;
+  --bg-hover: #252528;
+  --bg-active: #2c2c30;
+  --bg-inset: #0c0c0e;
+  --bg-overlay: rgb(5 5 7 / 0.62);
+
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #80808a;
+  --text-on-accent: #0b1428;
+
+  --border: #29292d;
+  --border-strong: #3a3a40;
+  --separator: #222225;
+
+  --accent: #6d9aff;
+  --accent-hover: #86acff;
+  --accent-soft: rgb(109 154 255 / 0.14);
+  --success: #4ade80;
+  --success-soft: rgb(74 222 128 / 0.12);
+  --warning: #fbbf24;
+  --warning-soft: rgb(251 191 36 / 0.12);
+  --destructive: #f87171;
+  --destructive-soft: rgb(248 113 113 / 0.12);
+
+  --focus-ring: 0 0 0 2px var(--bg-window), 0 0 0 4px rgb(109 154 255 / 0.75);
+  --shadow-popover: 0 0 0 1px rgb(255 255 255 / 0.06), 0 12px 32px -8px rgb(0 0 0 / 0.6),
+    0 2px 6px rgb(0 0 0 / 0.35);
+  --shadow-dialog: 0 0 0 1px rgb(255 255 255 / 0.07), 0 24px 64px -12px rgb(0 0 0 / 0.7);
+  --shadow-control: inset 0 1px 0 rgb(255 255 255 / 0.04);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg-window: #f8f8fa;
+  --bg-sidebar: #f0f0f2;
+  --bg-elevated: #ffffff;
+  --bg-hover: #ebebef;
+  --bg-active: #e2e2e7;
+  --bg-inset: #f0f0f3;
+  --bg-overlay: rgb(24 24 27 / 0.28);
+
+  --text-primary: #18181b;
+  --text-secondary: #52525b;
+  --text-muted: #6b6b75;
+  --text-on-accent: #ffffff;
+
+  --border: #dcdce1;
+  --border-strong: #c8c8cf;
+  --separator: #e6e6ea;
+
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-soft: rgb(37 99 235 / 0.1);
+  --success: #15803d;
+  --success-soft: rgb(21 128 61 / 0.1);
+  --warning: #b45309;
+  --warning-soft: rgb(180 83 9 / 0.1);
+  --destructive: #dc2626;
+  --destructive-soft: rgb(220 38 38 / 0.08);
+
+  --focus-ring: 0 0 0 2px var(--bg-window), 0 0 0 4px rgb(37 99 235 / 0.6);
+  --shadow-popover: 0 0 0 1px rgb(24 24 27 / 0.08), 0 12px 32px -8px rgb(24 24 27 / 0.18),
+    0 2px 6px rgb(24 24 27 / 0.06);
+  --shadow-dialog: 0 0 0 1px rgb(24 24 27 / 0.08), 0 24px 64px -12px rgb(24 24 27 / 0.28);
+  --shadow-control: 0 1px 1px rgb(24 24 27 / 0.04);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+  }
+}

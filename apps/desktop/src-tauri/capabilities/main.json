@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "The OpenLink main window: its own commands and event listening. No shell, filesystem, HTTP or opener access.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-get-app-info",
+    "allow-get-settings",
+    "allow-set-settings",
+    "allow-quit-app"
+  ]
+}

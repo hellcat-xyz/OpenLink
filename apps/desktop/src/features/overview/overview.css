@@ -1,0 +1,6 @@
+.overview-empty {
+  display: flex;
+  align-items: flex-start;
+  padding-top: 72px;
+  padding-left: 48px;
+}
