@@ -15,7 +15,14 @@ M1 uses plaintext TCP restricted to `127.0.0.1` and carries only synthetic data.
 
 ## Building and testing
 
-Requirements: Rust (stable, MSVC), and for Android a JDK 17+ (Android Studio's bundled JBR works) and the Android SDK with platform 37.
+Requirements, as verified on 2026-12-23 (see [`docs/DEVELOPMENT_STATUS.md`](docs/DEVELOPMENT_STATUS.md)):
+
+- **Rust 1.100.1** (MSVC target on Windows), pinned in `rust-toolchain.toml`; rustup installs it on first use.
+- **JDK 25** to run Gradle 9.9.4 and AGP 9.5.3: Android Studio's bundled JBR 25.0.4 locally, Temurin 25 in CI. Gradle 9 needs at least JDK 17, but no other version has been tested. `:core` compiles to Java 17 bytecode against the JDK 17 API, whatever JDK runs the build.
+- **Android SDK** (for `:app` and on-device tests): SDK Platform 37 (`android-37.0`), Build-Tools 36.0.0 and Platform-Tools (for `adb`). `local.properties` with `sdk.dir`, or `ANDROID_HOME`, points Gradle to it. `:core:test` and the JVM interop tests need no SDK.
+- **On-device tests:** an emulator or device with Android 10 (API 29) or later. Verified on an API 37 emulator and a Samsung Galaxy A26 with Android 17.
+
+Dependency versions are locked: `Cargo.lock`, the Gradle lockfiles and the version catalog `apps/android/gradle/libs.versions.toml`.
 
 ```powershell
 # Rust
@@ -24,7 +31,7 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
 
 # Kotlin core (from apps/android)
-$env:JAVA_HOME = 'D:\Android Studio\jbr'   # or any JDK 17+
+$env:JAVA_HOME = 'D:\Android Studio\jbr'   # JBR 25; see requirements above
 .\gradlew.bat :core:test :app:assembleDebug
 
 # Kotlin client against the Rust server (from the repository root)

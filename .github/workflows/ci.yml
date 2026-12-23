@@ -24,6 +24,7 @@ jobs:
       - name: Install Rust toolchain from rust-toolchain.toml
         shell: pwsh
         run: |
+          rustup toolchain install
           rustup show active-toolchain
           rustc --version
           cargo --version

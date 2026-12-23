@@ -1,0 +1,9 @@
+{
+  "note": "Duplicate key: an earlier high surrogate followed by a non-surrogate escape is rejected.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"x\":\"\\ud800\\u0041\",\"x\":\"ok\"}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

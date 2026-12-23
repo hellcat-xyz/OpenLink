@@ -16,7 +16,9 @@ import io.github.hellcatxyz.openlink.core.protocol.ProtocolCodec
 import java.io.BufferedInputStream
 import java.io.IOException
 import java.net.Socket
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
@@ -30,6 +32,10 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedSendChannelException
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -41,6 +47,12 @@ import kotlinx.coroutines.withTimeoutOrNull
  * commands from callers. No locks are needed. Writes are blocking socket writes guarded by a
  * watchdog that closes the socket when a write exceeds its time limit, because a coroutine
  * timeout cannot interrupt a blocking write.
+ *
+ * The session never waits on its consumers: lifecycle changes are published on [state], and
+ * informational [events] are dropped when nobody reads them. However the actor ends (normally,
+ * through an I/O failure or an unexpected exception), the socket is closed, every session
+ * coroutine finishes, and only then do [state] become [SessionState.Closed] and [awaitClosed]
+ * return.
  */
 public class ClientSession private constructor(
     private val socket: Socket,
@@ -49,21 +61,27 @@ public class ClientSession private constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineName("openlink-session"))
     private val inbox = Channel<Input>(INBOX_CAPACITY)
     private val rearm = Channel<Unit>(Channel.CONFLATED)
+    private val reschedule = Channel<Unit>(Channel.CONFLATED)
     private val eventChannel = Channel<SessionEvent>(EVENT_CAPACITY)
+    private val stateFlow = MutableStateFlow<SessionState>(SessionState.AwaitingHello)
     private val result = CompletableDeferred<CloseReason>()
     private val reader = FrameReader(BufferedInputStream(socket.getInputStream()))
     private val writer = FrameWriter(socket.getOutputStream())
 
-    /** Session events, ending with [SessionEvent.Closed]. */
+    /** Informational events. Dropped when the channel is full; closed when the session ends. */
     public val events: ReceiveChannel<SessionEvent> get() = eventChannel
 
+    /** Lifecycle state, ending with [SessionState.Closed]. */
+    public val state: StateFlow<SessionState> = stateFlow.asStateFlow()
+
     // Actor-owned state.
-    private var state = ConnState.AWAITING_HELLO
+    private var conn = ConnState.AWAITING_HELLO
     private var receiveDeadline = 0L
     private var nextPing: Long? = null
     private var nextId = 1L
     private val pings = ArrayDeque<Pair<MessageId, Long>>()
     private var readerDone = false
+    private var droppedEvents = 0L
 
     // Shared with the timer and watchdog coroutines.
     private val wakeAt = AtomicLong(Long.MAX_VALUE)
@@ -73,24 +91,27 @@ public class ClientSession private constructor(
 
     /** Sends a `ping` now. Ignored before the session is established or after it closed. */
     public suspend fun ping() {
-        offer(Input.PingCommand)
+        deliver(Input.PingCommand)
     }
 
-    /** Sends `goodbye` (`shutdown`), closes, and returns why the session ended. */
+    /**
+     * Sends `goodbye` (`shutdown`), closes, and returns why the session ended. Cancelling the
+     * caller does not cancel the close once it was queued.
+     */
     public suspend fun close(): CloseReason {
-        offer(Input.CloseCommand)
+        deliver(Input.CloseCommand)
         return result.await()
     }
 
     /** Waits for the session to end. */
     public suspend fun awaitClosed(): CloseReason = result.await()
 
-    private suspend fun offer(input: Input) {
-        try {
-            inbox.send(input)
-        } catch (e: ClosedSendChannelException) {
-            // The session already ended.
-        }
+    /** Queues [input] for the actor; `false` if the session already ended. */
+    private suspend fun deliver(input: Input): Boolean = try {
+        inbox.send(input)
+        true
+    } catch (e: ClosedSendChannelException) {
+        false
     }
 
     private fun start() {
@@ -98,12 +119,23 @@ public class ClientSession private constructor(
         wakeAt.set(receiveDeadline)
         scope.launch { readLoop() }
         scope.launch { timerLoop() }
-        scope.launch {
-            val reason = try {
+        scope.launch { runActor() }
+    }
+
+    private suspend fun runActor() {
+        var reason: CloseReason = CloseReason.Internal(null)
+        try {
+            reason = try {
                 actor()
             } catch (e: SessionClosed) {
                 e.reason
             }
+        } catch (e: CancellationException) {
+            reason = CloseReason.LocalShutdown
+            throw e
+        } catch (e: Exception) {
+            reason = CloseReason.Internal(e::class.java.name)
+        } finally {
             finish(reason)
         }
     }
@@ -116,25 +148,26 @@ public class ClientSession private constructor(
                 Input.FrameFailed(e.kind)
             } catch (e: IOException) {
                 Input.ReadFailed(e.message)
+            } catch (e: RuntimeException) {
+                // A blocking read cannot throw CancellationException; anything else is a failure.
+                Input.ReadFailed(e::class.java.name)
             }
-            try {
-                inbox.send(next)
-            } catch (e: ClosedSendChannelException) {
-                return
-            }
-            if (next !is Input.Frame) return
+            if (!deliver(next) || next !is Input.Frame) return
         }
     }
 
-    /** Sends a tick when the earliest deadline passes, then waits until the actor handled it. */
+    /**
+     * Sends a tick when the earliest deadline passes, then waits until the actor handled it. The
+     * actor signals [reschedule] when it moves the deadline earlier, so the timer never oversleeps.
+     */
     private suspend fun timerLoop() {
         while (true) {
             val wait = wakeAt.get() - now()
             if (wait > 0) {
-                delay(wait.nanoseconds)
+                withTimeoutOrNull(wait.nanoseconds) { reschedule.receive() }
                 continue
             }
-            inbox.send(Input.Tick)
+            if (!deliver(Input.Tick)) return
             rearm.receive()
         }
     }
@@ -161,7 +194,7 @@ public class ClientSession private constructor(
                     updateWake()
                     rearm.trySend(Unit)
                 }
-                Input.PingCommand -> if (state == ConnState.ESTABLISHED) sendPing()
+                Input.PingCommand -> if (conn == ConnState.ESTABLISHED) sendPing()
                 Input.CloseCommand -> return close(null, GoodbyeReason.SHUTDOWN, CloseReason.LocalShutdown)
             }
         }
@@ -171,7 +204,7 @@ public class ClientSession private constructor(
     private suspend fun onTick(): CloseReason? {
         val now = now()
         if (now >= receiveDeadline) {
-            return when (state) {
+            return when (conn) {
                 ConnState.AWAITING_HELLO -> close(null, GoodbyeReason.PROTOCOL_ERROR, CloseReason.HelloTimeout)
                 ConnState.ESTABLISHED -> close(null, GoodbyeReason.IDLE_TIMEOUT, CloseReason.IdleTimeout)
             }
@@ -185,7 +218,7 @@ public class ClientSession private constructor(
     }
 
     private suspend fun onPayload(payload: ByteArray): CloseReason? {
-        val envelope = when (val decoded = ProtocolCodec.decode(payload, state)) {
+        val envelope = when (val decoded = ProtocolCodec.decode(payload, conn)) {
             is DecodeResult.Ok -> decoded.envelope
             is DecodeResult.Failed -> {
                 val error = decoded.error
@@ -202,26 +235,26 @@ public class ClientSession private constructor(
         }
         val message = envelope.message
         when {
-            state == ConnState.AWAITING_HELLO && message is Message.Hello -> {
-                state = ConnState.ESTABLISHED
+            conn == ConnState.AWAITING_HELLO && message is Message.Hello -> {
+                conn = ConnState.ESTABLISHED
                 nextPing = now() + config.timing.pingInterval.inWholeNanoseconds
-                eventChannel.send(SessionEvent.Established(message))
+                stateFlow.value = SessionState.Established(message)
             }
             message is Message.Goodbye -> {
                 // Close without sending anything further; a clean FIN is best effort.
                 shutdownOutputQuietly()
                 return CloseReason.PeerGoodbye(message.reason)
             }
-            state == ConnState.ESTABLISHED && message == Message.Ping -> send(Message.Pong, envelope.id)
-            state == ConnState.ESTABLISHED && message == Message.Pong -> {
+            conn == ConnState.ESTABLISHED && message == Message.Ping -> send(Message.Pong, envelope.id)
+            conn == ConnState.ESTABLISHED && message == Message.Pong -> {
                 val sentAt = envelope.replyTo?.let { id -> pings.firstOrNull { it.first == id } }
                 if (sentAt != null) {
                     pings.remove(sentAt)
-                    eventChannel.trySend(SessionEvent.PongReceived((now() - sentAt.second).nanoseconds))
+                    notify(SessionEvent.PongReceived((now() - sentAt.second).nanoseconds))
                 }
             }
-            state == ConnState.ESTABLISHED && message is Message.Error ->
-                eventChannel.send(SessionEvent.PeerError(message.code, envelope.replyTo))
+            conn == ConnState.ESTABLISHED && message is Message.Error ->
+                notify(SessionEvent.PeerError(message.code, envelope.replyTo))
             // The decoder already rejects every other combination.
             else -> return close(
                 ErrorCode.INVALID_STATE to envelope.id,
@@ -232,6 +265,11 @@ public class ClientSession private constructor(
         return null
     }
 
+    /** Queues an informational event without waiting; drops it when the channel is full. */
+    private fun notify(event: SessionEvent) {
+        if (eventChannel.trySend(event).isFailure) droppedEvents++
+    }
+
     private suspend fun sendPing() {
         val id = send(Message.Ping, null)
         if (pings.size == MAX_OUTSTANDING_PINGS) pings.removeFirst()
@@ -239,26 +277,37 @@ public class ClientSession private constructor(
     }
 
     private fun updateWake() {
-        wakeAt.set(minOf(receiveDeadline, nextPing ?: Long.MAX_VALUE))
+        val next = minOf(receiveDeadline, nextPing ?: Long.MAX_VALUE)
+        if (next < wakeAt.getAndSet(next)) reschedule.trySend(Unit)
     }
 
-    /** Writes one message within [limit] and returns its id. */
-    private suspend fun send(message: Message, replyTo: MessageId?, limit: Duration = config.timing.writeTimeout): MessageId {
+    /**
+     * Writes one message within [limit] and returns its id. The write and its watchdog race for
+     * one outcome: exactly one of them wins, so a write that completes at the moment the limit
+     * expires is either a success or a [CloseReason.WriteTimeout], never both.
+     */
+    private fun send(message: Message, replyTo: MessageId?, limit: Duration = config.timing.writeTimeout): MessageId {
         if (nextId > Limits.MAX_MESSAGE_ID) throw SessionClosed(CloseReason.IdsExhausted)
         val id = MessageId(nextId++)
         val payload = ProtocolCodec.encode(Envelope(id, replyTo, message))
+        val outcome = AtomicInteger(WRITING)
         val watchdog = scope.launch {
             delay(limit)
-            writeTimedOut = true
-            closeQuietly()
+            if (outcome.compareAndSet(WRITING, TIMED_OUT)) {
+                writeTimedOut = true
+                closeQuietly()
+            }
         }
         try {
             writer.write(payload)
         } catch (e: IOException) {
-            throw SessionClosed(if (writeTimedOut) CloseReason.WriteTimeout else CloseReason.Io(e.message))
+            val reason = if (outcome.compareAndSet(WRITING, FINISHED)) CloseReason.Io(e.message) else CloseReason.WriteTimeout
+            throw SessionClosed(reason)
         } finally {
             watchdog.cancel()
         }
+        // The watchdog fired first and closed the socket, even though the write returned.
+        if (!outcome.compareAndSet(WRITING, FINISHED)) throw SessionClosed(CloseReason.WriteTimeout)
         return id
     }
 
@@ -291,12 +340,20 @@ public class ClientSession private constructor(
         return reason
     }
 
-    private suspend fun finish(reason: CloseReason) {
+    /**
+     * Releases everything. Not suspending, so it also runs when the actor is cancelled. The
+     * terminal state is published only after every session coroutine has finished.
+     */
+    private fun finish(reason: CloseReason) {
         closeQuietly()
         inbox.close()
-        withTimeoutOrNull(config.timing.closeGrace) { eventChannel.send(SessionEvent.Closed(reason)) }
         eventChannel.close()
-        result.complete(reason)
+        val job = scope.coroutineContext.job
+        job.invokeOnCompletion {
+            stateFlow.value = SessionState.Closed(reason)
+            result.complete(reason)
+        }
+        // Closing the socket above unblocks the reader; cancelling stops the timer and watchdogs.
         scope.cancel()
     }
 
@@ -311,13 +368,7 @@ public class ClientSession private constructor(
         }
     }
 
-    private fun closeQuietly() {
-        try {
-            socket.close()
-        } catch (e: IOException) {
-            // Closing is best effort.
-        }
-    }
+    private fun closeQuietly() = closeQuietly(socket)
 
     private class SessionClosed(val reason: CloseReason) : Exception(null, null, false, false)
 
@@ -332,7 +383,7 @@ public class ClientSession private constructor(
     }
 
     public companion object {
-        /** Capacity of the event channel. */
+        /** Capacity of the informational event channel. Further events are dropped until it drains. */
         public const val EVENT_CAPACITY: Int = 32
 
         /** Capacity of the inbox shared by inbound frames, ticks and commands. */
@@ -341,8 +392,32 @@ public class ClientSession private constructor(
         /** Maximum pings awaiting a pong; the oldest is forgotten first. */
         public const val MAX_OUTSTANDING_PINGS: Int = 4
 
-        /** Starts a session on a connected socket. The session owns and eventually closes it. */
-        public fun start(socket: Socket, config: SessionConfig): ClientSession =
-            ClientSession(socket, config).also { it.start() }
+        // Outcomes of one write, decided once by the writer or the watchdog.
+        private const val WRITING = 0
+        private const val FINISHED = 1
+        private const val TIMED_OUT = 2
+
+        /**
+         * Starts a session on a connected socket. The session owns the socket and eventually
+         * closes it, also when this function throws.
+         */
+        public fun start(socket: Socket, config: SessionConfig): ClientSession {
+            val session = try {
+                ClientSession(socket, config)
+            } catch (e: Exception) {
+                closeQuietly(socket)
+                throw e
+            }
+            session.start()
+            return session
+        }
+
+        private fun closeQuietly(socket: Socket) {
+            try {
+                socket.close()
+            } catch (e: IOException) {
+                // Closing is best effort.
+            }
+        }
     }
 }

@@ -1,0 +1,9 @@
+{
+  "note": "A number starting with a dot is not JSON.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"x\":.5}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "note": "An exponent without digits is not JSON.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"x\":1e}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

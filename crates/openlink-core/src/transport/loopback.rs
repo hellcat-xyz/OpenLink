@@ -9,13 +9,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, watch};
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
-use crate::session::{CloseReason, EVENT_CAPACITY, SessionConfig, SessionEvent, run_session};
+use crate::protocol::Hello;
+use crate::session::{
+    CloseReason, EVENT_CAPACITY, SessionConfig, SessionEvent, SessionState, run_session,
+};
 
 /// Connections that have not completed the hello exchange.
 pub const MAX_PENDING_CONNECTIONS: usize = 8;
@@ -87,14 +90,32 @@ pub struct ServerEvent {
     /// The peer's address.
     pub peer: SocketAddr,
     /// What happened.
-    pub event: SessionEvent,
+    pub kind: ServerEventKind,
+}
+
+/// What happened in one of the server's sessions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ServerEventKind {
+    /// The hello exchange completed.
+    Established {
+        /// The peer's hello.
+        peer: Hello,
+    },
+    /// An informational session event.
+    Session(SessionEvent),
+    /// The session ended and its socket was closed.
+    Closed {
+        /// Why it ended.
+        reason: CloseReason,
+    },
 }
 
 /// Accepts connections until `cancel` fires, then closes every session gracefully and returns
 /// within [`SHUTDOWN_TIMEOUT`].
 ///
 /// `events` receives a copy of every session event. It is informational: when the channel is
-/// full, events are dropped instead of slowing sessions down.
+/// full, events are dropped instead of slowing sessions down. Connection limits are driven by
+/// each session's lifecycle state, which is never dropped.
 pub async fn serve(
     listener: LoopbackListener,
     config: SessionConfig,
@@ -174,14 +195,15 @@ async fn handle_connection(
     pending_permit: OwnedSemaphorePermit,
 ) -> CloseReason {
     let (event_tx, mut event_rx) = mpsc::channel(EVENT_CAPACITY);
+    let (state_tx, mut state_rx) = watch::channel(SessionState::AwaitingHello);
     // The server never sends commands; a closed command channel is fine for the session.
     let (_command_tx, command_rx) = mpsc::channel(1);
-    let session = run_session(stream, config, command_rx, event_tx, cancel);
+    let session = run_session(stream, config, command_rx, event_tx, state_tx, cancel);
     tokio::pin!(session);
     let mut pending_permit = Some(pending_permit);
 
-    let forward = |event: SessionEvent| {
-        if events.try_send(ServerEvent { peer, event }).is_err() {
+    let forward = |kind: ServerEventKind| {
+        if events.try_send(ServerEvent { peer, kind }).is_err() {
             debug!("server event channel full; event dropped");
         }
     };
@@ -189,16 +211,24 @@ async fn handle_connection(
     let reason = loop {
         tokio::select! {
             reason = &mut session => break reason,
-            Some(event) = event_rx.recv() => {
-                if matches!(event, SessionEvent::Established { .. }) {
+            Some(event) = event_rx.recv() => forward(ServerEventKind::Session(event)),
+            Ok(()) = state_rx.changed() => {
+                let established = match &*state_rx.borrow_and_update() {
+                    SessionState::Established { peer } => Some(peer.clone()),
+                    _ => None,
+                };
+                if let Some(hello) = established {
                     pending_permit.take();
+                    forward(ServerEventKind::Established { peer: hello });
                 }
-                forward(event);
             }
         }
     };
     while let Ok(event) = event_rx.try_recv() {
-        forward(event);
+        forward(ServerEventKind::Session(event));
     }
+    forward(ServerEventKind::Closed {
+        reason: reason.clone(),
+    });
     reason
 }

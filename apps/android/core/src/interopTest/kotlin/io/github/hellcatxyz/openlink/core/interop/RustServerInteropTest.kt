@@ -8,11 +8,13 @@ import io.github.hellcatxyz.openlink.core.session.ClientSession
 import io.github.hellcatxyz.openlink.core.session.CloseReason
 import io.github.hellcatxyz.openlink.core.session.SessionConfig
 import io.github.hellcatxyz.openlink.core.session.SessionEvent
+import io.github.hellcatxyz.openlink.core.session.SessionState
 import io.github.hellcatxyz.openlink.core.transport.LoopbackTransport
 import java.net.InetAddress
 import java.net.Socket
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -76,9 +78,9 @@ class RustServerInteropTest {
     fun `hello exchange and three ping round trips`() = runBlocking {
         val session = ClientSession.start(connect(), SessionConfig(hello))
         withTimeout(10.seconds) {
-            val established = session.events.receive()
-            assertTrue(established is SessionEvent.Established, "got $established")
-            val peer = (established as SessionEvent.Established).peer
+            val established = session.state.first { it !is SessionState.AwaitingHello }
+            assertTrue(established is SessionState.Established, "got $established")
+            val peer = (established as SessionState.Established).peer
             assertEquals(DeviceKind.DESKTOP, peer.deviceKind)
             assertEquals("openlink-cli", peer.deviceName)
             repeat(3) {
@@ -94,7 +96,7 @@ class RustServerInteropTest {
     fun `client close is answered by the server closing promptly`() = runBlocking {
         val session = ClientSession.start(connect(), SessionConfig(hello))
         withTimeout(10.seconds) {
-            assertTrue(session.events.receive() is SessionEvent.Established)
+            assertTrue(session.state.first { it !is SessionState.AwaitingHello } is SessionState.Established)
             val started = TimeSource.Monotonic.markNow()
             assertEquals(CloseReason.LocalShutdown, session.close())
             // The close grace is 2 s; finishing well before it means the server closed its side.

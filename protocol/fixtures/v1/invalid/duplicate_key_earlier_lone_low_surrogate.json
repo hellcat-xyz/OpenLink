@@ -1,0 +1,9 @@
+{
+  "note": "Duplicate key: an earlier unpaired low surrogate is rejected.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"x\":\"\\udc00\",\"x\":\"ok\"}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "note": "Duplicate id: the last occurrence wins, and it is not an integer.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"id\":\"x\"}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": true
+  }
+}

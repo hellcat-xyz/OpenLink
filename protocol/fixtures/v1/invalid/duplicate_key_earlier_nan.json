@@ -1,0 +1,9 @@
+{
+  "note": "Duplicate key: an earlier NaN is rejected even though a later valid value would win.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"x\":NaN,\"x\":1}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

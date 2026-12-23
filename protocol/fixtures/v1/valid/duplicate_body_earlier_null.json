@@ -1,0 +1,9 @@
+{
+  "note": "Duplicate body: the earlier null is well-formed and overridden by the last occurrence.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"body\":null,\"body\":{}}",
+  "canonical": {
+    "type": "ping",
+    "id": 1
+  }
+}

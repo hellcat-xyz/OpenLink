@@ -4,15 +4,46 @@ Single source of truth for progress, risks, open questions and recorded results.
 
 ## Current state
 
-- **Phase:** M1 (communication foundation) complete. It was verified locally on 2026-12-23, and the owner verified it on physical hardware the same day. M2 not started.
+- **Phase:** M1 (communication foundation) complete. It was verified locally on 2026-12-23, and the owner verified it on physical hardware the same day. M1.1 (reliability hardening) complete and verified locally on 2026-12-23. M2 not started.
 - **Code:**
   - Rust engine `crates/openlink-core`: protocol, framing, session, and a loopback-only transport.
   - Developer CLI `crates/openlink-cli`.
   - Kotlin `apps/android/core`.
   - A minimal Android test shell, `apps/android/app`, with no UI.
   - Shared fixtures in `protocol/fixtures/v1`.
-- **Git:** nothing committed yet; all files are untracked. The owner decides when to make the first commit. No pushes.
-- **Next step:** M1 task 10, the M2 spec starting with spikes S1–S3.
+- **Git:** M1 committed as `7ac6848`; M1.1 as local checkpoint commits on top of it. No pushes.
+- **Next step:** owner review of M1.1, including a rerun of `scripts\interop.ps1 -Android` on the physical phone. M2 starts only after the owner approves it.
+
+## M1.1 — Reliability hardening (complete)
+
+Source review of the issues reported by the independent static review. Each finding was checked against the code before changing it.
+
+| # | Finding | Verdict | Status |
+|---|---|---|---|
+| 1a | Rust `run_session`: `PeerError` uses `send().await` inside the select arm. A peer that sends `error` messages to a session whose consumer stops reading fills the 32-slot channel, then the loop blocks: cancellation, deadlines, reads and socket cleanup all stop. | Confirmed | Fixed: lifecycle state on a `watch` channel, informational events via `try_send` (D-22). Tests `load::full_event_channel_does_not_stall_the_session`, `load::absent_consumers_do_not_affect_the_session` |
+| 1b | Rust `run_session`: the final `Closed` send has no bound. With a full channel and a live receiver, the task never returns and keeps the socket open. | Confirmed | Fixed: the stream is dropped, then `Closed` is published on the `watch` channel. Test `load::closed_state_is_published_while_event_channel_is_full` |
+| 1c | Rust `Established` uses `send().await`. It is the first event on a fresh channel, so it cannot block today, but only by an undocumented invariant. | Latent | Fixed with 1a: `Established` is state, not an event |
+| 1d | Kotlin `ClientSession`: `PeerError` uses `send` from the actor. A full event channel blocks the actor, so close commands, ticks and frames queue forever and `close()` never returns. | Confirmed | Fixed: `state: StateFlow<SessionState>`, events via `trySend` (D-22). Test `SessionReliabilityTest.full event channel does not stall the session` |
+| 1e | Kotlin `finish()`: `Closed` is dropped after the 2 s grace if the channel is full. The socket is closed and `awaitClosed()` works, but the event stream loses its terminal event. | Confirmed | Fixed: `Closed` is state. Test `closed state is published while the event channel is full` |
+| 2a | Rust select loop is `biased` with frames polled before commands and the ping timer. While frames are continuously ready (buffered input), commands (including `Close`) and the client heartbeat are not polled. | Confirmed: `load::close_command_is_served_under_sustained_inbound_traffic` and `load::heartbeat_and_idle_deadline_under_sustained_inbound_traffic` failed on the M1 code | Fixed: cancellation, deadline, ping timer, then frames and commands in an unbiased inner `select!` (D-22) |
+| 2b | Kotlin shared inbox: one FIFO channel; suspended senders (commands, ticks) are served in order. A tick or command waits behind at most 32 queued frames, so nothing starves. | Disproven for the inbox. The sustained-traffic test found a different timer defect, 2c | Test `heartbeat, idle deadline and close under sustained inbound traffic` |
+| 2c | Kotlin timer: it sleeps until the `wakeAt` it read. After the hello it was sleeping toward the 2 s hello deadline, so the first heartbeat (due after 100 ms in the test) came only after 2 s. With default timing the first ping was late by up to 10 s minus the hello time. | Confirmed by the new test (first heartbeat at 1999 ms) | Fixed: the actor wakes the timer through a conflated `reschedule` channel whenever the deadline moves earlier |
+| 3a | Kotlin actor catches only its internal `SessionClosed`. Any other throwable skips `finish()`: socket stays open, `result` never completes, reader and timer keep running; the exception reaches the uncaught handler (a crash on Android). | Confirmed | Fixed: `runActor` maps any exception to `CloseReason.Internal` and always runs `finish()`, which closes the socket and both channels, cancels the scope, and publishes `Closed` and completes `awaitClosed()` only after every session coroutine has finished. Test `unexpected exception while writing closes everything` |
+| 3b | Kotlin timer: `inbox.send(Tick)` after `finish()` closed the inbox throws `ClosedSendChannelException`, uncaught in a `SupervisorJob` scope. | Confirmed (race) | Fixed: every inbox send goes through `deliver()`, which treats a closed inbox as "session ended". Test `ending sessions repeatedly leaks no exceptions`; every reliability test fails on an uncaught exception |
+| 3c | Kotlin reader catches only `IOException`; any other throwable kills it without telling the actor. | Confirmed | Fixed: `RuntimeException` becomes `ReadFailed`. Test `unexpected exception while reading closes everything` |
+| 3d | Kotlin write watchdog: the `writeTimedOut` flag is set by the watchdog even when the write finishes at the same moment, and the write path does not check who won. The outcome depends on timing. | Confirmed (race) | Fixed: per-write `AtomicInteger` outcome decided by one compare-and-set; the loser defers to the winner. Tests `write completing after its limit is a write timeout`, `writes within their limit are not affected by the watchdog` |
+| 3e | Kotlin `ClientSession.start`: if the constructor throws (closed socket), the socket the session should own is not closed. | Confirmed | Fixed. Test `start closes the socket when the session cannot be created` |
+| 4a | Duplicate keys: serde_json parses every value before the last one wins, so `{"x":NaN,"x":1}` is `malformed_frame` in Rust. Kotlin validates strictness after parsing, on the tree where the earlier value is already gone, and accepts it. Same for unpaired surrogates and `1e400` in an overridden value. | Confirmed: 15 of the new fixtures were accepted by the M1 Kotlin decoder | Fixed: one documented policy (specification §3): every occurrence must be valid, then the last wins. This is what serde_json already did, so Rust behavior is unchanged. Kotlin now validates tokens on the raw payload (`JsonCheck.scan`) instead of walking the parsed tree |
+| 5a | `rust-toolchain.toml` uses the floating `stable` channel. | Confirmed | Fixed: pinned to `1.100.1` (D-22 supersedes the D-21 choice); CI runs `rustup toolchain install`. Dependency locks unchanged; no dependency added or upgraded |
+| 5b | README says "JDK 17+" while only JDK 25 (JBR 25.0.4 locally, Temurin 25 in CI) was ever tested. | Confirmed | Fixed: README lists the verified Rust, JDK, Android SDK parts and device levels |
+| 6 | M2 security clarifications (pairing states, deadlines, trust-store persistence, crash recovery, revocation races, pre-pairing feature access). | Docs | Done: specification §8.2, §8.4 deadlines, §8.5 connection states, §9.1 persistence, §9.2 races, §9.3 crash recovery; THREAT_MODEL T5, T19–T21. Not implemented (M2) |
+
+Remaining limitations:
+- Cancellation (Rust) and a `close()` request (Kotlin) wait for a write that is already in progress, at most the 10 s write timeout. Interrupting it would leave the stream inside a frame, so `goodbye` could no longer be sent.
+- The loopback server forwards `Established` and `Closed` to its `ServerEvent` channel with `try_send`, so a full channel drops them. Only the CLI log consumes them; connection limits use each session's `watch` state. The M2 engine facade needs a reliable per-device state of its own.
+- Kotlin `shutdownOutput()` catches only `IOException`. Android's `SSLSocket` throws `UnsupportedOperationException` there, which the actor would now report as `CloseReason.Internal`. M2 must close TLS with `close_notify` instead (specification §5 step 6).
+- §8.5 allows `pair_request` on a trusted connection for re-pairing. The alternative, a separate pairing ALPN value, is open until spike S1.
+- The instrumented tests ran on the API 37 emulator only, not on the physical phone, after these changes.
 
 ## Roadmap
 
@@ -92,6 +123,56 @@ Later, not blocking: Android distribution channels (GitHub releases, F-Droid, Go
 All manual checks are done; see "Owner manual verification" below. The only check still open is the first CI run on GitHub, after the owner pushes.
 
 ## Recorded results
+
+### 2026-12-23 — M1.1 final verification (pinned toolchain)
+
+Toolchain: Rust 1.100.1 from `rust-toolchain.toml` (installed with `rustup toolchain install`; rustup updated itself from 1.29.3 to 1.29.4 while doing so). JDK: JBR 25.0.4.1.
+
+| Command (from repo root unless noted) | Exit | Duration | Result |
+|---|---|---|---|
+| `cargo fmt --all --check` | 0 | 0.8 s | clean |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | 0 | 1.8 s | no warnings |
+| `cargo test --workspace --all-features` with `PROPTEST_CASES=10000` | 0 | 116.6 s | 53 passed, 0 failed, 0 ignored. Unit 10, `fixtures` 7 (89 s, proptest), `load` 6, `server` 6, `session` 24 |
+| `apps/android: gradlew :core:test :app:assembleDebug --rerun-tasks` | 0 | 17 s | 29 passed: `FixtureTest` 3, `FramingTest` 5, `SessionReliabilityTest` 10, `SessionTest` 11. APK built |
+| `scripts\interop.ps1 -Android` | 0 | 20 s | JVM `RustServerInteropTest` 6/6. Instrumented `LoopbackInteropTest` 2/2 on `Medium_Phone_API_37.0` (API 37, emulator-5554): shared fixtures (including the 34 new ones) on the Android runtime, and hello + 3 pings against the Rust server |
+
+No `openlink-cli` process remained after the interop run. The emulator was started for this run and shut down afterwards. The physical Samsung Galaxy A26 was not connected, so the instrumented tests were not repeated on it.
+
+### 2026-12-23 — M1.1 group 3: duplicate keys and JSON boundary cases
+
+34 new fixtures: 29 invalid (`duplicate_*`, `number_*`, `escape_*`, `literal_uppercase`, `unquoted_key_*`, `whitespace_*`) and 5 valid (`duplicate_id_earlier_wrong_type`, `duplicate_body_earlier_null`, `duplicate_key_earlier_surrogate_pair`, `escaped_control_characters`, `number_exponent_forms`). Totals: 25 valid, 94 invalid, 14 frames.
+
+| Command | Exit | Result |
+|---|---|---|
+| `cargo test -p openlink-core --test fixtures`, unchanged Rust decoder | 0 | all new fixtures matched serde_json's behavior, so the expectations describe the existing Rust behavior |
+| `gradlew :core:test --tests *FixtureTest*`, M1 Kotlin decoder | 1 | 15 invalid fixtures decoded successfully: every duplicate-key case, including `duplicate_id_earlier_nan`, `duplicate_type_earlier_surrogate` and `duplicate_hello_field_earlier_surrogate` |
+| Same, after the fix | 0 | all fixtures pass; the random-input test has extra fragments for the scanner (escapes, surrogates, numbers, duplicate keys) |
+| `cargo fmt --all --check` | 0 | clean |
+
+### 2026-12-23 — M1.1 group 2: Kotlin session cleanup, backpressure and timer
+
+| Command | Exit | Result |
+|---|---|---|
+| `apps/android: gradlew :core:test` | 0 | 29 passed: `FixtureTest` 3, `FramingTest` 5, `SessionTest` 11, `SessionReliabilityTest` 10 (new). Repeated 5 times with `--rerun-tasks`: 0 failures |
+| Mutation check: blocking `send` for `PeerError`, no `catch (e: Exception)` in the actor, no `RuntimeException` catch in the reader | 1 | 4 of 10 reliability tests failed, as intended (both backpressure tests and both injected-failure tests) |
+| `apps/android: gradlew :app:assembleDebug` | 0 | built |
+| `scripts\interop.ps1` | 0 | `RustServerInteropTest` 6/6 against the group 1 Rust server |
+
+API change: Kotlin `SessionEvent` now carries only `PongReceived` and `PeerError`. `ClientSession.state` (`StateFlow<SessionState>`) reports `AwaitingHello`, `Established(peer)` and `Closed(reason)`. New `CloseReason.Internal(type)` for unexpected local exceptions.
+
+### 2026-12-23 — M1.1 group 1: Rust session backpressure and fairness
+
+| Command | Exit | Result |
+|---|---|---|
+| `cargo test -p openlink-core --test load` on the M1 session code, before the fix | 1 | 2 of 3 sustained-traffic tests failed: no `goodbye` within 5 s after `Close`, and no heartbeat `ping` within 5 s, while the peer flooded pings |
+| Same, after the fix | 0 | 6/6 passed. Run 10 times in a row: 0 failures |
+| Mutation check: `PeerError` sent with the old blocking `send().await` | 1 | `full_event_channel_does_not_stall_the_session` and `closed_state_is_published_while_event_channel_is_full` failed, as intended |
+| `cargo fmt --all --check` | 0 | clean |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | 0 | no warnings |
+| `cargo test --workspace --all-features` (default proptest cases) | 0 | 53 passed: unit 10, `fixtures` 7, `load` 6 (new), `server` 6, `session` 24; 29.5 s including build |
+| `openlink-cli serve` + `openlink-cli ping --count 3` | 0 | connected, 3 pongs, closed |
+
+API change: `SessionEvent` now carries only `PongReceived` and `PeerError`. `SessionHandle.state` (`watch::Receiver<SessionState>`) reports `AwaitingHello`, `Established { peer }` and `Closed { reason }`. `run_session` takes the `watch::Sender`. The loopback server's `ServerEvent` has a `kind: ServerEventKind` field.
 
 ### 2026-12-23 — Owner manual verification on physical hardware
 

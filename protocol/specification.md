@@ -49,9 +49,10 @@ The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 - The payload is one JSON object (RFC 8259) encoded as strict UTF-8 without a byte-order mark. Receivers MUST reject, as `malformed_frame`:
   - invalid UTF-8 (decoders MUST NOT substitute replacement characters);
   - string escapes that produce unpaired surrogates (for example `"\ud800"`), anywhere in the payload, including ignored fields;
+  - tokens that are not RFC 8259 literals or numbers (`NaN`, `Infinity`, `01`, `1.`, `+1`, unquoted text), and numbers outside the IEEE 754 double range (`1e400`). Underflow to zero (`1e-400`) is allowed;
   - nesting deeper than 32 levels of objects and arrays, counted before full parsing so that deep input cannot exhaust the stack;
   - a top-level value that is not an object.
-- Duplicate keys: senders MUST NOT emit them. Receivers parse the payload into a generic JSON tree first, where the last occurrence of a key wins, and only then decode typed values.
+- Duplicate keys: senders MUST NOT emit them. Receivers do not reject them, but every occurrence MUST be valid under the rules above, including occurrences that a later one overrides. `{"x":NaN,"x":1}` is `malformed_frame`. Only after that check does the last occurrence win, in the generic JSON tree from which typed values are decoded. A well-formed earlier value of the wrong type does not matter: `{"id":"x","id":1}` has `id` 1. Implementations whose parser keeps only the last occurrence MUST validate the raw payload before parsing (the Kotlin implementation scans tokens; serde_json validates every occurrence while parsing).
 - Frames are written atomically from the protocol's point of view: a sender never interleaves bytes of two frames.
 
 ## 4. Message envelope (*M1*)
@@ -206,7 +207,7 @@ For a **non-fatal** condition the receiver replies with `error` and continues.
 
 ### 7.1 Trust store contents
 
-Each side stores, per trusted peer: fingerprint, display name, device kind, platform, pairing time, last-seen time, and per-device permissions (*M4*). The phone also stores the PC's last known addresses. The trust store contains no secrets but is integrity-relevant; it is stored in the application's private data directory.
+Each side stores, per trusted peer: fingerprint, display name, device kind, platform, pairing time, last-seen time, and per-device permissions (*M4*). The phone also stores the PC's last known addresses. The trust store contains no secrets but is integrity-relevant; it is stored in the application's private data directory. Writes, failures and crash recovery follow §9.1–§9.3.
 
 ## 8. Pairing (*M2*)
 
@@ -250,8 +251,7 @@ Phone then reconnects as a trusted device.
 - `SAS = (first 4 bytes of SHA-256("openlink-sas-v1" || fp_pc || fp_phone || nonce) as u32 big-endian) mod 1_000_000`, shown as six digits with leading zeros, formatted `123 456`.
 - The SAS lets the user confirm that the request on the PC comes from the phone in their hand. It is not the authentication secret; `S` and the fingerprint pin are.
 - A connection takes the single pairing slot only once its proof has been verified, so a device without the secret can never hold it. A valid proof arriving while the slot is taken receives `busy`; the phone retries after 2 s and meanwhile tells the user: "Another device is pairing with this PC. If your PC shows a code that does not match, reject it." Rejecting rotates `S`.
-- A pairing-only connection MUST send `pair_request` within 10 s of the hello exchange or is closed. The PC waits up to 120 s for the user's decision, then sends `pair_rejected`.
-- A pairing-only connection accepts only `hello`, `pair_request`, `error` and `goodbye` from the phone. Anything else is `invalid_state`.
+- Deadlines are defined in §8.4 and allowed messages in §8.5.
 - On a pairing-only connection the PC does **not** send its `hello` until the proof has verified, so a device without the secret learns nothing about the PC beyond its certificate. The phone sends `hello` and `pair_request` without waiting for the PC's `hello`. The PC sends `pair_challenge` right after its `hello`.
 
 ### 8.3 Failure handling
@@ -275,12 +275,74 @@ The PC writes its trust store **before** sending `pair_accepted`, so a phone nev
 | `pair_accepted` | PC → phone | empty |
 | `pair_rejected` | PC → phone | `reason`: `user_rejected`, `timeout`, `window_closed`, `internal` |
 
+### 8.4 Pairing deadlines
+
+All deadlines are measured from the receiver's own clock, and, as in §3, only complete frames count as arrival.
+
+| Deadline | Starts | Covers | On expiry |
+|---|---|---|---|
+| Pairing request, PC: 10 s | When the PC's TLS handshake completes (the TLS accept returns) | Arrival of the phone's `hello` **and** `pair_request`. It replaces the ordinary hello timeout of §5 step 2 | Close without sending anything (the PC has not sent `hello`) |
+| PC hello, phone: 10 s | When the phone's TLS handshake completes | Arrival of the PC's `hello` and `pair_challenge`, or of `error` + `goodbye` | Close; retry with backoff |
+| User decision, PC: 120 s | When the PC has written `pair_challenge` | The user's Accept or Reject | `pair_rejected` (`timeout`), then close |
+| Decision, phone: 130 s | When the phone receives `pair_challenge` | `pair_accepted` or `pair_rejected` (10 s margin over the PC limit) | Close; show "No answer from the PC" |
+| Pairing window: 5 min | When the window opens | Nothing new is accepted after expiry | Handshakes from unknown certificates fail (§8.3). A connection awaiting a decision receives `pair_rejected` (`window_closed`) |
+
+`ping`, `pong` and the 90 s idle timeout of §5.1 do not apply to pairing-only connections; the deadlines above bound every wait. All writes keep the 10 s write timeout and the 2 s close limit.
+
+### 8.5 Pairing connection states
+
+The kind of a connection is decided once, when the PC's certificate verifier runs, and never changes: a fingerprint in the trust set gives a **trusted** connection, an unknown fingerprint while the window is open gives a **pairing-only** connection, and anything else fails the handshake with `access_denied`. A pairing-only connection never becomes a session. After `pair_accepted` both sides close, and the phone reconnects; only that new connection, verified against the trust set, can carry feature messages.
+
+This is the one exception to the ordinary hello exchange (§5 steps 1–3): the PC does not send `hello` first, and before the PC's `hello` the phone accepts `error` (`pairing_failed` or `busy`) followed by `goodbye`, instead of treating them as `invalid_state`.
+
+PC side of a pairing-only connection:
+
+| State | Accepted from the phone | Transition |
+|---|---|---|
+| `awaiting_hello` | `hello`, `goodbye` | Valid `hello` → `awaiting_request`. Invalid `hello`: §5 step 4 without sending `hello` |
+| `awaiting_request` | `pair_request`, `goodbye` | Proof invalid → `error` (`pairing_failed`) + `goodbye`. Proof valid, slot taken → `error` (`busy`) + `goodbye`. Proof valid, slot free → take slot, send `hello` and `pair_challenge` → `awaiting_decision` |
+| `awaiting_decision` | `error`, `goodbye` | Accept → write trust store (§9.1) → `pair_accepted`. Reject, timeout, window closed or failed write → `pair_rejected`. Then `closing`, slot freed |
+| `closing` | nothing | `goodbye`, close (§5 step 6) |
+
+Phone side: `sent_request` (after sending `hello` and `pair_request`; accepts the PC's `hello`, then `pair_challenge`, or `error` + `goodbye`) → `awaiting_decision` (shows the SAS; accepts `pair_accepted`, `pair_rejected`, `error`, `goodbye`) → `closing`. On `pair_accepted` the phone writes its trust store before closing.
+
+Any other message, in either direction and in any state, is fatal `invalid_state`, including every feature message. Capabilities in a pairing-only `hello` are ignored, and the PC grants a newly paired device no permissions (*M4*: every per-device permission starts disabled).
+
+An interrupted pairing (§8.3) can leave the PC trusting a phone that pairs again. That phone's connection is classified as trusted, so the PC also accepts `pair_request` on a trusted connection, but only while the window is open and only as the phone's first message after its `hello`. The connection then follows the pairing-only rules from `awaiting_request` (the PC has already sent `hello`, so it sends only `pair_challenge`) and closes after the decision. A pairing phone always sends an empty `capabilities` list, so no feature message can be addressed to it on such a connection. In every other case `pair_*` messages are `invalid_state`. (*Provisional*: a separate ALPN value for pairing, selected before certificate verification with rustls' `Acceptor`, would make the intent explicit in the handshake. M2 decides this after spike S1.)
+
 ## 9. Unpairing (*M2*)
 
 - `unpair` (empty body) may be sent by either side in a trusted session. The receiver removes the sender from its trust store, and the sender closes with `goodbye` (`unpaired`).
 - Revocation takes effect immediately. When a side removes a device locally, it first removes it from the in-memory trust set that the certificate verifier consults, then closes every active session with that device (`goodbye` `unpaired`), then persists the change. There is no window in which a revoked device can open a new session or keep an existing one.
 - If the devices are not connected, each side removes trust locally.
 - A PC that does not trust the phone's certificate aborts the handshake with the TLS alert `access_denied`. In TLS 1.3 the client may already consider its handshake complete, so the phone sees this alert on its first read, before the PC's `hello`. The alert is sent after the phone has verified the PC's pinned certificate, so it comes from the real PC. The phone treats `access_denied` before `hello` as "this PC no longer trusts this phone". After 3 consecutive such results it stops reconnecting to that PC and offers re-pairing or removal. Other failures (timeouts, resets) are retried with backoff.
+
+### 9.1 Trust-store persistence
+
+- One owner per side (the engine on the PC, one repository on the phone) serializes every trust change. The in-memory trust set is authoritative for the certificate verifier; the file is its durable copy.
+- Every write replaces the whole store atomically: write a temporary file in the same directory, flush it to disk, then rename it over the old file (Windows `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH`; Android `AtomicFile`). A crash leaves either the old or the new store, never a partial one. The store carries a format version.
+- A store that cannot be read or parsed is not overwritten silently. The app moves it aside, starts with an empty trust set and tells the user that paired devices must be paired again.
+- **Adding trust** (pairing) is persisted before it takes effect: the PC writes before sending `pair_accepted`, the phone before closing. A failed write adds nothing (§8.3).
+- **Removing trust** takes effect before it is persisted (§9 order). If the write fails, the device stays removed from the in-memory set and its sessions stay closed, so it cannot connect while the app runs. The app shows that the removal was not saved, retries on every later trust change and on exit, and never reports the removal as done until a write succeeded. A restart with the removal still unsaved restores the device's trust; the warning says so.
+
+### 9.2 Races between verification, sessions and revocation
+
+- The trust set and the registry of active connections (keyed by fingerprint) change only under one lock or inside one owner task.
+- A connection is registered right after its TLS handshake, before any message is processed. Registration re-checks the fingerprint against the trust set in the same critical section. If the device was revoked between certificate verification and registration, the connection is closed with `goodbye` (`unpaired`) without processing anything.
+- Revocation removes the fingerprint and collects that device's registered connections in one critical section, then closes them. Either the revocation sees the connection or the registration sees the revocation; no ordering leaves a revoked device connected.
+- Messages from a connection are handled only while it is registered. Work already in progress for a connection when it is closed (for example a file write in *M4*) is cancelled, and its results are discarded.
+- Session replacement (§5 step 7) uses the same registry, so a replaced and a revoked session are closed by the same path.
+- The PC refuses TLS resumption (§2.1), so every connection runs the verifier against the current trust set.
+
+### 9.3 Crash recovery
+
+| Crash point | State after restart | Recovery |
+|---|---|---|
+| PC, pairing window open | `S` existed only in memory: no window | The phone's next attempt fails with `access_denied`; the user opens a new window |
+| PC, after writing trust, before `pair_accepted` was received | PC trusts the phone, the phone does not trust the PC | "Not yet connected" entry; the phone pairs again (§8.3, §8.5) |
+| Phone, after `pair_accepted`, before its write | Same as the previous row | Same |
+| Either side, revocation removed in memory, not yet persisted | The device is trusted again on that side | The other side, if it received `unpair`, has removed it; the restored side gets `access_denied` (phone, §9) or sees a phone that no longer connects (PC). The user removes the stale entry |
+| Either side, during a trust-store write | Old or new store (atomic rename) | None needed |
 
 ## 10. Discovery (*M2*)
 

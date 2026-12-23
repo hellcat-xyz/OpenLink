@@ -1,0 +1,9 @@
+{
+  "note": "Duplicate type: an earlier unpaired surrogate is rejected before the envelope is read.",
+  "state": "established",
+  "payload": "{\"type\":\"\\ud800\",\"type\":\"ping\",\"id\":1}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "note": "Duplicate key inside the body: the earlier overflowing number is rejected.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"body\":{\"x\":1e400,\"x\":0}}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

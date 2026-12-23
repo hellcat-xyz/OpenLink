@@ -1,0 +1,9 @@
+{
+  "note": "Duplicate key: an earlier valid surrogate pair is accepted and overridden.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"x\":\"\\ud83d\\ude00\",\"x\":1}",
+  "canonical": {
+    "type": "ping",
+    "id": 1
+  }
+}

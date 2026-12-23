@@ -1,0 +1,9 @@
+{
+  "note": "U+00A0 is not JSON whitespace.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\u00a0\"id\":1}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

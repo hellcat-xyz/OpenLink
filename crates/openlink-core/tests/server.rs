@@ -8,7 +8,7 @@ use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use common::{RawPeer, config, hello_json};
-use openlink_core::session::{self, Role, SessionCommand, SessionEvent};
+use openlink_core::session::{self, Role, SessionCommand, SessionEvent, SessionState};
 use openlink_core::transport::loopback::{
     self, LoopbackListener, MAX_CONNECTIONS, MAX_PENDING_CONNECTIONS, TransportError,
 };
@@ -106,10 +106,16 @@ async fn client_session_against_server() {
     let server = start_server().await;
     let stream = loopback::connect(server.addr).await.unwrap();
     let (mut handle, task) = session::spawn(stream, config(Role::Client));
-    assert!(matches!(
-        handle.events.recv().await.unwrap(),
-        SessionEvent::Established { .. }
-    ));
+    let state = handle
+        .state
+        .wait_for(|state| !matches!(state, SessionState::AwaitingHello))
+        .await
+        .unwrap()
+        .clone();
+    assert!(
+        matches!(state, SessionState::Established { .. }),
+        "{state:?}"
+    );
     for _ in 0..3 {
         handle.commands.send(SessionCommand::Ping).await.unwrap();
         assert!(matches!(

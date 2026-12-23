@@ -10,7 +10,7 @@ Rationale for each choice is in `docs/DECISIONS.md` (D-n references). Architectu
 
 | Area | Choice |
 |---|---|
-| Rust | Stable toolchain, edition 2024, MSVC target on Windows |
+| Rust | 1.100.1 pinned in `rust-toolchain.toml` (D-22), edition 2024, MSVC target on Windows |
 | Async | Tokio (multi-thread runtime), `tokio-util` codecs, `CancellationToken` |
 | TLS | `rustls` 0.23 + `tokio-rustls` 0.26, default `aws-lc-rs` provider, TLS 1.3 only (D-3, D-4) |
 | Certificates | `rcgen` 0.14, ECDSA P-256 |

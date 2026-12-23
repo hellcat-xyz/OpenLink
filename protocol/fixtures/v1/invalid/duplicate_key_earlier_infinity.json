@@ -1,0 +1,9 @@
+{
+  "note": "Duplicate key: an earlier Infinity is rejected.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"x\":Infinity,\"x\":1}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

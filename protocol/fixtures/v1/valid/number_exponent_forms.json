@@ -1,0 +1,9 @@
+{
+  "note": "Valid exponent and sign forms in ignored fields.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"a\":-0.0e+0,\"b\":1E-0,\"c\":0e0,\"d\":-1.5E+300}",
+  "canonical": {
+    "type": "ping",
+    "id": 1
+  }
+}

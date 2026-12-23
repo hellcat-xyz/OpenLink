@@ -4,7 +4,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 use anyhow::Context;
 use openlink_core::protocol::DeviceKind;
 use openlink_core::session::{Role, SessionConfig, SessionEvent};
-use openlink_core::transport::loopback::{self, LoopbackListener, ServerEvent};
+use openlink_core::transport::loopback::{self, LoopbackListener, ServerEvent, ServerEventKind};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use tracing::info;
@@ -26,17 +26,21 @@ pub(crate) async fn run(port: u16) -> anyhow::Result<()> {
 
     let server = tokio::spawn(loopback::serve(listener, config, event_tx, cancel.clone()));
     let logger = tokio::spawn(async move {
-        while let Some(ServerEvent { peer, event }) = event_rx.recv().await {
-            match event {
-                SessionEvent::Established { peer: hello } => info!(
+        while let Some(ServerEvent { peer, kind }) = event_rx.recv().await {
+            match kind {
+                ServerEventKind::Established { peer: hello } => info!(
                     %peer,
                     device_kind = hello.device_kind.as_str(),
                     platform = hello.platform.as_str(),
                     "session established"
                 ),
-                SessionEvent::PongReceived { rtt } => info!(%peer, ?rtt, "pong"),
-                SessionEvent::PeerError { code, .. } => info!(%peer, %code, "peer reported error"),
-                SessionEvent::Closed { reason } => info!(%peer, ?reason, "session closed"),
+                ServerEventKind::Session(SessionEvent::PongReceived { rtt }) => {
+                    info!(%peer, ?rtt, "pong")
+                }
+                ServerEventKind::Session(SessionEvent::PeerError { code, .. }) => {
+                    info!(%peer, %code, "peer reported error")
+                }
+                ServerEventKind::Closed { reason } => info!(%peer, ?reason, "session closed"),
             }
         }
     });
