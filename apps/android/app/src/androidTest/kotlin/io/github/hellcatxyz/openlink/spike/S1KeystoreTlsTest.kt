@@ -22,6 +22,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -36,6 +38,12 @@ class S1KeystoreTlsTest {
     private val host = args.getString("s1Host") ?: "127.0.0.1"
     private fun port(name: String): Int = args.getString(name)?.toIntOrNull() ?: error("instrumentation argument $name is required")
     private val serverFp: ByteArray get() = SpikeTls.unhex(args.getString("s1ServerFp") ?: error("s1ServerFp is required"))
+
+    /** Spike tests run only from scripts/spike-s1.ps1, which passes the server ports. */
+    @Before
+    fun requireSpikeServer() {
+        assumeTrue("s1-server arguments not set; run scripts/spike-s1.ps1", args.getString("s1Port") != null)
+    }
 
     private fun log(message: String) {
         Log.i(TAG, message)
@@ -52,6 +60,7 @@ class S1KeystoreTlsTest {
     ): String? = try {
         SpikeTls.connect(host, port, keyManager, trust, alpn).use { socket ->
             // The server reports its verdict on the client certificate after the client's handshake ends.
+            socket.soTimeout = 10_000
             val n = socket.inputStream.read()
             if (n == -1) null else "unexpected data $n"
         }

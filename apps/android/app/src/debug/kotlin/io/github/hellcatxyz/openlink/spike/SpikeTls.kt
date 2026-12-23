@@ -137,6 +137,9 @@ object SpikeTls {
                 socket.close()
                 throw e
             }
+            // The read timeout bounds only the handshake. The session's own deadlines (hello,
+            // idle) govern reads afterwards; a socket timeout would end idle sessions after 10 s.
+            socket.soTimeout = 0
             return socket
         } catch (e: Exception) {
             tcp.close()

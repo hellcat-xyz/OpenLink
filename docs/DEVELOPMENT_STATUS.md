@@ -12,9 +12,9 @@ Single source of truth for progress, risks, open questions and recorded results.
   - A minimal Android test shell, `apps/android/app`, with no UI.
   - Shared fixtures in `protocol/fixtures/v1`.
 - **Git:** M1 committed as `7ac6848`; M1.1 as local checkpoint commits on top of it. No pushes.
-- **Next step:** M2.1 feasibility spikes S1–S3 (in progress, see below). Production TLS, pairing and discovery start only after the owner approves the spike results.
+- **Next step:** owner runs the physical-phone steps in `docs/spikes/S3-physical-phone-procedure.md` and reviews the M2.1 proposals below. Production TLS, pairing and discovery start only after the owner approves.
 
-## M2.1 — Feasibility spikes (in progress)
+## M2.1 — Feasibility spikes (emulator and PC done; physical phone pending)
 
 Experimental code is isolated: Rust in `spikes/` (workspace members, never shipped), Android in the `:app` **debug** source set and instrumented tests. Production crates and `:core` are unchanged unless noted.
 
@@ -22,8 +22,36 @@ Experimental code is isolated: Rust in `spikes/` (workspace members, never shipp
 |---|---|---|
 | S1 | Can a non-exportable Android Keystore ECDSA P-256 key authenticate the phone to a rustls TLS 1.3 server with SPKI pinning in both directions, with `CertificateVerify` really checked, unauthorized/missing/wrong identities rejected, `close_notify` handled, and no plaintext fallback? Which key digests does Conscrypt need? Pairing: separate ALPN or pairing states? | **Emulator verified; physical phone pending.** All checks pass (`docs/spikes/S1-keystore-mutual-tls.md`). Findings: Keystore key needs digest `NONE` (with `SHA256`); Conscrypt `shutdownOutput()` sends FIN without `close_notify`; rustls picks secp384r1 with a HelloRetryRequest for Conscrypt. Recommended: separate pairing ALPN `openlink-pair/1` |
 | S2 | Can `mdns-sd` advertise and browse on Windows next to the Windows mDNS responder (UDP 5353 shared), on the right interfaces, with cleanup on exit, and what do Windows Firewall and missing multicast do to it? | **PC side verified; phone discovery pending.** Coexists with `dnscache` in both directions (`docs/spikes/S2-windows-mdns.md`). Needs interface filtering (loopback and VMware adapters used by default), short TTLs (stale records after a crash), and a timeout-based fallback (no error without multicast). Windows DNS-SD API works but can only advertise the computer name. Keep mdns-sd |
-| S3 | What does Android 17 require for a persistent LAN connection (`connectedDevice` foreground service, `ACCESS_LOCAL_NETWORK`), and what happens to the connection and phone-side heartbeat timers in background, screen lock, Doze, network changes and Samsung battery management? | Pending |
+| S3 | What does Android 17 require for a persistent LAN connection (`connectedDevice` foreground service, `ACCESS_LOCAL_NETWORK`), and what happens to the connection and phone-side heartbeat timers in background, screen lock, Doze, network changes and Samsung battery management? | **Emulator verified; physical phone pending (decides liveness).** Without `ACCESS_LOCAL_NETWORK`, LAN TCP times out silently (loopback is not gated). `connectedDevice` service kept 30 s pings through background, screen off, forced Doze and the restricted bucket; reconnect 49 ms after the network returned. The emulator does not suspend its CPU, so real Doze is untested (`docs/spikes/S3-android-background.md`) |
 
+### M2.1 summary and proposals (awaiting owner approval)
+
+**Unverified hardware requirements (physical Galaxy A26):** Keystore security level (TEE/StrongBox) and the digest result on Samsung's Keystore; NSD discovery of the PC over Wi-Fi (mdns-sd and Windows API advertisers); 30 s timer and socket survival in real deep Doze with the CPU suspended; Samsung app sleeping; real Wi-Fi loss/roaming; the `ACCESS_LOCAL_NETWORK` prompt. Procedure: `docs/spikes/S3-physical-phone-procedure.md`.
+
+**Confirmed platform limitations:** Conscrypt signs `CertificateVerify` with `NONEwithECDSA` (Keystore key needs `DIGEST_NONE`); Conscrypt `shutdownOutput()` sends no `close_notify`; rustls completes handshakes without ALPN and chooses secp384r1 with a HelloRetryRequest for Conscrypt; `ACCESS_LOCAL_NETWORK` denial is a silent timeout, loopback is exempt; mdns-sd reports no error without multicast and uses loopback and virtual adapters by default; Windows DNS-SD only resolves the computer name; Windows Firewall requires the user's consent per executable and profile.
+
+**Proposed specification changes** (not applied yet):
+1. §8.5 and §2.1: replace the pairing states on `openlink/1` with a separate ALPN `openlink-pair/1`, selected from the ClientHello before certificate verification. Remove the rule allowing `pair_request` on a trusted connection. Pairing-only connections keep the §8.5 message rules and deadlines.
+2. §5 step 6: on TLS, "close the write half" becomes: the PC sends `close_notify` and shuts down its write side; the phone does not half-close (Conscrypt cannot), it waits within the 2 s grace for the PC's `close_notify` and then closes, which sends its own `close_notify`. A missing `close_notify` after `goodbye` is a normal end; before `goodbye` it is a truncation.
+3. §7: identity keys are generated with digests `SHA-256` and `NONE` (Android); `CertificateVerify` offers only `ecdsa_secp256r1_sha256`.
+4. §10: advertise only on up, non-loopback, non-virtual interfaces with private IPv4 addresses; host name `openlink-<8 chars>.local`; PTR/SRV/TXT TTL 120 s; discovery timeout then last-known addresses.
+5. §6.3: the TLS handshake timeout is a socket timeout that is cleared after the handshake.
+6. §5.1 liveness: unchanged until the phone run.
+
+**Recommended production approach:** rustls server with the spike's verifier design (pinned trust set, exactly one certificate, `verify_tls13_signature`, post-handshake ALPN check, register-time re-check), lazy acceptor for the pairing ALPN; Conscrypt client with a pinned `X509ExtendedTrustManager` and a Keystore-backed `X509KeyManager` injected into `:core`; mdns-sd with interface filtering; `connectedDevice` service with network-callback-driven reconnection; PC session replacement.
+
+**M2.2 checklist (after approval):**
+- [ ] Apply the specification changes above, with fixtures where the wire format changes (pairing messages, vectors for proof and SAS)
+- [ ] `openlink-core`: `transport/tls` (configs, verifiers, acceptor with pairing ALPN, timeouts), `identity` (Credential Manager key, certificate regeneration), `trust` (atomic store, single owner, registry with revocation re-check, §9.1–9.3); failure-case tests for wrong fingerprint, bad proof, oversize input, timeout
+- [ ] Session: TLS-aware close on both sides; `UnexpectedEof` after `goodbye` treated as a normal end
+- [ ] `:core`: TLS client (`SSLSocket`, TLS 1.3, ALPN, pinned trust manager, injected key manager, `soTimeout` reset), reconnection policy with backoff and network triggers
+- [ ] `:app`: Keystore identity (`SHA256`+`NONE`, StrongBox when available), `ACCESS_LOCAL_NETWORK` check and request flow, `connectedDevice` service
+- [ ] Pairing (§8) on the pairing ALPN; unpairing and revocation (§9)
+- [ ] Discovery: mdns-sd advertiser with interface filtering and TTLs; Android `NsdManager` resolution by `id`; last-known-address fallback
+- [ ] PC session replacement; Windows network-profile detection and explanation
+- [ ] Liveness policy decision from the phone run (§5.1, DECISIONS)
+- [ ] `openlink-cli` pairing and diagnostics commands
+- [ ] Remove `spikes/` and the debug spike code once production equivalents exist
 ## M1.1 — Reliability hardening (complete)
 
 Source review of the issues reported by the independent static review. Each finding was checked against the code before changing it.
@@ -133,6 +161,15 @@ Later, not blocking: Android distribution channels (GitHub releases, F-Droid, Go
 All manual checks are done; see "Owner manual verification" below. The only check still open is the first CI run on GitHub, after the owner pushes.
 
 ## Recorded results
+
+### 2026-12-23 — M2.1 spike S3 (emulator) and regression checks
+
+| Command | Exit | Result |
+|---|---|---|
+| `scripts\spike-s3.ps1 -Automated` on `Medium_Phone_API_37.0` | 0 | `S3LocalNetworkTest` passed; 11-minute service timeline completed. Report `target/spikes/s3-20261223-173827.log` (local). A first run (`…-172713…`) exposed a spike bug (10 s socket timeout left on the session socket), fixed before the rerun |
+| `scripts\spike-s1.ps1` after the S3 changes | 0 | 3/3 |
+| `scripts\interop.ps1 -Android` | 0 | JVM 6/6; instrumented `LoopbackInteropTest` 2/2. Spike tests skip themselves without their server arguments (the first attempt failed because they ran unconfigured) |
+| `gradlew :core:test :app:assembleRelease` | 0 | `:core` 29/29. The release APK contains no spike classes, no `ACCESS_LOCAL_NETWORK` and no foreground-service permission (debug source set only) |
 
 ### 2026-12-23 — M2.1 spike S2 (PC only)
 
