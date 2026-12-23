@@ -1,0 +1,9 @@
+{
+  "note": "Raw control character inside a string.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"x\":\"a\u0001b\"}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

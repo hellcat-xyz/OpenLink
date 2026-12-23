@@ -1,0 +1,10 @@
+{
+  "note": "32 characters but 64 UTF-8 bytes.",
+  "state": "awaiting_hello",
+  "payload": "{\"type\":\"hello\",\"id\":1,\"body\":{\"protocol\":1,\"app_version\":\"0.1.0\",\"device_name\":\"éééééééééééééééééééééééééééééééé\",\"device_kind\":\"desktop\",\"platform\":\"windows\",\"capabilities\":[]}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": true,
+    "reply_to": 1
+  }
+}

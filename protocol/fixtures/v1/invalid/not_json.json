@@ -1,0 +1,9 @@
+{
+  "note": "Not JSON.",
+  "state": "established",
+  "payload": "{nope",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

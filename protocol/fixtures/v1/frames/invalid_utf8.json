@@ -1,0 +1,9 @@
+{
+  "note": "Byte 0xFF is never valid UTF-8.",
+  "hex": "000000077b22ff223a317d",
+  "expect": [
+    {
+      "decode": "malformed_frame"
+    }
+  ]
+}

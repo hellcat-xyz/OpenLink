@@ -1,0 +1,9 @@
+{
+  "note": "Unpaired low surrogate escape.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"x\":\"a\\udc00b\"}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

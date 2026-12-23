@@ -1,0 +1,10 @@
+{
+  "note": "Second hello.",
+  "state": "established",
+  "payload": "{\"type\":\"hello\",\"id\":4,\"body\":{\"protocol\":1,\"app_version\":\"0.1.0\",\"device_name\":\"openlink-test\",\"device_kind\":\"desktop\",\"platform\":\"windows\",\"capabilities\":[]}}",
+  "expect": {
+    "code": "invalid_state",
+    "fatal": true,
+    "reply_to": 4
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "note": "A correctly paired surrogate escape is valid.",
+  "state": "awaiting_hello",
+  "payload": "{\"type\":\"hello\",\"id\":1,\"body\":{\"protocol\":1,\"app_version\":\"0.1.0\",\"device_name\":\"openlink \\ud83d\\ude00\",\"device_kind\":\"phone\",\"platform\":\"android\",\"capabilities\":[]}}",
+  "canonical": {
+    "type": "hello",
+    "id": 1,
+    "body": {
+      "protocol": 1,
+      "app_version": "0.1.0",
+      "device_name": "openlink 😀",
+      "device_kind": "phone",
+      "platform": "android",
+      "capabilities": []
+    }
+  }
+}

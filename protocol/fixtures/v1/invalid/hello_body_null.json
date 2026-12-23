@@ -1,0 +1,10 @@
+{
+  "note": "Body null.",
+  "state": "awaiting_hello",
+  "payload": "{\"type\":\"hello\",\"id\":1,\"body\":null}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": true,
+    "reply_to": 1
+  }
+}

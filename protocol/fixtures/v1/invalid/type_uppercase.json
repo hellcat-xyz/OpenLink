@@ -1,0 +1,10 @@
+{
+  "note": "type does not match the grammar.",
+  "state": "established",
+  "payload": "{\"type\":\"Ping\",\"id\":1}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": true,
+    "reply_to": 1
+  }
+}

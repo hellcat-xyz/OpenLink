@@ -1,0 +1,9 @@
+{
+  "note": "Length 0.",
+  "hex": "00000000",
+  "expect": [
+    {
+      "error": "malformed_frame"
+    }
+  ]
+}

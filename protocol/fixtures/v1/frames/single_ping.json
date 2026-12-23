@@ -1,0 +1,9 @@
+{
+  "note": "One valid frame.",
+  "hex": "000000167b2274797065223a2270696e67222c226964223a317d",
+  "expect": [
+    {
+      "payload": "{\"type\":\"ping\",\"id\":1}"
+    }
+  ]
+}

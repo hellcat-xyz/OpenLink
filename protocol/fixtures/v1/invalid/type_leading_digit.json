@@ -1,0 +1,10 @@
+{
+  "note": "type must start with a letter.",
+  "state": "established",
+  "payload": "{\"type\":\"1ping\",\"id\":1}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": true,
+    "reply_to": 1
+  }
+}

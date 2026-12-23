@@ -1,0 +1,12 @@
+{
+  "note": "Valid frame followed by a partial prefix.",
+  "hex": "000000167b2274797065223a2270696e67222c226964223a317d000000",
+  "expect": [
+    {
+      "payload": "{\"type\":\"ping\",\"id\":1}"
+    },
+    {
+      "error": "truncated"
+    }
+  ]
+}

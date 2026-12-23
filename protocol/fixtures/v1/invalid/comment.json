@@ -1,0 +1,9 @@
+{
+  "note": "Comments are not JSON.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1 /* c */}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "note": "id above u32 range.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":4294967296}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": true
+  }
+}

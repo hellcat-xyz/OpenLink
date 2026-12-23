@@ -1,0 +1,10 @@
+{
+  "note": "Only hello or goodbye before hello.",
+  "state": "awaiting_hello",
+  "payload": "{\"type\":\"ping\",\"id\":1}",
+  "expect": {
+    "code": "invalid_state",
+    "fatal": true,
+    "reply_to": 1
+  }
+}

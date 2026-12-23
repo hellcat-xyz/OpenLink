@@ -1,0 +1,9 @@
+{
+  "note": "Largest id.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":4294967295}",
+  "canonical": {
+    "type": "ping",
+    "id": 4294967295
+  }
+}

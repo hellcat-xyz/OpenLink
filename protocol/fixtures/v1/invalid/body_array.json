@@ -1,0 +1,10 @@
+{
+  "note": "Body is not an object.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":4,\"body\":[]}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 4
+  }
+}

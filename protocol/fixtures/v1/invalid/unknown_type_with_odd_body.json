@@ -1,0 +1,10 @@
+{
+  "note": "Body of unknown types is not inspected.",
+  "state": "established",
+  "payload": "{\"type\":\"teleport\",\"id\":4,\"body\":null}",
+  "expect": {
+    "code": "unsupported_message",
+    "fatal": false,
+    "reply_to": 4
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "note": "Leading zeros are not JSON.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"x\":01}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

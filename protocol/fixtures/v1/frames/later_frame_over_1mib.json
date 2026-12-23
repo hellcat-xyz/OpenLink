@@ -1,0 +1,12 @@
+{
+  "note": "Second frame declares 1 MiB + 1.",
+  "hex": "000000167b2274797065223a2270696e67222c226964223a317d00100001",
+  "expect": [
+    {
+      "payload": "{\"type\":\"ping\",\"id\":1}"
+    },
+    {
+      "error": "frame_too_large"
+    }
+  ]
+}

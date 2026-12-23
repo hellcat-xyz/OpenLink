@@ -1,0 +1,10 @@
+{
+  "note": "Reason is a boolean.",
+  "state": "established",
+  "payload": "{\"type\":\"goodbye\",\"id\":4,\"body\":{\"reason\":true}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 4
+  }
+}

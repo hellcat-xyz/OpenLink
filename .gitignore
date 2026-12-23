@@ -1,0 +1,27 @@
+# Rust
+/target/
+
+# Gradle / Android
+.gradle/
+build/
+local.properties
+*.apk
+*.aab
+.externalNativeBuild/
+.cxx/
+captures/
+
+# Node (M3)
+node_modules/
+dist/
+
+# IDEs
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Logs and temporary files
+*.log
+*.tmp

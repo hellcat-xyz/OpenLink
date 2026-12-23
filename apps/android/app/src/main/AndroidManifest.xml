@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  M1 development shell. It has no activities and no UI: it exists so that the instrumented
+  interoperability test can run :core on the Android runtime. Product UI starts in M3.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:allowBackup="false"
+        android:label="OpenLink" />
+
+</manifest>

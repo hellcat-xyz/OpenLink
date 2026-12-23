@@ -1,0 +1,9 @@
+{
+  "note": "Stream ends inside the payload.",
+  "hex": "000000167b22747970",
+  "expect": [
+    {
+      "error": "truncated"
+    }
+  ]
+}

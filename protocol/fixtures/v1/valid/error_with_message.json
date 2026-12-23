@@ -1,0 +1,14 @@
+{
+  "note": "Error with diagnostic text.",
+  "state": "established",
+  "payload": "{\"type\":\"error\",\"id\":3,\"reply_to\":2,\"body\":{\"code\":\"unsupported_message\",\"message\":\"unknown type\"}}",
+  "canonical": {
+    "type": "error",
+    "id": 3,
+    "reply_to": 2,
+    "body": {
+      "code": "unsupported_message",
+      "message": "unknown type"
+    }
+  }
+}

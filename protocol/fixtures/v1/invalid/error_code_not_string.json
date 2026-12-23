@@ -1,0 +1,10 @@
+{
+  "note": "Error code is a number.",
+  "state": "established",
+  "payload": "{\"type\":\"error\",\"id\":4,\"body\":{\"code\":5}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 4
+  }
+}

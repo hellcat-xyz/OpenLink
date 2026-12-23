@@ -1,0 +1,9 @@
+{
+  "note": "Payload starting with a BOM.",
+  "hex": "00000019efbbbf7b2274797065223a2270696e67222c226964223a317d",
+  "expect": [
+    {
+      "decode": "malformed_frame"
+    }
+  ]
+}

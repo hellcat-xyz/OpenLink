@@ -1,0 +1,9 @@
+{
+  "note": "id with exponent.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1e0}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": true
+  }
+}

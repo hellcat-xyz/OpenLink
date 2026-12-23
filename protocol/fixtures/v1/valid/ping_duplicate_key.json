@@ -1,0 +1,9 @@
+{
+  "note": "Duplicate key: the last occurrence wins.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"id\":2}",
+  "canonical": {
+    "type": "ping",
+    "id": 2
+  }
+}

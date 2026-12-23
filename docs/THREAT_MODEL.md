@@ -1,0 +1,65 @@
+# OpenLink Threat Model
+
+Scope: the communication between the OpenLink desktop app (Windows) and the Android app, their pairing, and the data they store. Wire details are in [`protocol/specification.md`](../protocol/specification.md). Review this document at the start of every milestone and in the M5 security review.
+
+## 1. Assets
+
+| Asset | Where | Impact if compromised |
+|---|---|---|
+| Identity private keys | Windows Credential Manager; Android Keystore | Impersonation of a device to its paired peer |
+| Trust stores | App data on both sides | Attacker device becomes trusted; or denial of service by deletion |
+| Pairing secret | PC memory, QR code on screen | Attacker can submit a valid pairing request while the window is open |
+| Mirrored data (M4) | In transit; PC memory and UI | Disclosure of notifications, clipboard, files, battery/device information |
+| Received files (M4) | PC download folder; phone storage | Overwrite or creation of files outside the intended folder |
+| Availability | Both apps | Connection disruption, battery drain, resource exhaustion |
+
+## 2. Adversaries
+
+| Adversary | Capabilities | In scope |
+|---|---|---|
+| A1 LAN attacker | Same network: sniff, spoof mDNS/ARP, inject, connect to the PC's port, run a modified client | Yes |
+| A2 Malicious paired-looking device | Valid TLS, sends malformed or hostile messages | Yes (a once-trusted but later compromised phone is A2 with a valid identity) |
+| A3 Malicious app on the phone | Ordinary app without special permissions | Yes |
+| A4 Shoulder surfer / screen viewer | Sees the QR code (in person, screen share, photo) | Yes |
+| A5 Local malware on the PC running as the user | Full user-level access | No. It can read DPAPI-protected data and the screen anyway. |
+| A6 Attacker with root on the phone or admin on the PC | Full device control | No |
+| A7 Internet attacker | No LAN access | Only via a misconfigured network exposing the port; mitigations below apply equally |
+
+## 3. Threats and mitigations
+
+| # | Threat | Mitigation | Residual risk |
+|---|---|---|---|
+| T1 | Eavesdropping (A1) | TLS 1.3 only, no downgrade, hybrid PQ key exchange when available. M1 plaintext transport is loopback-only and carries no user data. | None known |
+| T2 | MITM during pairing (A1) | Phone pins the PC fingerprint from the QR code. The pairing secret travels only inside that pinned TLS channel. | None if the QR code is authentic |
+| T3 | MITM after pairing (A1) | Both sides pin the peer's SPKI fingerprint; full handshake on every connection (no resumption). | None known |
+| T4 | Impersonating a trusted device (A1) | Device identity exists only as the TLS-authenticated key. No identity field in plaintext or in `hello` (avoids the KDE Connect CVE-2025-66270 class). | Key theft requires A5/A6 |
+| T5 | Unauthorized pairing (A1) | Pairing only while the user has the window open; 128-bit single-use secret; HMAC proof bound to the presenting certificate; the single pairing slot is taken only after a valid proof; at most 4 pairing-only connections; each must present its proof within 10 s. Failed proofs close only that connection, so a LAN device cannot cancel the user's pairing window. | None known |
+| T6 | Leaked QR code (A4) | 5-minute expiry; single use; while another device holds the pairing slot the phone warns the user to reject a code that does not match; PC shows requesting device name and a 6-digit SAS that must match the phone; SAS depends on a PC nonce chosen after the phone's key is fixed, so it cannot be ground (avoids the CVE-2025-32898 class). | User accepting a mismatched code |
+| T7 | Malicious app captures QR secret (A3) | QR scanned only inside OpenLink; no deep-link handler for `openlink:`. | User scanning with another app and copying text manually |
+| T8 | Replay (A1) | TLS 1.3 record protection; 0-RTT disabled; pairing proof bound to fingerprints and single-use secret; SAS nonce fresh per attempt. | None known |
+| T9 | Malformed messages (A1 pre-auth, A2) | Explicit length prefix checked before allocation; 1 MiB cap; per-field limits; two-phase decoding; parsers never panic (property tests, fuzzing in M5); unknown input rejected or ignored as specified. | Parser bugs; mitigated by memory-safe languages |
+| T10 | Resource exhaustion (A1) | Max 8 connections before `hello`; 10 s handshake and hello timeouts; bounded queues; write timeouts; one pairing at a time; mDNS rate of responses bounded by the library. | A LAN attacker can repeatedly occupy the pairing slot or the pre-hello limit, delaying pairing or reconnection. Any LAN attacker can also flood the network; an app cannot prevent that |
+| T11 | Directory traversal and hostile file names (A2, M4) | Receiver chooses the destination folder; incoming names reduced to a single path component; reject `..`, separators, drive letters, ADS `:`, control characters, Windows reserved names, trailing dots/spaces; write to a temporary file in the destination folder, then rename without overwriting; enforce declared size; user accepts transfers by default. | — |
+| T12 | Hostile content shown in UI (A2) | Notification and device text rendered as text, never HTML; length limits; images decoded with size limits; no `dangerouslySetInnerHTML`. Tauri CSP restricts scripts to bundled assets. | WebView2 vulnerabilities (kept updated by Windows) |
+| T13 | Compromised paired phone (A2) | Per-device permissions; the PC never executes commands from the phone beyond the implemented features; clipboard from phone is applied only on explicit user action on the phone. Revocation from either side. | Data the user permitted to sync |
+| T14 | Spoofed mDNS (A1) | mDNS used only to find addresses; identity verified by pin. | Failed connection attempts (availability only) |
+| T15 | Tracking via discovery (A1) | Only the PC advertises; the phone never broadcasts. The PC advertises its name and device ID. | LAN observers can see that an OpenLink PC is present, and the stable `id` lets them recognize the same PC on other networks (for example a laptop on public Wi-Fi). Accepted for now; a rotating identifier would need the phone to resolve it, which M2 can evaluate |
+| T16 | Secret leakage via logs or crashes | Logging rules in `.kiro/steering/security.md`; secrets zeroized after use where the library allows; no crash upload. | — |
+| T17 | Supply-chain compromise | Minimal dependencies; lockfiles committed; `cargo-deny` (advisories, licenses, sources) and Gradle dependency verification in CI (M5); fonts and assets bundled. | Compromised upstream release before advisory |
+| T18 | Cross-protocol confusion | ALPN `openlink/1` required; frames must be valid JSON objects with known envelope. | — |
+
+## 4. Accepted limitations
+
+- A5/A6 (malware with the user's privileges, root, admin) are out of scope; no app-level design can defend against them.
+- Certificate validity dates are ignored by design; trust is revoked by unpairing, not by expiry.
+- If the user moves a Windows network to the Public profile, inbound connections are blocked. OpenLink explains this and never changes firewall settings itself.
+- OEM battery managers can kill the Android foreground service. This affects availability, not security.
+
+## 5. Security review checklist (per milestone)
+
+- [ ] New messages have documented size limits and fixtures, including invalid cases.
+- [ ] New stored data is classified (secret / integrity-relevant / plain) and stored accordingly.
+- [ ] New permissions are requested in context, revocation is handled, and they are per device where applicable.
+- [ ] No new code path accepts a connection without the verification in specification §7.
+- [ ] Logs reviewed for sensitive content.
+- [ ] Dependencies added are recorded in `docs/DECISIONS.md` with justification and license.

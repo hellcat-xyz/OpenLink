@@ -1,0 +1,9 @@
+{
+  "note": "Unusual but valid JSON numbers in ignored fields.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"a\":-0,\"b\":1.5e-3,\"c\":123456789012345678901234567890,\"d\":1e-400}",
+  "canonical": {
+    "type": "ping",
+    "id": 1
+  }
+}

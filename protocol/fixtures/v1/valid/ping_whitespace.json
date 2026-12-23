@@ -1,0 +1,9 @@
+{
+  "note": "Insignificant JSON whitespace.",
+  "state": "established",
+  "payload": " \n\t{ \"type\" : \"ping\" , \"id\" : 7 }\r\n ",
+  "canonical": {
+    "type": "ping",
+    "id": 7
+  }
+}

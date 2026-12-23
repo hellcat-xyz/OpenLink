@@ -1,0 +1,9 @@
+{
+  "note": "Absent body.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":5}",
+  "canonical": {
+    "type": "ping",
+    "id": 5
+  }
+}

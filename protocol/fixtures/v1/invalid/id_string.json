@@ -1,0 +1,9 @@
+{
+  "note": "Quoted id.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":\"1\"}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": true
+  }
+}

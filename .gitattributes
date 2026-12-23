@@ -1,0 +1,19 @@
+* text=auto
+
+# Shared fixtures must be byte-identical on every platform.
+protocol/fixtures/** text eol=lf
+
+*.rs text eol=lf
+*.kt text eol=lf
+*.kts text eol=lf
+*.md text eol=lf
+*.toml text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.sh text eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+gradlew text eol=lf
+
+*.jar binary
+*.png binary

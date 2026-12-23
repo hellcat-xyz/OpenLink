@@ -1,0 +1,12 @@
+{
+  "note": "Idle timeout reason.",
+  "state": "established",
+  "payload": "{\"type\":\"goodbye\",\"id\":4,\"body\":{\"reason\":\"idle_timeout\"}}",
+  "canonical": {
+    "type": "goodbye",
+    "id": 4,
+    "body": {
+      "reason": "idle_timeout"
+    }
+  }
+}

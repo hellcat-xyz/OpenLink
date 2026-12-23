@@ -1,0 +1,10 @@
+{
+  "note": "Pong answering ping 5.",
+  "state": "established",
+  "payload": "{\"type\":\"pong\",\"id\":9,\"reply_to\":5}",
+  "canonical": {
+    "type": "pong",
+    "id": 9,
+    "reply_to": 5
+  }
+}

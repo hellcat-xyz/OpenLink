@@ -1,0 +1,10 @@
+{
+  "note": "Absent body has no protocol.",
+  "state": "awaiting_hello",
+  "payload": "{\"type\":\"hello\",\"id\":1}",
+  "expect": {
+    "code": "unsupported_version",
+    "fatal": true,
+    "reply_to": 1
+  }
+}

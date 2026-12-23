@@ -1,0 +1,9 @@
+{
+  "note": "id below range.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":0}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": true
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "note": "reply_to null.",
+  "state": "established",
+  "payload": "{\"type\":\"pong\",\"id\":2,\"reply_to\":null}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": true,
+    "reply_to": 2
+  }
+}

@@ -1,0 +1,11 @@
+plugins {
+    alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.kotlin.jvm) apply false
+}
+
+subprojects {
+    // Lock every resolved configuration; refresh with `gradlew <tasks> --write-locks`.
+    dependencyLocking {
+        lockAllConfigurations()
+    }
+}

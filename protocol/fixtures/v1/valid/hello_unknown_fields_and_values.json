@@ -1,0 +1,17 @@
+{
+  "note": "Unknown fields are dropped, unknown device_kind becomes unknown, unknown platform is kept.",
+  "state": "awaiting_hello",
+  "payload": "{\"type\":\"hello\",\"id\":1,\"extra\":true,\"body\":{\"protocol\":1,\"app_version\":\"0.1.0\",\"device_name\":\"openlink-test\",\"device_kind\":\"watch\",\"platform\":\"wearos\",\"capabilities\":[],\"future\":{\"a\":[1,2]}}}",
+  "canonical": {
+    "type": "hello",
+    "id": 1,
+    "body": {
+      "protocol": 1,
+      "app_version": "0.1.0",
+      "device_name": "openlink-test",
+      "device_kind": "unknown",
+      "platform": "wearos",
+      "capabilities": []
+    }
+  }
+}

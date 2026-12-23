@@ -1,0 +1,9 @@
+{
+  "note": "Invalid escape sequence.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"x\":\"\\q\"}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

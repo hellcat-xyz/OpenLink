@@ -1,0 +1,9 @@
+{
+  "note": "Overlong encoding of '/'.",
+  "hex": "0000001f7b2274797065223a2270696e67222c226964223a312c2278223a22c0af227d",
+  "expect": [
+    {
+      "decode": "malformed_frame"
+    }
+  ]
+}

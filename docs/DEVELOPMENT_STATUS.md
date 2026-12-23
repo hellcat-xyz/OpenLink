@@ -1,0 +1,179 @@
+# Development Status
+
+Single source of truth for progress, risks, open questions and recorded results. Update it at the end of every work session. Milestone details live in `.kiro/specs/<milestone>/`.
+
+## Current state
+
+- **Phase:** M1 (communication foundation) complete. It was verified locally on 2026-12-23, and the owner verified it on physical hardware the same day. M2 not started.
+- **Code:**
+  - Rust engine `crates/openlink-core`: protocol, framing, session, and a loopback-only transport.
+  - Developer CLI `crates/openlink-cli`.
+  - Kotlin `apps/android/core`.
+  - A minimal Android test shell, `apps/android/app`, with no UI.
+  - Shared fixtures in `protocol/fixtures/v1`.
+- **Git:** nothing committed yet; all files are untracked. The owner decides when to make the first commit. No pushes.
+- **Next step:** M1 task 10, the M2 spec starting with spikes S1–S3.
+
+## Roadmap
+
+Each milestone ends with its exit criteria met, results recorded below, and the threat-model checklist reviewed. Only the current milestone has a detailed spec; later specs are written when their milestone starts, informed by what earlier ones learned.
+
+### M1 — Communication foundation
+- [x] Repository scaffolding (workspace, Gradle project, license, CI definition)
+- [x] Protocol module in Rust (envelope, messages, two-phase decoding, limits)
+- [x] Protocol module in Kotlin `:core`
+- [x] Shared fixtures; both suites pass them (JVM and Android runtime)
+- [x] Session: hello exchange, PING/PONG, idle timeout, goodbye, error handling (Rust and Kotlin)
+- [x] Loopback-only TCP transport; `openlink-cli serve` / `ping`
+- [x] Interop: Kotlin client ↔ Rust server on JVM (`scripts/interop.ps1`) and on the Android emulator via `adb reverse`
+- [x] Interop on a physical phone (Samsung Galaxy A26, SM-A266B, Android 17) via `adb reverse`, verified by the owner
+- [ ] CI workflow run on GitHub (defined in `.github/workflows/ci.yml`; runs only after the owner pushes)
+
+Exit: all M1 acceptance criteria verified by tests whose results are recorded below.
+
+### M2 — Secure connectivity
+- [ ] Spikes first: S1 Keystore key + `SSLSocket` TLS 1.3 client auth against rustls with pinning (key digests including `DIGEST_NONE`, StrongBox digest support, the `access_denied` alert as seen by the phone, rustls parsing Keystore certificates); S2 `mdns-sd` coexistence with the Windows mDNS responder; S3 session survival in Doze on a real device, including whether phone timers fire and which side should ping
+- [ ] Identity keys and certificates (Credential Manager, Keystore)
+- [ ] TLS 1.3 transport with pinning verifiers; plaintext transport removed from production code
+- [ ] Trust stores, QR pairing, SAS confirmation, pairing fixtures
+- [ ] mDNS advertisement and NSD resolution; last-known-address fallback
+- [ ] Heartbeats tuned with measurements; reconnection with backoff; session replacement
+- [ ] Unpairing and revocation handling
+- [ ] Windows network-profile detection (Public profile explanation)
+- [ ] `openlink-cli` pairing/diagnostic commands for headless testing
+
+### M3 — Application foundations
+- [ ] Tauri 2 shell, engine integration, typed IPC, single instance, tray, close-to-tray
+- [ ] Design-system primitives and themes (light/dark/system, persisted)
+- [ ] Pairing screen with QR and SAS confirmation; trusted device management; settings
+- [ ] Android onboarding (local network, notifications permission, camera for scan), QR scanner, connection status, device management
+- [ ] Keyboard navigation and accessibility per design system; visual QA with screenshots
+
+### M4 — Core features
+Each feature gets its own capability, messages, fixtures, per-device permission and UI. Order: battery and device info → notifications (mirroring, dismiss, inline reply) → file transfer and history → explicit clipboard sharing → permission management screens.
+
+### M5 — Production readiness
+- [ ] Security review against THREAT_MODEL; fuzzing targets for decoders
+- [ ] `cargo-deny`, Gradle dependency verification, license inventory
+- [ ] Performance measurements (connection time, transfer throughput, idle battery) with recorded methodology
+- [ ] Windows installer (NSIS or MSI), signed release APK, reproducible build notes
+- [ ] User documentation and troubleshooting (firewall profile, restricted settings, battery optimization)
+- [ ] CI for desktop and Android release builds
+
+### M6 — Advanced features
+Each candidate gets a feasibility study (platform APIs, permissions, Play policy, effort) before any commitment: screen mirroring (MediaProjection + MediaCodec), remote input (AccessibilityService; policy-sensitive), SMS, calls, audio, camera as webcam, storage browsing, USB transport, multi-device UI, command palette, plugins.
+
+## Risks
+
+| ID | Risk | Impact | Mitigation / next action |
+|---|---|---|---|
+| R1 | Android may suspend the connection in Doze or OEM battery managers may kill the service. Foreground services cannot be started from the background, so the service must already be running when the network returns. Android's documentation says an app running a foreground service has no app-state network restriction, but device-level Doze is listed as restricting network ([power details](https://developer.android.com/topic/performance/power/power-details)). | Delayed notifications, reconnect churn | Spike S3 on a real device; guide users to battery-optimization exemption only with an explanation |
+| R2 | Keystore-backed EC key with platform TLS 1.3 client auth, and rustls parsing Keystore-generated certificates, are unverified | Blocks D-3 as designed | Spike S1 at M2 start. Fallback: Keystore-wrapped software key |
+| R3 | Windows Firewall: the first listen triggers a firewall prompt; Public profile blocks inbound; adding a rule at install needs elevation | Connection fails for some users | Detect profile and explain; decide installer rule strategy in M5. Never alter firewall settings from the app |
+| R4 | mDNS unreliable on some networks (client isolation, multicast filtering); possible port 5353 conflicts with Windows' own responder | Discovery failures | Last-known addresses, manual address entry; spike S2 |
+| R5 | Users deny `ACCESS_LOCAL_NETWORK` (part of the Nearby devices group) | App cannot connect | Contextual rationale, clear blocked state with a settings shortcut |
+| R6 | Sideloaded APKs need "Allow restricted settings" for notification access | Notification setup friction | Guided onboarding in M4 |
+| R7 | Rust and Kotlin implementations drift | Interop bugs | Shared fixtures, interop tests in CI |
+| R8 | `:core` compiles against a modern JDK but runs on Android API 29; an API missing on old Android would only fail at runtime | Crashes on older phones | Restrict `:core` to long-standing `java.*` APIs; run instrumented tests on an API 29 emulator in M5 |
+| R9 | Solo-maintainer scope: M4 contains several large features | Schedule | Ship features in the M4 order above; each one complete before the next starts |
+
+## Open questions for the owner
+
+| ID | Question | Status |
+|---|---|---|
+| Q1 | React Bits (MIT + Commons Clause) | Resolved: removed; Motion, Radix, custom components and CSS (D-15) |
+| Q2 | Copyright line | Resolved: "Copyright (c) 2026 hellcat" |
+| Q3 | Android application ID | Resolved: `io.github.hellcatxyz.openlink` (D-18) |
+
+Later, not blocking: Android distribution channels (GitHub releases, F-Droid, Google Play) decide signing, Play policy declarations and update mechanics. Needed by M5.
+
+## Manual checks (M1)
+
+All manual checks are done; see "Owner manual verification" below. The only check still open is the first CI run on GitHub, after the owner pushes.
+
+## Recorded results
+
+### 2026-12-23 — Owner manual verification on physical hardware
+
+Performed and reported by the owner. The agent did not rerun these checks.
+
+| Check | Result |
+|---|---|
+| `openlink-cli serve` starts | Passed |
+| Desktop client (`openlink-cli ping`) establishes and closes a session | Passed |
+| Ctrl+C on `openlink-cli serve` shuts it down gracefully | Passed |
+| Physical device detected through ADB: Samsung Galaxy A26 (SM-A266B), Android 17 | Passed |
+| `scripts\interop.ps1 -Android` against the physical device | Passed |
+| JVM interop tests (`RustServerInteropTest`) | Passed |
+| Instrumented tests on the physical device (`LoopbackInteropTest`: shared fixtures on the device runtime, hello + pings against the Rust server) | Passed |
+| Oversized frame, duplicate `hello` and unsupported protocol version rejected | Passed |
+| Valid sessions keep working after the invalid-input tests | Passed |
+
+Observation: Gradle printed a `sun.misc.Unsafe` deprecation warning from `protobuf-java` 3.25.5. It did not affect the build or the tests. `protobuf-java` does not appear in the committed `:app` or `:core` lockfiles, so it comes from the Android build and test tooling, not from OpenLink's dependencies. No action needed; recheck when AGP is next updated.
+
+### 2026-12-23 — M1 final verification (all exit 0)
+
+| Command (from repo root unless noted) | Exit | Duration | Result |
+|---|---|---|---|
+| `cargo fmt --all --check` | 0 | 0.3 s | clean |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | 0 | 2.5 s | no warnings |
+| `cargo test --workspace --all-features` with `PROPTEST_CASES=10000` | 0 | 124.8 s | 47 passed, 0 failed, 0 ignored. Unit tests: 10. `fixtures`: 7 (3 proptest properties at 10 000 cases each, 103 s). `server`: 6. `session`: 24. |
+| `apps/android: gradlew :core:test :app:assembleDebug` | 0 | 2.2 s (inputs unchanged since the run below) | 19 tests passed, 0 failed: `FixtureTest` 3, `FramingTest` 5, `SessionTest` 11. `app-debug.apk` 5.0 MB. |
+| `scripts\interop.ps1 -Android` | 0 | 17.5 s | JVM `RustServerInteropTest` 6/6. Instrumented `LoopbackInteropTest` 2/2 on `Medium_Phone_API_37.0` (API 37, emulator-5554): shared fixtures on the Android runtime, and hello + 3 pings against the Rust server. |
+
+The full Gradle run that executed the 19 tests (not up to date) took 2 min 30 s on the first build with an empty dependency cache, then 16 s after the `ClientSession` warning fix.
+
+Findings:
+- Loopback traffic through `adb reverse` to `127.0.0.1` worked on API 37 with targetSdk 37 **without** `ACCESS_LOCAL_NETWORK`.
+- Loopback RTT measured by `openlink-cli ping --count 5`: 4.456 ms for the first ping, then 0.11–0.18 ms. This is a debug build on loopback and is not a performance claim.
+- Negative check: `:core:interopTest` against `127.0.0.1:1` (no server) fails with exit 1. No `openlink-cli` process remained after any passing or failing interop run.
+
+### 2026-12-23 — Failures during M1 and fixes
+
+| Failure | Cause | Fix |
+|---|---|---|
+| Fixture tests: `hello_*` valid fixtures decoded as `invalid_state` | Valid fixtures were decoded in the established state | Fixtures gained a `state` field (`awaiting_hello` for hello); spec §13 updated |
+| Fixture tests: `reply_to_null` expected no `reply_to` | Spec was ambiguous about `reply_to` on envelope errors | Spec §6.1: `id` is read first; envelope errors carry `reply_to` whenever `id` is valid. Decoders and fixtures follow |
+| 4 Rust session tests | Assertions ignored the 2 s close grace when the peer never closes | Assertions measure the goodbye time and allow the grace period; behavior unchanged |
+| Gradle: `gradle-9.9.4-bin.zip` download timed out | Wrapper default `networkTimeout=10000` and `retries=0`; the download from services.gradle.org was slow (the first download took about 5 min) | The already verified zip (SHA-256 `b2e94884…de9f9b`) was placed in the wrapper cache, and `networkTimeout=60000`, `retries=3` were set. Versions unchanged |
+| `:core:compileInteropTestKotlin` | `interopTest` suite lacked `kotlinx-serialization-json` | Dependency added; lock state refreshed with `--write-locks` |
+| `interop.ps1` aborted on cargo's stderr progress | `$ErrorActionPreference = 'Stop'` under Windows PowerShell 5.1 treats native stderr as errors | `Continue`, with exit-code checks |
+| Kotlin warnings `RETURN_VALUE_NOT_USED` (4) | `runCatching` around best-effort socket calls (it also swallowed `CancellationException`) | Replaced with helpers that catch only `IOException` |
+
+Compatibility confirmed by a successful build: Gradle 9.9.4 + AGP 9.5.3 + Kotlin Gradle plugin 2.5.0 (AGP built-in Kotlin for `:app`) + JBR 25.0.4 running Gradle, bytecode target 17 with `-Xjdk-release=17`.
+
+### 2026-12-23 — Environment verification (planning session)
+
+| Check | Result |
+|---|---|
+| OS | Windows 11 Home, build 26300 |
+| Rust | rustc 1.100.1, cargo 1.100.1, `stable-x86_64-pc-windows-msvc` |
+| C++ toolchain | Visual Studio Community 2026 (vswhere) |
+| Node / npm | 26.14.0 / 11.21.3 (pnpm not installed; not required) |
+| JDK | Android Studio JBR OpenJDK 25.0.4.1; no `java` on PATH, `JAVA_HOME` unset |
+| Android SDK | platform `android-37.0`, build-tools 36.0.0, platform-tools 37.0.3, system image android-37.0 Google Play x86_64, AVD `Medium_Phone_API_37.0` |
+| WebView2 | 159.0.4402.78 |
+| Tauri CLI | not installed (to be added as an npm dev dependency in M3) |
+| CMake / NASM | not installed; not needed (see below) |
+
+### 2026-12-23 — Independent planning review
+
+A separate agent reviewed all planning documents for security flaws, platform errors, contradictions and overengineering. The following changes were applied:
+- The fixture format now uses `payload` + `canonical`.
+- The Android service model avoids starting a foreground service from the background.
+- The pairing slot is taken only after a valid proof, with a cap on pairing-only connections.
+- The decoding rules are explicit and shared: depth limit, strict UTF-8, surrogates, duplicate keys, integer form and the `type` grammar.
+- `hello` errors are fatal, and `protocol` is checked first.
+- Handling of framing errors is unified.
+- Revocation is signalled by a TLS `access_denied` alert, with a retry limit.
+- ALPN is checked after the handshake, and the server refuses resumption.
+- The liveness policy is provisional pending spike S3.
+- The PC uses a fixed default port.
+- The name limit is 63 bytes everywhere.
+- Logs go to stderr in the CLI.
+- A JDK is pinned and Gradle dependency locking is enabled.
+- The M1 acceptance criteria were tightened.
+
+### 2026-12-23 — Dependency build check
+
+A throwaway crate outside the repository (`%TEMP%\openlink-depcheck`, deleted afterwards) compiled tokio 1.55, tokio-util 0.7.20, rustls 0.23.49 (default aws-lc-rs), tokio-rustls 0.26.6, rcgen 0.14.12, mdns-sd 0.23.1, keyring-core 1 and windows-native-keyring-store 1 with no extra build tools. First build and run took 107 s. At runtime the aws-lc-rs provider offered the key-exchange groups `X25519MLKEM768, secp384r1, X25519, secp256r1`, and an rcgen-generated ECDSA P-256 self-signed certificate (327 bytes) parsed with rustls' `ParsedCertificate`. No OpenLink code was built or tested.

@@ -1,0 +1,10 @@
+{
+  "note": "Unknown type before hello.",
+  "state": "awaiting_hello",
+  "payload": "{\"type\":\"teleport\",\"id\":1}",
+  "expect": {
+    "code": "invalid_state",
+    "fatal": true,
+    "reply_to": 1
+  }
+}

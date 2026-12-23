@@ -1,0 +1,12 @@
+{
+  "note": "Plain goodbye.",
+  "state": "established",
+  "payload": "{\"type\":\"goodbye\",\"id\":4,\"body\":{\"reason\":\"shutdown\"}}",
+  "canonical": {
+    "type": "goodbye",
+    "id": 4,
+    "body": {
+      "reason": "shutdown"
+    }
+  }
+}

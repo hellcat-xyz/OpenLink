@@ -1,0 +1,10 @@
+{
+  "note": "Unknown type, session continues.",
+  "state": "established",
+  "payload": "{\"type\":\"teleport\",\"id\":4}",
+  "expect": {
+    "code": "unsupported_message",
+    "fatal": false,
+    "reply_to": 4
+  }
+}

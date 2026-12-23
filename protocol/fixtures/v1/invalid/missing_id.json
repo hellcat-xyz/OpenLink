@@ -1,0 +1,9 @@
+{
+  "note": "Envelope without id.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\"}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": true
+  }
+}

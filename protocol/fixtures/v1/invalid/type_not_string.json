@@ -1,0 +1,10 @@
+{
+  "note": "type is a number.",
+  "state": "established",
+  "payload": "{\"type\":7,\"id\":1}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": true,
+    "reply_to": 1
+  }
+}

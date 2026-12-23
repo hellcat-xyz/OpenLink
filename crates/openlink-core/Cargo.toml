@@ -1,0 +1,33 @@
+[package]
+name = "openlink-core"
+description = "OpenLink communication engine: protocol, sessions and transports"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Plaintext TCP restricted to loopback addresses. Development and tests only (M1); removed from
+# production builds in M2. See protocol/specification.md §2.2.
+loopback-transport = ["tokio/net"]
+
+[dependencies]
+tokio = { workspace = true, features = ["io-util", "macros", "rt", "sync", "time"] }
+tokio-util = { workspace = true, features = ["codec", "rt"] }
+futures-util.workspace = true
+bytes.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "test-util", "time"] }
+proptest.workspace = true
+
+[[test]]
+name = "server"
+required-features = ["loopback-transport"]
+
+[lints]
+workspace = true

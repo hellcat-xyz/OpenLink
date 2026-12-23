@@ -1,0 +1,20 @@
+[package]
+name = "openlink-cli"
+description = "OpenLink developer tool: loopback dev server and ping client. Not shipped to users."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+openlink-core = { workspace = true, features = ["loopback-transport"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "time", "io-std", "io-util"] }
+tokio-util = { workspace = true, features = ["rt"] }
+clap.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,10 @@
+{
+  "note": "Version is checked before the rest of the body.",
+  "state": "awaiting_hello",
+  "payload": "{\"type\":\"hello\",\"id\":1,\"body\":{\"protocol\":2,\"completely\":\"different\"}}",
+  "expect": {
+    "code": "unsupported_version",
+    "fatal": true,
+    "reply_to": 1
+  }
+}

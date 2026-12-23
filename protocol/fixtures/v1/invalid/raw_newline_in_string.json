@@ -1,0 +1,9 @@
+{
+  "note": "Raw line feed inside a string.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"x\":\"a\nb\"}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "note": "id with fraction.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1.0}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": true
+  }
+}

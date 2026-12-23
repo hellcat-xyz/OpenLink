@@ -1,0 +1,9 @@
+{
+  "note": "First frame declares 65,537 bytes.",
+  "hex": "00010001",
+  "expect": [
+    {
+      "error": "frame_too_large"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "note": "Envelope without type.",
+  "state": "established",
+  "payload": "{\"id\":1}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": true,
+    "reply_to": 1
+  }
+}

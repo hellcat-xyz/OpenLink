@@ -1,0 +1,9 @@
+{
+  "note": "Empty body is omitted on encode.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":5,\"body\":{}}",
+  "canonical": {
+    "type": "ping",
+    "id": 5
+  }
+}

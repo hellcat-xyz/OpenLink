@@ -1,0 +1,12 @@
+{
+  "note": "Error without message or reply_to.",
+  "state": "established",
+  "payload": "{\"type\":\"error\",\"id\":3,\"body\":{\"code\":\"internal\"}}",
+  "canonical": {
+    "type": "error",
+    "id": 3,
+    "body": {
+      "code": "internal"
+    }
+  }
+}

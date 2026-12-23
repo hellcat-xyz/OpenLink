@@ -1,0 +1,9 @@
+{
+  "note": "NaN is not JSON.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"x\":NaN}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

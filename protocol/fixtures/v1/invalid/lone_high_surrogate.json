@@ -1,0 +1,9 @@
+{
+  "note": "Unpaired surrogate escape, even in an ignored field.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"x\":\"\\ud800\"}",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "note": "Body null for a known type.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":4,\"body\":null}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 4
+  }
+}

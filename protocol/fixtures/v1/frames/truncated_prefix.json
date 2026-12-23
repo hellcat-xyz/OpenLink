@@ -1,0 +1,9 @@
+{
+  "note": "Stream ends inside the length prefix.",
+  "hex": "0000",
+  "expect": [
+    {
+      "error": "truncated"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "note": "Unknown error code becomes internal.",
+  "state": "established",
+  "payload": "{\"type\":\"error\",\"id\":3,\"body\":{\"code\":\"future_code\"}}",
+  "canonical": {
+    "type": "error",
+    "id": 3,
+    "body": {
+      "code": "internal"
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "note": "Top level is not an object.",
+  "state": "established",
+  "payload": "[1,2]",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

@@ -1,0 +1,220 @@
+use serde_json::{Map, Value};
+
+use super::envelope::{Envelope, MessageId};
+use super::error_code::ErrorCode;
+use super::json_check::{self, ScanError};
+use super::limits::{MAX_TYPE_LEN, PROTOCOL_VERSION};
+use super::messages::{
+    BoundedString, Capabilities, Capability, DeviceKind, ErrorBody, Goodbye, GoodbyeReason, Hello,
+    Message, Platform,
+};
+
+/// The connection state that decides which messages are allowed (specification §5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConnState {
+    /// The peer's `hello` has not been received yet.
+    AwaitingHello,
+    /// Both hellos have been exchanged.
+    Established,
+}
+
+/// A payload could not be accepted. Carries exactly what the receiver needs to answer.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{code} ({detail})")]
+pub struct DecodeError {
+    /// Error code to report to the peer.
+    pub code: ErrorCode,
+    /// Whether the connection must be closed.
+    pub fatal: bool,
+    /// The offending message's id, when it could be read.
+    pub reply_to: Option<MessageId>,
+    /// Short diagnostic for logs. Never contains peer data.
+    pub detail: &'static str,
+}
+
+impl DecodeError {
+    fn fatal(code: ErrorCode, reply_to: Option<MessageId>, detail: &'static str) -> Self {
+        Self {
+            code,
+            fatal: true,
+            reply_to,
+            detail,
+        }
+    }
+
+    fn non_fatal(code: ErrorCode, reply_to: MessageId, detail: &'static str) -> Self {
+        Self {
+            code,
+            fatal: false,
+            reply_to: Some(reply_to),
+            detail,
+        }
+    }
+}
+
+/// A body field violated the specification. The `&'static str` names the field for logs.
+type BodyResult<T> = Result<T, (ErrorCode, &'static str)>;
+
+/// Decodes one frame payload received in `state`.
+///
+/// Phase 1 parses strict JSON into a generic tree; phase 2 checks the envelope; phase 3 applies
+/// the connection-state rules; phase 4 maps the body of a known type.
+pub fn decode(payload: &[u8], state: ConnState) -> Result<Envelope, DecodeError> {
+    use ErrorCode::{InvalidState, MalformedFrame, MalformedMessage, UnsupportedMessage};
+
+    json_check::scan(payload).map_err(|e| {
+        let detail = match e {
+            ScanError::TooDeep => "nesting too deep",
+            ScanError::ControlCharacter => "raw control character in string",
+        };
+        DecodeError::fatal(MalformedFrame, None, detail)
+    })?;
+    // serde_json rejects invalid UTF-8, unpaired surrogate escapes, non-object roots and numbers
+    // outside the f64 range. Duplicate keys resolve to the last occurrence.
+    let root: Map<String, Value> = serde_json::from_slice(payload)
+        .map_err(|_| DecodeError::fatal(MalformedFrame, None, "not a strict JSON object"))?;
+
+    // `id` is read first so that every later envelope error can name the offending message.
+    let id = root
+        .get("id")
+        .and_then(Value::as_u64)
+        .and_then(MessageId::from_u64)
+        .ok_or(DecodeError::fatal(MalformedMessage, None, "id"))?;
+    let type_name = root
+        .get("type")
+        .and_then(Value::as_str)
+        .filter(|t| is_valid_type(t))
+        .ok_or(DecodeError::fatal(MalformedMessage, Some(id), "type"))?;
+    let reply_to = match root.get("reply_to") {
+        None => None,
+        Some(v) => Some(
+            v.as_u64()
+                .and_then(MessageId::from_u64)
+                .ok_or(DecodeError::fatal(MalformedMessage, Some(id), "reply_to"))?,
+        ),
+    };
+    let body = root.get("body");
+
+    let message = match (state, type_name) {
+        (ConnState::AwaitingHello, "hello") => decode_hello(body)
+            .map(Message::Hello)
+            .map_err(|(code, detail)| DecodeError::fatal(code, Some(id), detail))?,
+        (ConnState::AwaitingHello, "goodbye") => decode_goodbye(body)
+            .map_err(|(code, detail)| DecodeError::fatal(code, Some(id), detail))?,
+        (ConnState::AwaitingHello, _) => {
+            return Err(DecodeError::fatal(InvalidState, Some(id), "expected hello"));
+        }
+        (ConnState::Established, "hello") => {
+            return Err(DecodeError::fatal(InvalidState, Some(id), "second hello"));
+        }
+        (ConnState::Established, known) => match known {
+            "ping" => object_or_empty(body).map(|_| Message::Ping),
+            "pong" => object_or_empty(body).map(|_| Message::Pong),
+            "error" => decode_error(body),
+            "goodbye" => decode_goodbye(body),
+            _ => {
+                return Err(DecodeError::non_fatal(
+                    UnsupportedMessage,
+                    id,
+                    "unknown type",
+                ));
+            }
+        }
+        .map_err(|(code, detail)| DecodeError::non_fatal(code, id, detail))?,
+    };
+
+    Ok(Envelope {
+        id,
+        reply_to,
+        message,
+    })
+}
+
+/// `^[a-z][a-z0-9_]{0,63}$`.
+fn is_valid_type(t: &str) -> bool {
+    let bytes = t.as_bytes();
+    !bytes.is_empty()
+        && bytes.len() <= MAX_TYPE_LEN
+        && bytes[0].is_ascii_lowercase()
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_')
+}
+
+static EMPTY: std::sync::LazyLock<Map<String, Value>> = std::sync::LazyLock::new(Map::new);
+
+fn object_or_empty(body: Option<&Value>) -> BodyResult<&Map<String, Value>> {
+    match body {
+        None => Ok(&EMPTY),
+        Some(Value::Object(map)) => Ok(map),
+        Some(_) => Err((ErrorCode::MalformedMessage, "body is not an object")),
+    }
+}
+
+fn required_str<'a>(obj: &'a Map<String, Value>, key: &'static str) -> BodyResult<&'a str> {
+    obj.get(key)
+        .and_then(Value::as_str)
+        .ok_or((ErrorCode::MalformedMessage, key))
+}
+
+fn bounded<const MIN: usize, const MAX: usize>(
+    value: &str,
+    key: &'static str,
+) -> BodyResult<BoundedString<MIN, MAX>> {
+    BoundedString::new(value).map_err(|_| (ErrorCode::MalformedMessage, key))
+}
+
+fn decode_hello(body: Option<&Value>) -> BodyResult<Hello> {
+    // An absent body has no protocol field, which is a version problem, not a schema problem.
+    let obj = match body {
+        None => return Err((ErrorCode::UnsupportedVersion, "protocol")),
+        Some(_) => object_or_empty(body)?,
+    };
+    // `protocol` is checked first and alone so a future version may change everything else.
+    if obj.get("protocol").and_then(Value::as_u64) != Some(PROTOCOL_VERSION) {
+        return Err((ErrorCode::UnsupportedVersion, "protocol"));
+    }
+    let capabilities = match obj.get("capabilities") {
+        Some(Value::Array(items)) => {
+            let names = items
+                .iter()
+                .map(|item| {
+                    item.as_str()
+                        .ok_or((ErrorCode::MalformedMessage, "capabilities"))
+                        .and_then(|s| bounded(s, "capabilities"))
+                })
+                .collect::<BodyResult<Vec<Capability>>>()?;
+            Capabilities::new(names).map_err(|_| (ErrorCode::MalformedMessage, "capabilities"))?
+        }
+        _ => return Err((ErrorCode::MalformedMessage, "capabilities")),
+    };
+    let device_kind = required_str(obj, "device_kind")?;
+    // Validate the length even though unknown values fall back to `unknown`.
+    let _: Platform = bounded(device_kind, "device_kind")?;
+    Ok(Hello {
+        app_version: bounded(required_str(obj, "app_version")?, "app_version")?,
+        device_name: bounded(required_str(obj, "device_name")?, "device_name")?,
+        device_kind: DeviceKind::from_wire(device_kind),
+        platform: bounded(required_str(obj, "platform")?, "platform")?,
+        capabilities,
+    })
+}
+
+fn decode_error(body: Option<&Value>) -> BodyResult<Message> {
+    let obj = object_or_empty(body)?;
+    let code = ErrorCode::from_wire(required_str(obj, "code")?);
+    let message = match obj.get("message") {
+        None => None,
+        Some(v) => Some(bounded(
+            v.as_str().ok_or((ErrorCode::MalformedMessage, "message"))?,
+            "message",
+        )?),
+    };
+    Ok(Message::Error(ErrorBody { code, message }))
+}
+
+fn decode_goodbye(body: Option<&Value>) -> BodyResult<Message> {
+    let obj = object_or_empty(body)?;
+    let reason = GoodbyeReason::from_wire(required_str(obj, "reason")?);
+    Ok(Message::Goodbye(Goodbye { reason }))
+}

@@ -1,0 +1,9 @@
+{
+  "note": "Trailing garbage.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1} x",
+  "expect": {
+    "code": "malformed_frame",
+    "fatal": true
+  }
+}

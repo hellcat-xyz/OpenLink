@@ -1,0 +1,9 @@
+{
+  "note": "Nesting depth of exactly 32 (object + 31 arrays) is allowed.",
+  "state": "established",
+  "payload": "{\"type\":\"ping\",\"id\":1,\"x\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+  "canonical": {
+    "type": "ping",
+    "id": 1
+  }
+}

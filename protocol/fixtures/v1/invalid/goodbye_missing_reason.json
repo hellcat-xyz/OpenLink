@@ -1,0 +1,10 @@
+{
+  "note": "Goodbye without reason.",
+  "state": "established",
+  "payload": "{\"type\":\"goodbye\",\"id\":4,\"body\":{}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 4
+  }
+}

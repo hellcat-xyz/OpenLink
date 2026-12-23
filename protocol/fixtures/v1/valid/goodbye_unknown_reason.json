@@ -1,0 +1,12 @@
+{
+  "note": "Unknown reason becomes shutdown.",
+  "state": "established",
+  "payload": "{\"type\":\"goodbye\",\"id\":4,\"body\":{\"reason\":\"vacation\"}}",
+  "canonical": {
+    "type": "goodbye",
+    "id": 4,
+    "body": {
+      "reason": "shutdown"
+    }
+  }
+}

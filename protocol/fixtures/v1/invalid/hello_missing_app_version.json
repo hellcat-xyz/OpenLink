@@ -1,0 +1,10 @@
+{
+  "note": "Missing app_version.",
+  "state": "awaiting_hello",
+  "payload": "{\"type\":\"hello\",\"id\":1,\"body\":{\"protocol\":1,\"device_name\":\"openlink-test\",\"device_kind\":\"desktop\",\"platform\":\"windows\",\"capabilities\":[]}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": true,
+    "reply_to": 1
+  }
+}
