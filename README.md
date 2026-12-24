@@ -14,13 +14,34 @@ Development version 0.1.0. Not production-ready. What works today:
   addresses), with backoff and network-change detection on the phone.
 - The phone's name, model, Android version, battery level and charging state on the PC.
 - Device management: rename on the PC, disconnect, forget (the other side is told to unpair).
+- **Notifications** (off by default, per phone, allowed on both devices): the phone's
+  notifications appear on the PC's Notifications page with app icons, search, app filter and
+  details; updates and removals follow the phone; optional Windows notifications (previews off
+  by default, mute, per-app); optional dismissing on the phone from the PC. Secret notifications
+  are never shared, private ones are redacted unless you allow previews on the phone, and an app
+  filter on the phone excludes apps entirely.
+- **Clipboard text** (off by default, per phone and direction): send the Windows clipboard or
+  typed text to the phone; text from the phone waits on the Clipboard page until you copy it (or
+  is copied automatically if you enable it); optional automatic sending of Windows copies to one
+  phone; optional in-memory history, cleared when OpenLink exits. On the phone: paste in
+  OpenLink, Share › OpenLink from other apps, a "Text from your PC" notification with Copy.
 - Windows: tray icon, close to tray, start in the tray, dark/light/system theme, Ctrl+K palette.
 - Android: a `connectedDevice` foreground service with a status notification.
 
-Not implemented yet: notifications, file transfer, clipboard, and everything else on the
-roadmap in [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md). Long-running background
-behavior on real phones (Doze, Samsung battery management) and Wi-Fi pairing with a physical
-phone's camera are not verified yet; see the status document for exactly what was tested.
+**Android clipboard limit.** Android lets only the app on screen (or the keyboard) read the
+clipboard. OpenLink therefore cannot send what you copy in other apps on its own, also not while
+connected in the background: use Share › OpenLink, paste in OpenLink, or enable "Send copies
+while OpenLink is open". Sending from the PC to the phone works in the background.
+
+**Notification access on sideloaded installs.** Android may show "Restricted setting" when you
+turn on notification access for an APK installed outside an app store. Open Settings › Apps ›
+OpenLink, tap ⋮ › Allow restricted settings, confirm, then turn on notification access again.
+
+Not implemented yet: file transfer, notification replies and everything else on the roadmap in
+[docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md). Long-running background behavior on
+real phones (Doze, Samsung battery management) is not verified yet, and notification and
+clipboard sharing were tested on the API 37 emulator, not yet on a physical phone; see the
+status document for exactly what was tested.
 
 | Platform | Support |
 |---|---|

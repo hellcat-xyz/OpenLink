@@ -176,3 +176,21 @@ Every stored format has a `version` field and a migration path from its first re
 | Phone TLS and pairing | `apps/android/core/.../transport/TlsTransport.kt`, `pairing/` | Pure JVM, unit-tested |
 
 Unpair is a control signal: the session sets a `watch` flag (Rust) or `StateFlow` (Kotlin) and the PC revokes inside the session task before the next frame is read.
+
+## 13. Notifications and clipboard (M4.1 + M4.2)
+
+```
+Android                                             Windows
+NotificationListenerService ─► NotificationHub ──┐      ┌─► engine NotificationStore ─► features event ─► Notifications page
+  (privacy filter, app filter, icons, seq)       │ TLS  │      (seq, snapshots, tombstones,       │
+ClipboardShare (focused reads, share target,     ├──────┤       icons, dismissals)                 ├─► toasts (WinRT)
+  received text, Copy action, ledger)            │      └─► engine ClipboardBook ──────────────────┼─► Clipboard page
+FeatureLink (feature_state, effective access)  ──┘           (acks, replay, retention)           └─► clipboard_win (Win32)
+```
+
+- **Authorization** (`openlink-core/src/features/permissions.rs`, Kotlin `core/features/PhonePolicy.kt`): permissions are stored per device (PC trust store, phone `TrustedPc`), exchanged as `feature_state`, and combined with the peer's capabilities into `Effective`. The engine checks `Effective` in the same critical section that checks the connection registration, for every received and every sent feature message.
+- **Engine state** (`engine/state/feature_ops.rs`): one `DeviceFeatureState` per paired device (store, icon cache, gate epoch) and one `ClipboardBook` for all devices, all under the existing state lock. Feature changes are published on a second `watch` channel (`Engine::subscribe_features`), separate from the device snapshot, with `Arc`-shared entries. A 1 s tick handles dismissal and clipboard timeouts and expiry.
+- **Sessions:** `SessionCommand::SendGated` (Rust) and `ClientSession.send(message, gate)` (Kotlin) drop queued messages whose gate closed; a dropped-feature-event counter triggers a resynchronizing snapshot.
+- **Desktop** (`apps/desktop/src-tauri`): `feature_bridge.rs` turns feature snapshots into the `features` event, toasts (`toast.rs`, WinRT on the main thread) and automatic application of received text; `clipboard_win.rs` owns the Win32 clipboard window thread (D-25); `feature_commands.rs` holds the twelve narrow IPC commands. The web view never touches the clipboard or the network.
+- **Android** (`apps/android/app`): `notifications/` (listener, hub actor with a bounded inbox, extractor), `clipboard/` (share coordinator, notifier with Copy action, share activity), `connection/FeatureLink.kt` (per-session routing). Pure logic (policy, text cleaning, snapshot parts, clipboard ledger) is in `:core/features` and tested on the JVM.
+- **Nothing persists** except permissions, the phone's app filter and the list of apps seen in notifications (names only). Notification content, icons and clipboard text live in memory and are deleted on revocation, unpairing, expiry or exit.

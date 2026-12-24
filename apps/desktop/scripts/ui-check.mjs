@@ -36,6 +36,10 @@ async function views(prefix) {
   await shot(`${prefix}-overview`);
   await key("Control+2");
   await shot(`${prefix}-devices`);
+  await key("Control+3");
+  await shot(`${prefix}-notifications`);
+  await key("Control+4");
+  await shot(`${prefix}-clipboard`);
   await key("Control+,");
   await shot(`${prefix}-settings-general`);
   await page.getByRole("button", { name: "Appearance" }).click();

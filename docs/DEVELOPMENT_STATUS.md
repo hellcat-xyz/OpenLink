@@ -4,10 +4,10 @@ Single source of truth for progress, risks, open questions and recorded results.
 
 ## Current state
 
-- **Phase:** M4.1 (notification mirroring) and M4.2 (clipboard sharing) in progress on `feat/m2-secure-connectivity`, on top of the M2 + M3 checkpoints `3a84bc2`, `5cc6843`, `426a9d2`, `a8aaef8`, `42f82f5` (verified in `git log` at the start of M4; working tree was clean).
-- **Next step:** see "M4.1 + M4.2 checklist" below.
+- **Phase:** M4.1 (notification mirroring) and M4.2 (clipboard sharing) implemented on `feat/m2-secure-connectivity`, on top of the M2 + M3 checkpoints `3a84bc2`, `5cc6843`, `426a9d2`, `a8aaef8`, `42f82f5`. Verified on the API 37 emulator and the Windows PC; not yet on the physical phone (it still runs the M3 app).
+- **Next step:** owner checks on the Galaxy A26 (list below), then approval for M4.3 (file transfer). M4.3 has not been started.
 
-## M4.1 + M4.2 — Notifications and clipboard (in progress)
+## M4.1 + M4.2 — Notifications and clipboard (emulator verified; physical phone pending)
 
 ### Physical phone: first real connection (owner, reported at the start of M4)
 
@@ -16,9 +16,65 @@ Reported by the owner; the agent did not observe it. The Samsung Galaxy A26 (SM-
 ### M4.1 + M4.2 checklist
 
 - [x] Phase A: protocol §11.4–§11.6 (`feature_state`, `notification_*`, `clipboard_*`), Rust and Kotlin codecs, 58 shared fixtures (20 valid, 38 invalid) (`scripts/gen-m4-fixtures.mjs`), per-device permissions in the PC trust store (default off, M3 stores migrate to off), effective access from both endpoints, gated session sends that revocation cancels, dropped-feature-event counter with resync, engine notification store, icon cache (full PNG decode), clipboard book (acks, replay, retention)
-- [ ] Phase B: Android notification listener, permission flow, filters, dismissal; desktop Notifications page, toasts, dismissal UI
-- [ ] Phase C: Windows clipboard listener, Android clipboard and share sheet, Clipboard pages, loop prevention
-- [ ] Phase D: overview summaries, palette, visual QA, end-to-end runs, packaging, documentation
+- [x] Phase B, Android: notification listener, hub and extractor (title, text, app label and icon through `PackageManager` then the `android.appInfo` extra; no `QUERY_ALL_PACKAGES`), visibility rule (the more private of the app's and the user's lock-screen choice; secret never sent; private redacted unless allowed), app filter (all except / only selected), dismissal from the PC, gated sends that revocation cancels, Notifications and Clipboard screens, share target (`ShareActivity`, single instance, new shares through `onNewIntent`), "Text from your PC" notification with a Copy action, optional automatic copy, optional sending of copies while OpenLink is on screen, `:core` feature logic (`PhonePolicy`, `NotificationText`, `ClipboardLedger`)
+- [x] Phase B/C, desktop: Win32 clipboard module `clipboard_win.rs` (the crate's only `unsafe`, D-25), WinRT toasts with privacy defaults (app name only; click opens the Notifications page), feature bridge, 12 IPC commands, toast and clipboard settings, bounded in-memory clipboard history (off by default)
+- [x] Phase C, loop prevention and replay: transfer ids remembered across sessions, sequence reset per session, OpenLink's own clipboard writes not sent back (end-to-end check below)
+- [x] Phase D: desktop Notifications and Clipboard pages, sidebar entries with unseen badge, Overview summaries, Settings (Notifications, Clipboard, per-device permissions), palette actions and Ctrl+1–4 / Ctrl+, shortcuts; documentation (D-25, THREAT_MODEL T22–T26 and M4 review, ARCHITECTURE §13, specification §11.4–§11.6, README); end-to-end runs; installer and APKs
+- [ ] Physical phone (owner): see "M4 checks on the physical phone" below
+
+### M4 security model (review summary)
+
+- Three conditions must agree before any feature traffic: both capabilities negotiated in `hello`, the local per-device permission (off by default on both sides, migrated M3 stores are off), and the peer's `feature_state`. Trust alone grants nothing.
+- Revocation: turning a permission off bumps a per-device epoch; queued gated sends from the old epoch are dropped before writing (Rust `SessionCommand::SendGated`, Kotlin `ClientSession.send(message, gate)`); the PC deletes the mirrored notifications (mirroring revoked) or that phone's clipboard entries of the revoked direction.
+- Sessions never wait for UI consumers: feature events go through bounded channels; a dropped event increments a counter, which triggers a full resync snapshot.
+- Limits from specification §11.4–§11.6 are checked before allocation; icons are decoded in full with memory limits (`png` 0.18) and their size and dimensions checked before they are stored in a bounded per-device cache; clipboard text above 64 KiB is refused, never truncated.
+- Nothing from notifications or the clipboard is logged, written to disk or sent to third parties. Toasts show only the app name unless the user opts into previews.
+
+### Recorded results, 2026-12-24 (M4)
+
+| Command | Exit | Result |
+|---|---|---|
+| `cargo fmt --all --check` | 0 | clean |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | 0 | no warnings |
+| `cargo test --workspace --all-features` | 0 | 158 passed, 0 failed, 1 ignored (core unit 43, control 5, engine 31, features 12, fixtures 7, load 6, server 6, session 24, desktop 3 + 1 ignored, spikes 21) |
+| `cargo test -p openlink-desktop -- --ignored` (real Windows clipboard round trip) | 0 | 1 passed (run once, earlier in the session) |
+| `gradlew :core:test --rerun-tasks :app:assembleDebug :app:assembleRelease :app:installDebug` | 0 | `:core` 40/40; both APKs built |
+| `scripts\interop.ps1 -Android` | 0 | JVM `RustServerInteropTest` 6/6; instrumented `LoopbackInteropTest` 2/2 on the API 37 emulator (end-to-end and spike tests skip themselves without their arguments) |
+| `npx tsc --noEmit` (desktop) | 0 | clean |
+| `scripts\android-screens.ps1` | 0 | screens in dark and light; text shared through the share target reached the PC (`get_features`: incoming, origin `share`, state `waiting`) and the phone showed "On the PC, waiting to be copied" |
+| UI scenario `android` (pairing, final build) | 0 | 6/6 |
+| Release `openlink.exe` idle, two phones connected | n/a | 30.9 MB working set (6.2 MB private), 47 ms CPU over 30 s; WebView2 6 processes, 354.1 MB working set in total |
+
+`interop.ps1 -Android` runs `connectedDebugAndroidTest`, which uninstalls the app and its test APK from the emulator afterwards (AGP behavior), so the emulator's OpenLink data (identity, trust, preferences) is lost and it has to be paired again.
+
+### End-to-end on the API 37 emulator against the installed release app
+
+Scripts: `apps/desktop/scripts/ui-scenarios/android.mjs` (pairing) and `features.mjs` (driven over the WebView2 debugging port), phone side `FeaturesEndToEndTest` (cued through logcat tag `OpenLinkE2E`). All texts are synthetic. The scenario writes to the Windows clipboard.
+
+Checks of the `features` scenario: defaults off on both sides; private notifications redacted by default; a real notification posted on the phone appears on the PC, updates and removals follow; a Windows toast is recorded in the toast history; dismissing on the PC removes it on the phone; phone → PC text arrives byte-identical and is applied; PC → phone text arrives byte-identical and is copied; automatic sending sends exactly once and OpenLink's own write does not loop back; history search and Clear history; revoking mirroring deletes the PC's copies and stops the phone.
+
+| Run | Result |
+|---|---|
+| Installer build before the final UI fixes (earlier on 2026-12-24) | 20/20 checks passed |
+| Final build (device-name disambiguation, share-target and theme fixes) | the first 10 checks (all notification checks, toast 27 → 28) passed. The clipboard checks could not run: every clipboard access on the PC failed (`OpenClipboard` error 5, `CLIPBRD_E_CANT_OPEN`) for every process, also with OpenLink and the emulator stopped. LogonUI.exe was running, so the session was most likely locked; Windows denies clipboard access while the workstation is locked. They passed in the 20/20 run; the clipboard code (`clipboard_win.rs`, bridge, core) has not changed since. Rerun `node scripts/ui-check.mjs ../../target/ui/features-e2e features` (after the `android` scenario) with the session unlocked |
+
+### Limitations and what was not verified
+
+- Physical phone: nothing in M4 has run on the Galaxy A26 yet. Unverified there: notification access with "Allow restricted settings" for the sideloaded APK, Samsung app labels and icons, One UI notification styles, OTP redaction by Android 15+, clipboard confirmation toast, Doze and app sleeping with mirroring on.
+- Toasts: entries were confirmed in Windows' toast history; the banners themselves were not observed on screen (Do not disturb may have been on). Debug builds use the PowerShell AUMID, release builds `io.github.hellcatxyz.openlink`.
+- Tray, close-to-tray, minimum window size and 150%/200% DPI are still verified only through code paths (M3 limitation).
+- Inline replies, notification actions, images and files are not part of M4.1/M4.2.
+- During this work the running desktop app was restarted from the new installer (the previous process was stopped to install it).
+- The PC's trust list now also holds an older identity of the emulator (`MBxMpvZw`, from before the app was reinstalled; same name, so pages show the start of the ID). It can be removed with Forget on the Devices page. The emulator app's own preferences were reset by the reinstall (its theme is back to System).
+
+### M4 checks on the physical phone (owner)
+
+1. Install the new APK on the A26 (`adb install -r apps\android\app\build\outputs\apk\debug\app-debug.apk`) and the new desktop installer.
+2. Phone › Notifications › Manage in Android settings. If Android blocks it, App info › ⋮ › Allow restricted settings, then grant notification access.
+3. Turn on Share notifications on the phone and Receive on the PC (Settings › Notifications). Post a message in any app: it should appear on the PC with the right app name and icon; dismiss it on the PC with "Allow dismissing" on.
+4. Clipboard: turn on both directions; share text from a browser (Share › OpenLink), and send text from the PC Clipboard page; check the Copy action on the phone.
+5. Leave mirroring on with the screen off for an hour; note missed or late notifications.
+
 
 ## Previous phase
 

@@ -496,7 +496,7 @@ Plain text only. Every transfer is explicit or covered by an explicit automatic-
 | `origin` | string | yes | 1–32 bytes: `manual`, `automatic`, `share`; unknown values decode as `manual` |
 | `seq` | integer | yes | 1–2^53−1, increases per sender for each transfer |
 
-The source device is the TLS-authenticated peer; there is no identity field. The receiver refuses a transfer id it has already seen (bounded memory of at least 64 per device) and a `seq` that is not greater than the last accepted one from that device, as `duplicate`. Automatic sending never carries text marked sensitive. There is no offline queue: a transfer that cannot be written to the current session fails at once, and transfers in flight are cancelled when the session ends.
+The source device is the TLS-authenticated peer; there is no identity field. Within a session, the receiver refuses a transfer id it has already seen (bounded memory of at least 64 per device, kept across sessions) and a `seq` that is not greater than the last accepted one from that device, as `duplicate`. Only the `seq` memory restarts with every session, because a restarted app numbers from 1 again; a transfer re-delivered after a reconnect is therefore still a duplicate. Automatic sending never carries text marked sensitive. There is no offline queue: a transfer that cannot be written to the current session fails at once, and transfers in flight are cancelled when the session ends.
 
 #### `clipboard_ack` (both directions)
 

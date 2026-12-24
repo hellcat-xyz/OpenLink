@@ -92,6 +92,12 @@ export default async function scenario({ page, shot, setTheme, key }) {
   await page.getByText("is paired").waitFor({ timeout: 20000 });
   await page.getByRole("button", { name: "Done" }).click();
 
+  // With several paired phones, look at this one: wait for its session, then select it.
+  for (let i = 0; i < 600 && !connected; i++) await page.waitForTimeout(100);
+  const model = (await adbRun(["shell", "getprop", "ro.product.model"])).trim();
+  await page.locator(".segmented .segment", { hasText: model }).click().catch(() => {});
+  await page.locator(".detail-list", { hasText: model }).waitFor({ timeout: 60000 });
+
   await page.locator(".battery-value").waitFor({ timeout: 60000 });
   const battery = (await page.locator(".battery-value").innerText()).replace(/\s/g, "");
   check("battery from the Android BatteryManager is shown", /^\d{1,3}%$/.test(battery), battery);
