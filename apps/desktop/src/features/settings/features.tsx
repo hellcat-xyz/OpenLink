@@ -324,7 +324,7 @@ function FileSafetyRow() {
   return (
     <SettingsRow
       label="Safety"
-      description="Names from the phone are cleaned before use, existing files are never overwritten (a number is added), incomplete or corrupted files are deleted, and OpenLink never opens programs or scripts it received. Interrupted transfers are not resumed."
+      description="Names from the phone are cleaned before use, existing files are never overwritten (a number is added), incomplete or corrupted files are deleted, and OpenLink opens only photos, videos, audio, PDF and text files directly; other types open from Show in folder. Interrupted transfers are not resumed."
     />
   );
 }

@@ -675,6 +675,11 @@ async fn clipboard_both_directions_with_acks_replay_and_limits() -> R {
         pc.engine.clipboard_text("p1").as_deref(),
         Some("from phone")
     );
+    // Waiting, newest and permitted: automatic application may write it.
+    assert_eq!(
+        pc.engine.clipboard_text_to_apply("p1").as_deref(),
+        Some("from phone")
+    );
     pc.engine.clipboard_copied("p1")?;
     let applied = recv(&mut h, |m| match m {
         Message::ClipboardAck {
@@ -684,6 +689,24 @@ async fn clipboard_both_directions_with_acks_replay_and_limits() -> R {
     })
     .await?;
     assert_eq!(applied, ClipStatus::Applied);
+    // Already applied: never applied again.
+    assert!(pc.engine.clipboard_text_to_apply("p1").is_none());
+    assert!(pc.engine.clipboard_text_to_apply("unknown").is_none());
+    // An older waiting text never overwrites a newer one.
+    send(&h, clip("p3", 7, "older waiting")).await?;
+    send(&h, clip("p4", 8, "newest")).await?;
+    recv(&mut h, |m| match m {
+        Message::ClipboardAck {
+            transfer, status, ..
+        } if transfer.as_str() == "p4" && *status == ClipStatus::Delivered => Some(()),
+        _ => None,
+    })
+    .await?;
+    assert!(pc.engine.clipboard_text_to_apply("p3").is_none());
+    assert_eq!(
+        pc.engine.clipboard_text_to_apply("p4").as_deref(),
+        Some("newest")
+    );
     // Limits: never truncated, refused before sending.
     let max = "é".repeat(32_768);
     assert!(

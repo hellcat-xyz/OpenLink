@@ -285,31 +285,50 @@ async fn apply_received(
             continue;
         };
         if auto {
-            let text = backend
-                .with_engine(async |e| Ok(e.clipboard_text(&id)))
-                .await
-                .ok()
-                .flatten();
-            if let Some(text) = text
-                && bridge.write(text, entry.sensitive).await.is_ok()
-            {
+            // Revalidated now, after the awaits above: the setting, the entry's state, newer
+            // text, the device's connection and its clipboard permission may all have changed.
+            let still_auto = app
+                .try_state::<AppState>()
+                .is_some_and(|s| s.settings().clipboard_auto_apply);
+            let text = if still_auto {
+                backend
+                    .with_engine(async |e| Ok(e.clipboard_text_to_apply(&id)))
+                    .await
+                    .ok()
+                    .flatten()
+            } else {
+                None
+            };
+            let Some(text) = text else {
+                continue;
+            };
+            if bridge.write(text, entry.sensitive).await.is_ok() {
+                // Acknowledged as applied only if the entry is still waiting (engine-checked).
                 let _ = backend
                     .with_engine(async |e| e.clipboard_copied(&id).map_err(|e| e.to_string()))
                     .await;
+            } else if toasts {
+                // The text stays waiting in OpenLink; offer the manual copy instead.
+                announce(app, entry, &id);
             }
         } else if toasts && !window_in_front(app) {
-            let name = device_name(app, &entry.device).unwrap_or_else(|| "your phone".into());
-            toast::show(
-                app,
-                Toast {
-                    title: format!("Text from {name}"),
-                    body: format!("{} characters. Open OpenLink to copy it.", entry.chars),
-                    tag: id.chars().take(60).collect(),
-                    open: "clipboard".into(),
-                },
-            );
+            announce(app, entry, &id);
         }
     }
+}
+
+/// A toast without content that leads to the clipboard view, where the user copies the text.
+fn announce(app: &AppHandle, entry: &openlink_core::features::clipboard::ClipEntry, id: &str) {
+    let name = device_name(app, &entry.device).unwrap_or_else(|| "your phone".into());
+    toast::show(
+        app,
+        Toast {
+            title: format!("Text from {name}"),
+            body: format!("{} characters. Open OpenLink to copy it.", entry.chars),
+            tag: id.chars().take(60).collect(),
+            open: "clipboard".into(),
+        },
+    );
 }
 
 /// Sends the current clipboard text to the one device with automatic sharing on.

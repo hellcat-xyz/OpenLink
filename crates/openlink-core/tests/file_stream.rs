@@ -166,6 +166,13 @@ async fn collisions_never_overwrite_existing_files() {
     assert_eq!(done[0], dest.join("a (1).txt"));
     assert_eq!(done[1], dest.join("a (2).txt"));
     assert_eq!(std::fs::read(&done[1]).unwrap(), b"second");
+    // Received files carry Mark of the Web (NTFS temp directories keep alternate streams).
+    #[cfg(windows)]
+    {
+        let mut zone = done[1].clone().into_os_string();
+        zone.push(":Zone.Identifier");
+        assert!(std::fs::read_to_string(&zone).unwrap().contains("ZoneId=3"));
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

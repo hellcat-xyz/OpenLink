@@ -692,6 +692,30 @@ impl Shared {
         self.lock().clipboard.text(&transfer)
     }
 
+    /// The text of received entry `transfer` if it may be written to this PC's clipboard
+    /// automatically now: it is still waiting, it is the newest received text (an older one
+    /// never overwrites a newer one), and its device is connected with clipboard access in
+    /// effect. Revocation, expiry and deletion remove the entry, so they also yield `None`.
+    pub(in crate::engine) fn clipboard_text_to_apply(&self, transfer: &str) -> Option<Arc<str>> {
+        use crate::features::clipboard::{ClipState, Direction};
+        let transfer = OpaqueId::new(transfer).ok()?;
+        let state = self.lock();
+        let entry = state
+            .clipboard
+            .entries()
+            .find(|e| e.direction == Direction::Incoming)?;
+        if entry.transfer != transfer || entry.state != ClipState::Waiting {
+            return None;
+        }
+        let device = state
+            .devices
+            .get(&Fingerprint::from_device_id(&entry.device)?)?;
+        if !established(device) || !effective(device).clipboard_from_peer {
+            return None;
+        }
+        entry.text.clone()
+    }
+
     /// The user (or automatic application) wrote received text to this PC's clipboard.
     pub(in crate::engine) fn clipboard_copied(&self, transfer: &str) -> Result<(), CommandError> {
         let transfer = opaque(transfer)?;

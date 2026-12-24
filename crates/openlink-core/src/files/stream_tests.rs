@@ -124,7 +124,10 @@ fn files_committed_before_cancellation_are_kept_and_reported() {
     cancel.cancel();
     file(&w.data, 1, b"later");
     drop(w.data);
-    assert!(matches!(w.handle.join().unwrap(), Err(StreamError::Cancelled)));
+    assert!(matches!(
+        w.handle.join().unwrap(),
+        Err(StreamError::Cancelled)
+    ));
     assert_eq!(first, dir.join("a.txt"));
     assert_eq!(std::fs::read(&first).unwrap(), b"first");
     assert_eq!(entries(&dir), vec!["a.txt".to_owned()]);

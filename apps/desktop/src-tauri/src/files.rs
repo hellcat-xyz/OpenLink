@@ -428,72 +428,22 @@ pub async fn clear_file_transfers(backend: State<'_, Backend>) -> Result<(), Str
         .await
 }
 
-/// Extensions Windows runs or interprets as code. Such files are never opened from OpenLink;
-/// Show in folder still works.
-const EXECUTABLE: &[&str] = &[
-    "exe",
-    "com",
-    "bat",
-    "cmd",
-    "msi",
-    "msix",
-    "msixbundle",
-    "msp",
-    "mst",
-    "appx",
-    "appxbundle",
-    "appinstaller",
-    "ps1",
-    "psm1",
-    "psd1",
-    "ps1xml",
-    "vbs",
-    "vbe",
-    "js",
-    "jse",
-    "wsf",
-    "wsh",
-    "wsc",
-    "scr",
-    "pif",
-    "lnk",
-    "url",
-    "hta",
-    "cpl",
-    "msc",
-    "reg",
-    "jar",
-    "inf",
-    "scf",
-    "sys",
-    "dll",
-    "ocx",
-    "chm",
-    "application",
-    "gadget",
-    "settingcontent-ms",
-    "library-ms",
-    "search-ms",
-    "iso",
-    "img",
-    "vhd",
-    "vhdx",
-    "xll",
-    "xlam",
-    "ppam",
-    "docm",
-    "xlsm",
-    "pptm",
-    "diagcab",
-    "theme",
-    "themepack",
-    "rdp",
+/// File types OpenLink opens directly with their default app: passive media, PDF and plain
+/// text, whose default handlers do not run embedded code. Anything else (programs, scripts,
+/// shortcuts, installers, archives, disk images, Office and web documents, unknown types) is
+/// only shown in File Explorer, where the user decides. An allowlist fails safe for types
+/// nobody thought of; a denylist does not. Order: images, audio, video, documents and text.
+const DIRECT_OPEN: &[&str] = &[
+    "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "avif", "tif", "tiff", "mp3",
+    "m4a", "aac", "flac", "wav", "ogg", "opus", "amr", "mp4", "m4v", "mov", "mkv", "webm", "avi",
+    "3gp", "pdf", "txt", "log", "csv",
 ];
 
-fn is_executable(path: &Path) -> bool {
+/// Whether `path` may be opened directly (case-insensitive extension match).
+fn opens_directly(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
-        .is_some_and(|e| EXECUTABLE.contains(&e.to_ascii_lowercase().as_str()))
+        .is_some_and(|e| DIRECT_OPEN.contains(&e.to_ascii_lowercase().as_str()))
 }
 
 async fn resolve(backend: &Backend, transfer: &str, index: u32) -> Result<PathBuf, String> {
@@ -507,7 +457,7 @@ async fn resolve(backend: &Backend, transfer: &str, index: u32) -> Result<PathBu
     Ok(path)
 }
 
-/// Opens a transferred file with its default app. Programs and scripts are refused.
+/// Opens a transferred file with its default app. Only allowlisted types are opened.
 #[tauri::command]
 pub async fn open_transferred_file(
     backend: State<'_, Backend>,
@@ -515,9 +465,9 @@ pub async fn open_transferred_file(
     index: u32,
 ) -> Result<(), String> {
     let path = resolve(&backend, &transfer, index).await?;
-    if is_executable(&path) {
+    if !opens_directly(&path) {
         return Err(
-            "OpenLink does not open programs or scripts. Use Show in folder if you trust it."
+            "OpenLink opens only photos, videos, audio, PDF and text files. Use Show in folder to open this file yourself."
                 .into(),
         );
     }

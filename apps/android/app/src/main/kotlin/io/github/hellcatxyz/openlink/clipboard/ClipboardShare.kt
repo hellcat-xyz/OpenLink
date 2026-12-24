@@ -35,6 +35,8 @@ data class ReceivedClip(
     val sensitive: Boolean,
     val atMs: Long,
     val copied: Boolean,
+    /** Session generation it arrived in; an `applied` answer goes only to that session. */
+    val generation: Long = 0,
 )
 
 /** What clipboard sharing can do right now. */
@@ -60,6 +62,8 @@ class ClipboardShare(private val context: Context, private val trust: TrustRepos
     private val ledger = ClipboardLedger()
     private val notifier = ClipboardNotifier(context)
     private val epoch = AtomicLong()
+    /** Bumped when a session starts or ends. */
+    private val generation = AtomicLong()
     private var expiry: Job? = null
     private var lastHandledClip = 0L
 
@@ -92,6 +96,7 @@ class ClipboardShare(private val context: Context, private val trust: TrustRepos
     fun attach(active: ClientSession, pcName: String) {
         synchronized(lock) {
             session = active
+            generation.incrementAndGet()
             ledger.newSession()
             _sent.value = ledger.sent
         }
@@ -111,6 +116,7 @@ class ClipboardShare(private val context: Context, private val trust: TrustRepos
         synchronized(lock) {
             if (session !== active) return
             session = null
+            generation.incrementAndGet()
             epoch.incrementAndGet()
             ledger.newSession()
             _sent.value = ledger.sent
@@ -145,13 +151,13 @@ class ClipboardShare(private val context: Context, private val trust: TrustRepos
             active.send(Message.ClipboardAck(message.transfer, ClipStatus.REJECTED, reason))
             return
         }
-        val clip = ReceivedClip(message.transfer, message.text, message.sensitive, System.currentTimeMillis(), copied = false)
+        val clip = ReceivedClip(message.transfer, message.text, message.sensitive, System.currentTimeMillis(), copied = false, generation = generation.get())
         _received.value = clip
         active.send(Message.ClipboardAck(message.transfer, ClipStatus.DELIVERED))
         scheduleExpiry(clip)
-        if (permissions()?.clipboardAutoCopy == true) {
-            copyReceived()
-        } else {
+        val autoCopied = permissions()?.clipboardAutoCopy == true && copyReceived(clip.transfer)
+        // Automatic copying off or failed: offer the manual copy, unless the text is already gone.
+        if (!autoCopied && _received.value?.transfer == clip.transfer) {
             notifier.showReceived(_link.value.pcName ?: "your PC", clip)
         }
     }
@@ -171,15 +177,31 @@ class ClipboardShare(private val context: Context, private val trust: TrustRepos
     /**
      * Writes the received text to this phone's clipboard (the user tapped Copy, or automatic
      * copying is on) and tells the PC. The write is marked so it is not sent back.
+     *
+     * [expected] is set for automatic copying: the write happens only for that transfer, in the
+     * session it arrived in, with automatic copying still on. Every copy revalidates the receive
+     * permission and expiry, and a completion never overwrites newer received text.
      */
-    suspend fun copyReceived(): Boolean {
+    suspend fun copyReceived(expected: String? = null): Boolean {
         val clip = _received.value ?: return false
+        if (expected != null) {
+            if (clip.transfer != expected || clip.generation != generation.get()) return false
+            if (permissions()?.clipboardAutoCopy != true) return false
+        }
+        val ttl = if (clip.sensitive) SENSITIVE_TTL_MS else TTL_MS
+        if (permissions()?.clipboardReceive != true || System.currentTimeMillis() - clip.atMs >= ttl) {
+            if (_received.value?.transfer == clip.transfer) discardReceived()
+            return false
+        }
         val marker = synchronized(lock) { ledger.newMarker().also(ledger::recordOwnWrite) }
-        val written = withContext(Dispatchers.Main) { write(clip.text, clip.sensitive, marker) }
+        val written = withContext(Dispatchers.Main) {
+            // Checked again on the thread that writes: newer text or a discard wins.
+            _received.value?.transfer == clip.transfer && write(clip.text, clip.sensitive, marker)
+        }
         if (!written) return false
-        _received.value = clip.copy(copied = true)
-        notifier.cancel()
-        if (!clip.copied) session?.send(Message.ClipboardAck(clip.transfer, ClipStatus.APPLIED))
+        val updated = _received.compareAndSet(clip, clip.copy(copied = true))
+        if (updated) notifier.cancel()
+        if (!clip.copied && clip.generation == generation.get()) session?.send(Message.ClipboardAck(clip.transfer, ClipStatus.APPLIED))
         return true
     }
 

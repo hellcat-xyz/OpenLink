@@ -28,6 +28,14 @@ import { Dialog, useToast } from "../../components/overlays";
 import { PageHeader } from "../shell/AppShell";
 import { navigate } from "../../lib/app";
 import { commands } from "../../lib/bindings";
+
+/** Mirrors `DIRECT_OPEN` in src-tauri/src/files.rs, which enforces it; this only hides Open. */
+const DIRECT_OPEN = new Set(["jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "avif", "tif", "tiff", "mp3", "m4a", "aac", "flac", "wav", "ogg", "opus", "amr", "mp4", "m4v", "mov", "mkv", "webm", "avi", "3gp", "pdf", "txt", "log", "csv"]);
+
+function opensDirectly(name: string): boolean {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 && DIRECT_OPEN.has(name.slice(dot + 1).toLowerCase());
+}
 import { openPairing, useEngine, type DeviceView } from "../../lib/engine";
 import { deviceFeatures, setPermissions, useFeatures } from "../../lib/features";
 import { files, formatBytes, formatEta, isActive, transferStatus, useFiles, type Transfer } from "../../lib/files";
@@ -127,9 +135,11 @@ const TransferRow = memo(function TransferRow({ t, peer }: { t: Transfer; peer: 
             {available.slice(0, 6).map(({ f, i }) => (
               <div key={i} className="transfer-file">
                 <span className="transfer-file-name">{f.name}</span>
-                <Button size="sm" variant="ghost" onClick={() => void run(() => commands.openTransferredFile(t.id, i), "Not opened")}>
-                  Open
-                </Button>
+                {opensDirectly(f.name) ? (
+                  <Button size="sm" variant="ghost" onClick={() => void run(() => commands.openTransferredFile(t.id, i), "Not opened")}>
+                    Open
+                  </Button>
+                ) : null}
                 <Button size="sm" variant="ghost" icon={FolderOpenIcon} onClick={() => void run(() => commands.revealTransferredFile(t.id, i), "Not shown")}>
                   Show in folder
                 </Button>

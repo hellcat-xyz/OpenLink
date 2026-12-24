@@ -407,6 +407,22 @@ fn begin(dir: &Path, tag: &str, index: usize, size: u64) -> Result<Partial, Stre
 /// Verifies and commits one file. Completion boundary: a file counts as delivered once it passes
 /// the cancellation check below and its no-replace move succeeds. Cancellation before that
 /// point deletes the partial file; a file committed before cancellation is kept and reported.
+/// Marks a received file as coming from another device (Mark of the Web, zone 3 "Internet"), the
+/// same `Zone.Identifier` stream browsers write, so SmartScreen, Office Protected View and
+/// archive tools treat it with caution. Written to the partial file; NTFS keeps the stream when
+/// the file is moved to its final name. Best effort: FAT32 and exFAT have no alternate streams.
+#[cfg(windows)]
+fn mark_of_the_web(path: &Path) {
+    let mut stream = path.as_os_str().to_owned();
+    stream.push(":Zone.Identifier");
+    if let Err(error) = std::fs::write(&stream, b"[ZoneTransfer]\r\nZoneId=3\r\n") {
+        tracing::debug!(%error, "Mark of the Web not written");
+    }
+}
+
+#[cfg(not(windows))]
+fn mark_of_the_web(_path: &Path) {}
+
 fn finish(
     mut partial: Partial,
     expected: &[u8; DIGEST_LEN],
@@ -423,6 +439,7 @@ fn finish(
     if let Some(file) = partial.file.take() {
         file.sync_all().map_err(|e| storage(index, e))?;
     }
+    mark_of_the_web(&partial.path);
     if cancel.is_cancelled() {
         return Err(StreamError::Cancelled);
     }

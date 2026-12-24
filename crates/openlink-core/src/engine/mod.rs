@@ -524,6 +524,12 @@ impl Engine {
         self.inner.clipboard_text(transfer)
     }
 
+    /// The text of received transfer `transfer` if automatic application may write it now:
+    /// still waiting, the newest received text, and its device connected with clipboard access.
+    pub fn clipboard_text_to_apply(&self, transfer: &str) -> Option<std::sync::Arc<str>> {
+        self.inner.clipboard_text_to_apply(transfer)
+    }
+
     /// Records that received text was written to this PC's clipboard (acknowledged as applied).
     pub fn clipboard_copied(&self, transfer: &str) -> Result<(), CommandError> {
         self.inner.clipboard_copied(transfer)
