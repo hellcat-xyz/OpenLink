@@ -149,3 +149,10 @@
   color: var(--text-secondary);
   word-break: break-all;
 }
+.settings-device + .settings-device {
+  border-top: 1px solid var(--border);
+}
+
+.settings-device > .settings-row:first-child .settings-row-label {
+  font-weight: 600;
+}

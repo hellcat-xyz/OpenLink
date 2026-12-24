@@ -33,6 +33,33 @@ export const commands = {
 	 * connections unless the user allowed OpenLink there; OpenLink never changes firewall rules.
 	 */
 	networkProfiles: (options?: InvokeOptions) => __TAURI_INVOKE<NetworkProfile[]>("network_profiles", undefined, options),
+	/** The latest notifications and clipboard state. Later changes arrive as the `features` event. */
+	getFeatures: (options?: InvokeOptions) => __TAURI_INVOKE<FeaturesView_Serialize>("get_features", undefined, options),
+	/** Sets a device's feature permissions. Revocations take effect at once. */
+	setDevicePermissions: (id: string, permissions: PermissionsView, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_device_permissions", { id, permissions }, options),
+	/** Asks the phone to dismiss one notification. The result arrives in the `features` event. */
+	dismissNotification: (device: string, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("dismiss_notification", { device, key }, options),
+	/** Marks notifications as seen on this PC; without keys, all of the device. */
+	markNotificationsSeen: (device: string, keys: string[] | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_notifications_seen", { device, keys }, options),
+	/** Hides a notification on this PC; it stays on the phone. */
+	hideNotification: (device: string, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("hide_notification", { device, key }, options),
+	/** Asks the phone for a fresh, complete list. */
+	refreshNotifications: (device: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("refresh_notifications", { device }, options),
+	/**
+	 * An app icon as a `data:image/png` URL, if the phone sent one. The PNG was fully decoded and
+	 * validated by the engine; no remote URL is ever used.
+	 */
+	getNotificationIcon: (device: string, icon: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("get_notification_icon", { device, icon }, options),
+	/** Sends text typed or pasted into OpenLink. `sensitive` comes from the user's choice. */
+	sendClipboardText: (device: string, text: string, sensitive: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_clipboard_text", { device, text, sensitive }, options),
+	/** Reads the Windows clipboard in the backend and sends its text to `device`. */
+	sendCurrentClipboard: (device: string, allowSensitive: boolean, options?: InvokeOptions) => __TAURI_INVOKE<CurrentClipboard>("send_current_clipboard", { device, allowSensitive }, options),
+	/** The full text of a retained clipboard entry, for display as plain text. */
+	getClipboardText: (transfer: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("get_clipboard_text", { transfer }, options),
+	/** Copies a retained entry to the Windows clipboard; for received text the phone is told. */
+	copyClipboardItem: (transfer: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("copy_clipboard_item", { transfer }, options),
+	/** Deletes one clipboard entry, or every entry without an id. */
+	deleteClipboardItems: (transfer: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_clipboard_items", { transfer }, options),
 };
 
 /** Built-in Tauri events */
@@ -92,6 +119,65 @@ export type BatteryView = {
 	updated_ms: number,
 };
 
+/**  One clipboard transfer. */
+export type ClipItemView = ClipItemView_Serialize | ClipItemView_Deserialize;
+
+/**  One clipboard transfer. */
+export type ClipItemView_Deserialize = {
+	/**  Transfer id. */
+	transfer: string,
+	/**  The phone's device ID. */
+	device: string,
+	/**  `incoming` or `outgoing`. */
+	direction: string,
+	/**  First characters, as text; none for sensitive entries or when the text was dropped. */
+	preview?: string | null,
+	/**  The full text is still in memory. */
+	has_text: boolean,
+	/**  Characters. */
+	chars: number,
+	/**  UTF-8 bytes. */
+	bytes: number,
+	/**  Marked sensitive. */
+	sensitive: boolean,
+	/**  `manual`, `automatic`, `share`. */
+	origin: string,
+	/**  `sending`, `delivered`, `applied`, `rejected`, `no_answer`, `cancelled`, `waiting`, `copied`. */
+	state: string,
+	/**  Rejection reason. */
+	reason?: string | null,
+	/**  When, ms since the epoch. */
+	at_ms: number,
+};
+
+/**  One clipboard transfer. */
+export type ClipItemView_Serialize = {
+	/**  Transfer id. */
+	transfer: string,
+	/**  The phone's device ID. */
+	device: string,
+	/**  `incoming` or `outgoing`. */
+	direction: string,
+	/**  First characters, as text; none for sensitive entries or when the text was dropped. */
+	preview: string | null,
+	/**  The full text is still in memory. */
+	has_text: boolean,
+	/**  Characters. */
+	chars: number,
+	/**  UTF-8 bytes. */
+	bytes: number,
+	/**  Marked sensitive. */
+	sensitive: boolean,
+	/**  `manual`, `automatic`, `share`. */
+	origin: string,
+	/**  `sending`, `delivered`, `applied`, `rejected`, `no_answer`, `cancelled`, `waiting`, `copied`. */
+	state: string,
+	/**  Rejection reason. */
+	reason: string | null,
+	/**  When, ms since the epoch. */
+	at_ms: number,
+};
+
 /**  Connection state of a device. */
 export type ConnectionView = 
 /**  Session established. */
@@ -102,6 +188,74 @@ export type ConnectionView =
 "disconnected" | 
 /**  Disconnected by the user on this PC. */
 "disconnected_by_user";
+
+/**  Result of sending the current Windows clipboard. */
+export type CurrentClipboard = 
+/**  Sent; the transfer id. */
+{ result: "sent"; 
+/**  Transfer id. */
+transfer: string } | 
+/**  The copying program marked it sensitive: ask the user, then call again with `allow_sensitive`. */
+{ result: "sensitive"; 
+/**  Its length in characters. */
+chars: number } | 
+/**  Nothing to send. */
+{ result: "empty" } | 
+/**  Not text. */
+{ result: "unsupported" } | 
+/**  Larger than 64 KB. */
+{ result: "too_large" };
+
+/**  Feature state of one device. */
+export type DeviceFeaturesView = DeviceFeaturesView_Serialize | DeviceFeaturesView_Deserialize;
+
+/**  Feature state of one device. */
+export type DeviceFeaturesView_Deserialize = {
+	/**  Device ID. */
+	id: string,
+	/**  Session established. */
+	connected: boolean,
+	/**  The phone's app supports notifications. */
+	supports_notifications: boolean,
+	/**  The phone's app supports clipboard sharing. */
+	supports_clipboard: boolean,
+	/**  The phone's policy, once received. */
+	peer?: PeerFeaturesView_Deserialize | null,
+	/**  In effect now. */
+	effective: EffectiveView,
+	/**  A full notification snapshot of this session arrived. */
+	synced: boolean,
+	/**  Current, unseen, not hidden notifications. */
+	unseen: number,
+	/**  Changes when an icon arrives. */
+	icon_revision: number,
+	/**  Notifications, newest first. */
+	notifications: NotificationView_Deserialize[],
+};
+
+/**  Feature state of one device. */
+export type DeviceFeaturesView_Serialize = {
+	/**  Device ID. */
+	id: string,
+	/**  Session established. */
+	connected: boolean,
+	/**  The phone's app supports notifications. */
+	supports_notifications: boolean,
+	/**  The phone's app supports clipboard sharing. */
+	supports_clipboard: boolean,
+	/**  The phone's policy, once received. */
+	peer: PeerFeaturesView_Serialize | null,
+	/**  In effect now. */
+	effective: EffectiveView,
+	/**  A full notification snapshot of this session arrived. */
+	synced: boolean,
+	/**  Current, unseen, not hidden notifications. */
+	unseen: number,
+	/**  Changes when an icon arrives. */
+	icon_revision: number,
+	/**  Notifications, newest first. */
+	notifications: NotificationView_Serialize[],
+};
 
 /**  Device description. */
 export type DeviceInfoView = DeviceInfoView_Serialize | DeviceInfoView_Deserialize;
@@ -167,6 +321,8 @@ export type DeviceView_Deserialize = {
 	battery?: BatteryView | null,
 	/**  Remote address. */
 	address?: string | null,
+	/**  Feature permissions granted on this PC. */
+	permissions: PermissionsView,
 };
 
 /**  A trusted device. */
@@ -199,6 +355,8 @@ export type DeviceView_Serialize = {
 	battery: BatteryView | null,
 	/**  Remote address. */
 	address: string | null,
+	/**  Feature permissions granted on this PC. */
+	permissions: PermissionsView,
 };
 
 /**  mDNS state. */
@@ -211,6 +369,31 @@ export type DiscoveryView =
 { state: "failed"; 
 /**  Error. */
 message: string };
+
+/**  Remote dismissal state. */
+export type DismissView = 
+/**  Not requested. */
+{ state: "none" } | 
+/**  Waiting for the phone. */
+{ state: "pending" } | 
+/**  The phone dismissed it. */
+{ state: "dismissed" } | 
+/**  The phone could not. */
+{ state: "failed"; 
+/**  `not_found`, `not_dismissible`, `not_permitted`, `failed`. */
+reason: string };
+
+/**  Access in effect now. */
+export type EffectiveView = {
+	/**  Notifications are mirrored. */
+	notifications: boolean,
+	/**  Dismissal works. */
+	dismiss: boolean,
+	/**  Text can be sent to the phone. */
+	clipboard_to_peer: boolean,
+	/**  Text from the phone is accepted. */
+	clipboard_from_peer: boolean,
+};
 
 /**  Engine availability. */
 export type EngineStatus = 
@@ -268,6 +451,29 @@ export type EngineView_Serialize = {
 	trust_notice: TrustNoticeView | null,
 };
 
+/**  Everything the Notifications and Clipboard pages show. */
+export type FeaturesView = FeaturesView_Serialize | FeaturesView_Deserialize;
+
+/**  Everything the Notifications and Clipboard pages show. */
+export type FeaturesView_Deserialize = {
+	/**  Revision. */
+	revision: number,
+	/**  Per device. */
+	devices: DeviceFeaturesView_Deserialize[],
+	/**  Clipboard transfers, newest first. */
+	clipboard: ClipItemView_Deserialize[],
+};
+
+/**  Everything the Notifications and Clipboard pages show. */
+export type FeaturesView_Serialize = {
+	/**  Revision. */
+	revision: number,
+	/**  Per device. */
+	devices: DeviceFeaturesView_Serialize[],
+	/**  Clipboard transfers, newest first. */
+	clipboard: ClipItemView_Serialize[],
+};
+
 /**  Listener state. */
 export type ListenerView = 
 /**  Binding. */
@@ -299,6 +505,85 @@ export type NetworkProfile = {
 	interface: string,
 	/**  `public`, `private`, `domain` or `unknown`. */
 	category: string,
+};
+
+/**  One mirrored notification. */
+export type NotificationView = NotificationView_Serialize | NotificationView_Deserialize;
+
+/**  One mirrored notification. */
+export type NotificationView_Deserialize = {
+	/**  Opaque key. */
+	key: string,
+	/**  Android package. */
+	package: string,
+	/**  App name. */
+	app_name: string,
+	/**  Title. */
+	title: string,
+	/**  Text. */
+	text: string,
+	/**  Expanded text. */
+	big_text?: string | null,
+	/**  Posted at (phone clock). */
+	posted_ms: number,
+	/**  Received at (PC clock). */
+	received_ms: number,
+	/**  Android category. */
+	category?: string | null,
+	/**  Group key. */
+	group?: string | null,
+	/**  Can be dismissed. */
+	dismissible: boolean,
+	/**  Content withheld by the phone. */
+	redacted: boolean,
+	/**  Icon id. */
+	icon?: string | null,
+	/**  From the current session (false: stale copy while disconnected). */
+	current: boolean,
+	/**  Seen on this PC. */
+	seen: boolean,
+	/**  Hidden on this PC. */
+	hidden: boolean,
+	/**  Remote dismissal. */
+	dismiss: DismissView,
+};
+
+/**  One mirrored notification. */
+export type NotificationView_Serialize = {
+	/**  Opaque key. */
+	key: string,
+	/**  Android package. */
+	package: string,
+	/**  App name. */
+	app_name: string,
+	/**  Title. */
+	title: string,
+	/**  Text. */
+	text: string,
+	/**  Expanded text. */
+	big_text: string | null,
+	/**  Posted at (phone clock). */
+	posted_ms: number,
+	/**  Received at (PC clock). */
+	received_ms: number,
+	/**  Android category. */
+	category: string | null,
+	/**  Group key. */
+	group: string | null,
+	/**  Can be dismissed. */
+	dismissible: boolean,
+	/**  Content withheld by the phone. */
+	redacted: boolean,
+	/**  Icon id. */
+	icon: string | null,
+	/**  From the current session (false: stale copy while disconnected). */
+	current: boolean,
+	/**  Seen on this PC. */
+	seen: boolean,
+	/**  Hidden on this PC. */
+	hidden: boolean,
+	/**  Remote dismissal. */
+	dismiss: DismissView,
 };
 
 /**  Pairing window state. */
@@ -382,6 +667,51 @@ name: string } |
 /**  Reason key. */
 reason: string };
 
+/**  What the phone allows (its `feature_state`). */
+export type PeerFeaturesView = PeerFeaturesView_Serialize | PeerFeaturesView_Deserialize;
+
+/**  What the phone allows (its `feature_state`). */
+export type PeerFeaturesView_Deserialize = {
+	/**  Shares its notifications. */
+	notifications_send: boolean,
+	/**  Accepts dismissal requests. */
+	dismiss_receive: boolean,
+	/**  Sends clipboard text. */
+	clipboard_send: boolean,
+	/**  Accepts clipboard text. */
+	clipboard_receive: boolean,
+	/**  `granted`, `not_granted`, `disconnected`, `unknown`, or none. */
+	notification_access?: string | null,
+};
+
+/**  What the phone allows (its `feature_state`). */
+export type PeerFeaturesView_Serialize = {
+	/**  Shares its notifications. */
+	notifications_send: boolean,
+	/**  Accepts dismissal requests. */
+	dismiss_receive: boolean,
+	/**  Sends clipboard text. */
+	clipboard_send: boolean,
+	/**  Accepts clipboard text. */
+	clipboard_receive: boolean,
+	/**  `granted`, `not_granted`, `disconnected`, `unknown`, or none. */
+	notification_access: string | null,
+};
+
+/**  Feature permissions of one device on this PC. */
+export type PermissionsView = {
+	/**  Mirror the phone's notifications. */
+	notifications: boolean,
+	/**  Allow dismissing them on the phone. */
+	notification_dismiss: boolean,
+	/**  Accept clipboard text from the phone. */
+	clipboard_receive: boolean,
+	/**  Allow sending clipboard text to the phone. */
+	clipboard_send: boolean,
+	/**  Send copies automatically (one device at most). */
+	clipboard_auto_send: boolean,
+};
+
 /**  QR module matrix, row-major, `1` dark. */
 export type QrView = {
 	/**  Modules per side. */
@@ -407,6 +737,20 @@ export type Settings_Deserialize = {
 	close_to_tray?: boolean,
 	/**  Start hidden in the tray. */
 	start_minimized?: boolean,
+	/**  Show a Windows notification for new phone notifications. */
+	notification_toasts?: boolean,
+	/**  Include the title and text in those notifications (off: only the app name). */
+	toast_previews?: boolean,
+	/**  No toasts until this time, ms since the epoch. */
+	toasts_muted_until_ms?: number | null,
+	/**  Apps (package names) whose notifications never raise a toast. */
+	toast_muted_apps?: string[],
+	/**  Keep received and sent clipboard text in memory (cleared when OpenLink exits). */
+	clipboard_history?: boolean,
+	/**  History size, 1 to 50. */
+	clipboard_history_limit?: number,
+	/**  Write text from the phone to the Windows clipboard without asking. */
+	clipboard_auto_apply?: boolean,
 };
 
 /**
@@ -420,6 +764,20 @@ export type Settings_Serialize = {
 	close_to_tray: boolean,
 	/**  Start hidden in the tray. */
 	start_minimized: boolean,
+	/**  Show a Windows notification for new phone notifications. */
+	notification_toasts: boolean,
+	/**  Include the title and text in those notifications (off: only the app name). */
+	toast_previews: boolean,
+	/**  No toasts until this time, ms since the epoch. */
+	toasts_muted_until_ms: number | null,
+	/**  Apps (package names) whose notifications never raise a toast. */
+	toast_muted_apps: string[],
+	/**  Keep received and sent clipboard text in memory (cleared when OpenLink exits). */
+	clipboard_history: boolean,
+	/**  History size, 1 to 50. */
+	clipboard_history_limit: number,
+	/**  Write text from the phone to the Windows clipboard without asking. */
+	clipboard_auto_apply: boolean,
 };
 
 /**  Theme preference. `System` follows Windows' app mode. */

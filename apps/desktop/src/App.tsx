@@ -4,6 +4,8 @@ import { AppShell } from "./features/shell/AppShell";
 import { OverviewPage } from "./features/overview/OverviewPage";
 import { DevicesPage } from "./features/devices/DevicesPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
+import { NotificationsPage } from "./features/notifications/NotificationsPage";
+import { ClipboardPage } from "./features/clipboard/ClipboardPage";
 import { CommandPalette } from "./features/palette/CommandPalette";
 import { PairingDialog } from "./features/pairing/PairingDialog";
 import { useApp } from "./lib/app";
@@ -15,6 +17,10 @@ function CurrentView() {
       return <OverviewPage />;
     case "devices":
       return <DevicesPage />;
+    case "notifications":
+      return <NotificationsPage />;
+    case "clipboard":
+      return <ClipboardPage />;
     case "settings":
       return <SettingsPage />;
   }

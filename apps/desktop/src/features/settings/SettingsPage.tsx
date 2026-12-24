@@ -1,7 +1,9 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { IconSvgElement } from "@hugeicons/react";
 import {
+  ClipboardIcon,
   InformationCircleIcon,
+  Notification03Icon,
   PaintBoardIcon,
   SecurityCheckIcon,
   Settings05Icon,
@@ -14,8 +16,9 @@ import { PageHeader } from "../shell/AppShell";
 import { navigate, useApp, type SettingsSection } from "../../lib/app";
 import { settingsItems as baseItems, type SettingsItem } from "./items";
 import { connectionItems } from "./connection";
+import { featureItems } from "./features";
 
-const settingsItems: SettingsItem[] = [...baseItems, ...connectionItems];
+const settingsItems: SettingsItem[] = [...baseItems, ...connectionItems, ...featureItems];
 import "./settings.css";
 
 interface SectionMeta {
@@ -29,6 +32,8 @@ const SECTIONS: SectionMeta[] = [
   { id: "appearance", label: "Appearance", icon: PaintBoardIcon },
   { id: "connection", label: "Connection", icon: Wifi01Icon },
   { id: "devices", label: "Devices", icon: SmartPhone01Icon },
+  { id: "notifications", label: "Notifications", icon: Notification03Icon },
+  { id: "clipboard", label: "Clipboard", icon: ClipboardIcon },
   { id: "privacy", label: "Privacy and security", icon: SecurityCheckIcon },
   { id: "about", label: "About", icon: InformationCircleIcon },
 ];

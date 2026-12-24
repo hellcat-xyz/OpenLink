@@ -1,0 +1,39 @@
+.clip-preview {
+  font-weight: 450;
+}
+
+.clip-text {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  max-height: 46vh;
+  overflow: auto;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-inset);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.compose-text {
+  display: block;
+  height: 200px;
+  padding: 10px 12px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.compose-count {
+  margin-right: auto;
+  align-self: center;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.compose-count-over {
+  color: var(--destructive);
+}

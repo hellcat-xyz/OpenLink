@@ -6,6 +6,7 @@ import {
   type PairingView_Serialize,
 } from "./bindings";
 import { createStore } from "./store";
+import { app, navigate } from "./app";
 
 export type EngineView = EngineView_Serialize;
 export type DeviceView = DeviceView_Serialize;
@@ -33,12 +34,23 @@ export async function startEngineSync() {
     if (current && event.payload.revision < current.revision && event.payload.status.state === "running") return;
     engine.set({ view: event.payload });
   });
-  await listen<string>("ui-request", (event) => {
-    if (event.payload === "pair") void openPairing();
-  });
+  await listen<string>("ui-request", (event) => handleUiRequest(event.payload));
   const view = await commands.getEngine();
   const current = engine.get().view;
   if (!current || view.revision >= current.revision) engine.set({ view });
+}
+
+/** Views the backend asks to open: from the tray, a clicked toast or a notification. */
+function handleUiRequest(request: string) {
+  if (request === "pair") {
+    void openPairing();
+  } else if (request === "clipboard") {
+    navigate("clipboard");
+  } else if (request === "notifications" || request.startsWith("notifications:")) {
+    const [, device, key] = request.split(":");
+    app.set(device ? { selectedDevice: device, focusNotification: key ?? null } : {});
+    navigate("notifications");
+  }
 }
 
 /** Opens the pairing dialog with a fresh code from the engine. */

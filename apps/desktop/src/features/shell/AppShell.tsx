@@ -1,16 +1,31 @@
 import { useEffect, type ReactNode } from "react";
 import type { IconSvgElement } from "@hugeicons/react";
-import { DashboardSquare01Icon, Search01Icon, Settings02Icon, SmartPhone01Icon } from "@hugeicons/core-free-icons";
+import {
+  ClipboardIcon,
+  DashboardSquare01Icon,
+  Notification03Icon,
+  Search01Icon,
+  Settings02Icon,
+  SmartPhone01Icon,
+} from "@hugeicons/core-free-icons";
 import { Icon, Kbd } from "../../components/primitives";
 import { navigate, setPaletteOpen, useApp, type View } from "../../lib/app";
 import { openPairing } from "../../lib/engine";
+import { useFeatures } from "../../lib/features";
 import { SidebarStatus } from "./SidebarStatus";
 import "./shell.css";
 
 const NAV: { view: View; label: string; icon: IconSvgElement; shortcut: string[] }[] = [
   { view: "overview", label: "Overview", icon: DashboardSquare01Icon, shortcut: ["Ctrl", "1"] },
   { view: "devices", label: "Devices", icon: SmartPhone01Icon, shortcut: ["Ctrl", "2"] },
+  { view: "notifications", label: "Notifications", icon: Notification03Icon, shortcut: ["Ctrl", "3"] },
+  { view: "clipboard", label: "Clipboard", icon: ClipboardIcon, shortcut: ["Ctrl", "4"] },
 ];
+
+/** Current notifications not yet seen on this PC, across devices. Real state only. */
+function useUnseen() {
+  return useFeatures((s) => s.view?.devices.reduce((sum, d) => sum + d.unseen, 0) ?? 0);
+}
 
 export function Logo({ size = 18 }: { size?: number }) {
   return (
@@ -28,12 +43,14 @@ function NavItem({
   icon,
   shortcut,
   active,
+  badge,
 }: {
   view: View;
   label: string;
   icon: IconSvgElement;
   shortcut: string[];
   active: boolean;
+  badge?: number;
 }) {
   return (
     <button
@@ -45,11 +62,16 @@ function NavItem({
     >
       <Icon icon={icon} size={16} />
       <span>{label}</span>
+      {badge ? (
+        <span className="nav-badge tabular" aria-label={`${badge} unseen`}>
+          {badge > 99 ? "99+" : badge}
+        </span>
+      ) : null}
     </button>
   );
 }
 
-/** Ctrl+1/2/3 switch views, Ctrl+, opens settings, Ctrl+K opens the palette. */
+/** Ctrl+1 to Ctrl+4 switch views, Ctrl+, opens settings, Ctrl+K opens the palette. */
 function useGlobalShortcuts() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -64,7 +86,13 @@ function useGlobalShortcuts() {
       } else if (key === "2") {
         event.preventDefault();
         navigate("devices");
-      } else if (key === "3" || key === ",") {
+      } else if (key === "3") {
+        event.preventDefault();
+        navigate("notifications");
+      } else if (key === "4") {
+        event.preventDefault();
+        navigate("clipboard");
+      } else if (key === ",") {
         event.preventDefault();
         navigate("settings");
       } else if (key === "n" && !event.shiftKey) {
@@ -79,6 +107,7 @@ function useGlobalShortcuts() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const view = useApp((state) => state.view);
+  const unseen = useUnseen();
   useGlobalShortcuts();
   return (
     <div className="shell">
@@ -94,7 +123,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         </button>
         <nav className="sidebar-nav">
           {NAV.map((item) => (
-            <NavItem key={item.view} {...item} active={view === item.view} />
+            <NavItem
+              key={item.view}
+              {...item}
+              active={view === item.view}
+              badge={item.view === "notifications" ? unseen : undefined}
+            />
           ))}
         </nav>
         <div className="sidebar-spacer" />

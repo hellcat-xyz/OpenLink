@@ -2,9 +2,18 @@ import { commands, type AppInfo, type Settings_Serialize } from "./bindings";
 import { createStore } from "./store";
 import { applyTheme } from "./theme";
 import { startEngineSync } from "./engine";
+import { startFeatureSync } from "./features";
 
-export type View = "overview" | "devices" | "settings";
-export type SettingsSection = "general" | "appearance" | "connection" | "devices" | "privacy" | "about";
+export type View = "overview" | "devices" | "notifications" | "clipboard" | "settings";
+export type SettingsSection =
+  | "general"
+  | "appearance"
+  | "connection"
+  | "devices"
+  | "notifications"
+  | "clipboard"
+  | "privacy"
+  | "about";
 
 export interface AppState {
   info: AppInfo | null;
@@ -13,8 +22,12 @@ export interface AppState {
   settingsSection: SettingsSection;
   paletteOpen: boolean;
   loadError: string | null;
-  /** Device shown on Overview and selected in Devices. */
+  /** Device shown on Overview and selected in Devices, Notifications and Clipboard. */
   selectedDevice: string | null;
+  /** Notification opened from a toast or the palette. */
+  focusNotification: string | null;
+  /** Opens the clipboard compose dialog. */
+  composeOpen: boolean;
 }
 
 export const app = createStore<AppState>({
@@ -25,6 +38,8 @@ export const app = createStore<AppState>({
   paletteOpen: false,
   loadError: null,
   selectedDevice: null,
+  focusNotification: null,
+  composeOpen: false,
 });
 
 export const useApp = app.useStore;
@@ -39,7 +54,7 @@ export function setPaletteOpen(open: boolean) {
 
 export async function loadInitialState() {
   try {
-    const [info, settings] = await Promise.all([commands.getAppInfo(), commands.getSettings(), startEngineSync()]);
+    const [info, settings] = await Promise.all([commands.getAppInfo(), commands.getSettings(), startEngineSync(), startFeatureSync()]);
     applyTheme(settings.theme);
     app.set({ info, settings });
   } catch (error) {

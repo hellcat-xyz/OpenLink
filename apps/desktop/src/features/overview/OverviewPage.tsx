@@ -12,6 +12,7 @@ import { PageHeader } from "../shell/AppShell";
 import { navigate, useApp, app } from "../../lib/app";
 import { openPairing, useEngine, type DeviceView } from "../../lib/engine";
 import { DeviceDetails } from "../devices/DeviceDetails";
+import { FeatureSummary } from "./FeatureSummary";
 import { SegmentedControl } from "../../components/controls";
 import "./overview.css";
 
@@ -44,7 +45,7 @@ function Onboarding() {
       <h2 className="onboarding-title">Connect your phone</h2>
       <p className="onboarding-text">
         Pair your Android phone once with a QR code. After that, OpenLink connects the two whenever they share a
-        network and shows the phone’s battery and status here.
+        network and shows the phone’s battery and status here. Notifications and clipboard sharing can be turned on per phone.
       </p>
       {status?.state === "failed" ? (
         <Notice tone="danger" icon={HelpCircleIcon} title={status.title}>
@@ -110,6 +111,7 @@ export function OverviewPage() {
               />
             ) : null}
             <DeviceDetails device={device} />
+            <FeatureSummary device={device} />
           </div>
         ) : (
           <Onboarding />
