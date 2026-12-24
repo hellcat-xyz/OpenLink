@@ -230,3 +230,23 @@ Confirms D-12 and fixes the details (specification §11.7).
 - **Sources.** PC: native picker or native drop, handled in Rust; the web view only sees names and sizes and refers to a drop by id. Phone: Storage Access Framework and the share sheet; files whose provider reports no size are refused (stated in the UI). The app grants itself read access to shared URIs until the transfer ends.
 - **Opening received files.** Only on explicit user action; on the PC programs and scripts (by extension) are never opened, Show in folder still works.
 - **New dependency:** `tauri-plugin-dialog` 2.9.0 (MIT OR Apache-2.0, Tauri project; pulls `rfd` 0.18, MIT, and `tauri-plugin-fs`, MIT OR Apache-2.0) for the native file and folder pickers. It is used only from Rust commands; the capability grants the web view no dialog or filesystem permission.
+### D-27 M5 window lifecycle: release the web view in the tray
+
+**Status:** Accepted (implemented 2026-12-25)
+
+OpenLink runs all day; before this change the hidden window kept six WebView2 processes alive (measured in the tray: 100.6 MB private working set, 319 MB commit, of which openlink.exe was 7.5 MB).
+
+- **Closing to the tray destroys the window** when *Release the window in the tray* is on (default). The engine, tray, toasts, Windows clipboard listener, file transfers and the stored views live in Rust (`backend.rs`) and never depended on the window; a new window loads them through the existing `get_*` commands. With the setting off, the window is only hidden (faster reopening).
+- **Window creation is serialized on the main thread** (`window.rs`): tray, second launch, toast click and drop requests all go through `run_on_main_thread`, which checks for an existing window first, so concurrent requests cannot create two windows. `tauri.conf.json` declares the window with `"create": false`; `RunEvent::ExitRequested` without an exit code is prevented so the last window closing never ends the process (Quit exits with code 0).
+- **Show when ready.** A new window stays hidden until the page calls `window_ready` (fallback after 3 s), which avoids an empty frame and hands over a view requested before the page could listen (for example a clicked toast). Without a window, engine, feature and file views are stored but not serialized or emitted.
+- **Restored state:** page, settings section and selected device in the web view's `localStorage` (identifiers only, no notification or clipboard content); window position and size in `window.json` in the config directory, used only if the title bar lies on a connected monitor and the window fits on it; theme from settings.
+- **Rejected:** `MemoryUsageTargetLevel` and `TrySuspendAsync` (not measured: they keep every WebView2 process alive, and Tauri exposes them only through direct COM calls, which would add unsafe code); trimming working sets or terminating WebView2 processes (not supported, and paging memory out is not a reduction).
+- **Launch at sign-in** uses the current user's `Run` registry value (`"<exe>" --minimized`), written with `reg.exe` without a shell, so no new dependency, no unsafe code and no elevation. Off by default.
+
+### D-28 M5 release builds
+
+**Status:** Accepted (2026-12-25)
+
+- **Android R8 and resource shrinking** for release builds with the default optimized rules plus `proguard-rules.pro` for the project's serializers. Release APK 33.6 MB to 4.1 MB. Verified by installing the release build (signed locally with the debug key) on the API 37 emulator: start, Keystore identity, TLS 1.3 connection to the PC, clipboard from the PC. Debug builds are unchanged.
+- **Rust release profile unchanged.** Measured: `lto = "fat"` with `codegen-units = 1` reduced `openlink.exe` from 18.75 MB to 17.29 MB (−7.8 %) and the installer from 4.76 MB to 4.64 MB, but the release build took 25 min instead of about 4 min. No runtime benefit was measured, so the change was reverted. `panic` stays `unwind`.
+- **Unused frontend dependency `motion` removed** (it was never imported; the bundle did not change).

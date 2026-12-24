@@ -4,9 +4,83 @@ Single source of truth for progress, risks, open questions and recorded results.
 
 ## Current state
 
-- **Phase:** M4.3 (file transfer) implemented on `feat/m2-secure-connectivity`, after M4.1 + M4.2 (notifications and clipboard, verified on the owner's Galaxy A26). Checkpoints: transport `fc0af1d`, application integration `de3ecfe`.
-- **Next step:** owner checks file transfer on the Galaxy A26 over Wi-Fi (list below). M4.3 stops here; screen mirroring, SMS, calls and remote input are not started.
+- **Phase:** M5.1 refinement and optimization on `feat/m2-secure-connectivity`, after M4.3 (file transfer). No new cross-device features.
+- **Next step:** owner checks the items under "M5.1 checks on the physical phone" below, then release preparation (signing, version, store-free distribution notes).
 
+## M5.1 — Refinement, background memory and release builds
+
+### Checklist
+
+- [x] Tray mode releases the window and all WebView2 processes; the Rust process keeps every connection and feature (D-27)
+- [x] Window recreation from tray, second launch, toast click and drop; show when the page is ready; restored page, section, selected device, theme, window position and size (validated against connected monitors)
+- [x] Settings › General: *Release the window in the tray* (default on), *Start with Windows* (opt-in, HKCU `Run`, `--minimized`)
+- [x] No UI events are serialized while no window exists
+- [x] New OpenLink mark (phone and PC screen overlapping, the overlap is the link): Windows icons and installer, tray, sidebar, Android adaptive and monochrome launcher icon, status-bar icon; source `apps/desktop/src-tauri/icons/source.svg`
+- [x] Overview: Features section with real quick actions (Send files, Send clipboard, only when allowed and connected; Manage device) and a Files summary line
+- [x] Files: file-type icons from the name only, direction badge, "Checking integrity" once every byte arrived and until the SHA-256 check passed, fixed header spacing and wrapping
+- [x] Command palette: shortcut hints rendered consistently as key caps; 120 ms page fade (off with reduced motion)
+- [x] Android release: R8 + resource shrinking (D-28); unused `motion` npm dependency removed
+- [ ] Android visual refinement beyond the new icon (not started; the existing Compose theme already uses the OpenLink tokens)
+- [ ] Discovered-PC list and Android diagnostics screen (not started)
+
+### Measurements, 2026-12-25
+
+Windows 11, Intel Core 5 210H, WebView2 159. `scripts\measure-desktop.ps1` counts openlink.exe and only the WebView2 processes it started (parent chain). Private working set and commit are per-process private memory; working set (WS) includes shared pages and is shown only for comparison with older numbers.
+
+| Condition | Before (M4.3 build) | After |
+|---|---|---|
+| Tray, phone connected: total private WS / commit | 100.6 MB / 319 MB (openlink 7.5 / 16.9, WebView2 ×6 93.1 / 302) | **5.0 MB / 6.6 MB** (openlink only, WebView2 ×0) |
+| Tray: summed WS | 485 MB (69 + 416) | 32.6 MB |
+| Tray: CPU over 30 s | 31 ms (16 + 15) | 16–124 ms (two runs; the higher one included a reconnecting phone) |
+| Window visible, idle: total private WS / commit | 86.3 MB / 217 MB | 82.5 MB / 220 MB |
+| Window visible: CPU over 20 s | 204 ms | 109 ms |
+| Threads (openlink.exe, tray) | 27 | 21–22 |
+| Startup to titled window, warm (same binary run twice) | 637 ms (window shown before content) | 508–511 ms (shown after first render) |
+| Startup, first run after install or rebuild | 2.5 s | 4.1–6.0 s (not cold-cache controlled; includes WebView2 start) |
+| Reopen from tray (second launch until window visible) | window was only hidden | 451 ms – 1.2 s (new WebView2 started) |
+| 10 close/reopen cycles (tray after each) | — | commit 7.0–8.0 MB, threads 20, 0 WebView2 processes, handles 352 → 363, connections kept |
+| `openlink.exe` / installer | 18.75 MB / 4.76 MB | 18.88 MB / 4.79 MB |
+| Frontend JS / CSS | 491 KB / 39.6 KB | 505 KB / 40.6 KB (new Overview, Files and settings code) |
+| Android release APK | 33.6 MB (no shrinking) | **4.1 MB** (R8) |
+| Android debug APK | — | 43.4 MB |
+| Android release on emulator, PSS after start | — | 22.5 MB |
+
+Not measured in this phase: file-transfer throughput (the transport did not change; previous loopback and emulator numbers stand), physical Wi-Fi throughput, Android memory on the phone, high-DPI and minimum-size screenshots.
+
+### Verified, 2026-12-25
+
+- Release build, window destroyed in the tray: the physical Galaxy A26 and the emulator stayed connected through 10 close/reopen cycles; one openlink.exe; no WebView2 process left after closing.
+- Automatic PC → phone clipboard with no window: a synthetic `Set-Clipboard` text reached the emulator (its "Text from your PC" notification appeared). Auto-send was turned on for the emulator only.
+- R8 release APK (signed locally with the debug key) on the API 37 emulator: starts, loads the Keystore identity, connects over TLS 1.3 to the PC, receives clipboard text; no crash in `logcat -b crash`.
+- Screenshots of the release build (`apps/desktop/scripts/ui-shots.mjs`, output in `target/ui/`, not committed): Overview, Devices, Files and Settings in dark and light, focus ring, palette. Notifications and Clipboard pages were not captured because they would show the owner's real content.
+
+Not verified: clicking a Windows toast while the window is released (code path shared with the second-launch path, which was verified), incoming file offers and pairing started while the window is released, the minimum window size and 150 % scaling after the changes, the Android app in light theme after the icon change.
+
+### M5.1 checks on the physical phone (owner)
+
+1. Close OpenLink to the tray, then: a phone notification raises a Windows toast; clicking it opens OpenLink on that notification.
+2. Copy text on the PC with automatic sending on: it reaches the phone while the window is closed.
+3. Send a file from the phone while the window is closed: the toast appears; opening OpenLink shows the offer.
+4. Settings › General › Start with Windows, sign out and in: OpenLink starts in the tray.
+5. Galaxy A26 launcher: the new icon in light and dark mode, and in themed-icons mode.
+### Recorded results, 2026-12-25 (M5.1)
+
+| Command | Exit | Result |
+|---|---|---|
+| `cargo fmt --all --check` | 0 | clean |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | 0 | no warnings |
+| `cargo test --workspace --all-features` | 0 | 181 passed (180 + window-bounds test), 0 failed, 2 ignored |
+| `npx tsc --noEmit` (desktop) | 0 | clean |
+| `gradlew :core:test` | 0 | 47/47 (`:core` unchanged) |
+| `gradlew :app:assembleDebug :app:assembleRelease` | 0 | debug 43.4 MB, release (R8, unsigned) 4.1 MB |
+| `scripts\interop.ps1` | 0 | passed |
+| `npm run tauri build` | 0 | `OpenLink_0.1.0_x64-setup.exe` 4.57 MiB, installed over the previous build with `/S` |
+
+### M5.1 checkpoints
+
+- `22fc6f9` window lifecycle, memory saver, launch at sign-in, measurement scripts
+- `5bc9663` branding, Overview, Files and palette refinements, Android R8
+- docs: this file and D-27, D-28
 ## M4.3 — File transfer (emulator and loopback verified; physical phone pending)
 
 ### Checklist
