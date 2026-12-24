@@ -31,6 +31,9 @@ struct Inner {
     show_on_ready: bool,
     /// The latest view requested before the content was ready.
     pending: Option<String>,
+    /// Increases with every window created or destroyed; a ready fallback timer acts only on
+    /// the window generation that started it.
+    generation: u64,
 }
 
 /// Window lifecycle state, managed by Tauri.
@@ -126,10 +129,13 @@ fn show_or_create(app: &AppHandle, visible: bool) {
             return;
         }
     };
+    let mut generation = 0;
     if let Some(state) = app.try_state::<WindowState>() {
         let mut inner = state.lock();
         inner.ready = false;
         inner.show_on_ready = visible;
+        inner.generation += 1;
+        generation = inner.generation;
         drop(inner);
         restore_bounds(app, &window, &state.bounds_path);
     }
@@ -144,13 +150,19 @@ fn show_or_create(app: &AppHandle, visible: bool) {
         };
         let show = {
             let inner = state.lock();
-            !inner.ready && inner.show_on_ready
+            fallback_applies(&inner, generation)
         };
         if show && let Some(window) = handle.get_webview_window(MAIN) {
             tracing::warn!("window content did not report ready; showing it anyway");
             reveal(&window);
         }
     });
+}
+
+/// Whether a fallback timer started for window `generation` should still show the window: it
+/// is the current window, its content has not reported ready, and showing was requested.
+fn fallback_applies(inner: &Inner, generation: u64) -> bool {
+    inner.generation == generation && !inner.ready && inner.show_on_ready
 }
 
 /// Called by the content once it has rendered: shows the window if it was requested and returns
@@ -174,6 +186,7 @@ pub fn on_destroyed(app: &AppHandle) {
         let mut inner = state.lock();
         inner.ready = false;
         inner.show_on_ready = false;
+        inner.generation += 1;
     }
 }
 
@@ -270,6 +283,22 @@ fn restore_bounds(app: &AppHandle, window: &WebviewWindow, path: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ready_fallback_acts_only_on_its_own_window() {
+        let mut inner = Inner {
+            show_on_ready: true,
+            generation: 1,
+            ..Inner::default()
+        };
+        assert!(fallback_applies(&inner, 1));
+        // Closed and reopened before the timer fired: the old timer must not act.
+        inner.generation = 3;
+        assert!(!fallback_applies(&inner, 1));
+        assert!(fallback_applies(&inner, 3));
+        inner.ready = true;
+        assert!(!fallback_applies(&inner, 3));
+    }
 
     #[test]
     fn bounds_off_screen_or_too_large_are_ignored() {

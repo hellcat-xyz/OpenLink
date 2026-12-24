@@ -1,11 +1,39 @@
 # Development Status
 
-Single source of truth for progress, risks, open questions and recorded results. Update it at the end of every work session. Milestone details live in `.kiro/specs/<milestone>/`.
+Single source of truth for progress, risks, open questions and recorded results. Update it at the end of every work session. Milestone details live in `.kiro/specs/<milestone>/` (kept locally, not in the repository).
 
 ## Current state
 
-- **Phase:** M5.2 UI refinement (responsive layout, collapsible sidebar, copy, README) on `feat/m2-secure-connectivity`, after M5.1. No new cross-device features.
-- **Next step:** owner checks the items under "M5.1 checks on the physical phone" below, then release preparation (signing, version, store-free distribution notes).
+- **Phase:** pre-release stabilization after an external static review (A1–A7, below), on top of M5.2. No new features, no protocol change.
+- **Next step:** owner checks the items under "M5.1 checks on the physical phone" and the open items of the stabilization below, then release preparation (signing, version, distribution notes).
+
+## Pre-release stabilization, 2026-12-24
+
+| Finding | Status | Change | Evidence |
+|---|---|---|---|
+| A1 TOCTOU in `finalize()` fallback | Fixed | One atomic no-replace move per candidate name (`atomicwrites::move_atomic`, already a dependency: `MoveFileExW` without `MOVEFILE_REPLACE_EXISTING`); a name held by a file, directory, link or junction is skipped, never replaced or followed; no fallback | `finalize_skips_names_held_by_files_and_directories`, `concurrent_finalization_never_overwrites` (16 threads, one name, pre-existing file survives) |
+| A2 Android pipeline hangs and lost failures | Fixed | Failures recorded in an `AtomicReference`, never queued; every queue wait is a 200 ms slice that rechecks cancellation, the recorded failure and worker liveness; daemon workers, interrupted and joined for at most 2 s; runtime provider errors end the transfer | 5 new `FileStreamTest` cases. Against the old `FileStream.kt` 3 of them fail (two 10 s timeouts: storage failure with 200 empty files, reader failure behind a full queue; one commit after cancellation); all 12 pass with the fix |
+| A3 Finalize after cancellation | Fixed (Rust and Android) | Workers check cancellation for every chunk taken from the queue and immediately before the move/commit. Completion boundary: a file is delivered once it passed that check and the move/commit returned; it is then kept and reported | Rust `files::stream::tests` (3 deterministic channel-driven tests), Kotlin `cancellation after a commit keeps that file and discards the rest` |
+| A4 MediaStore `update()` result ignored | Fixed | `commit()` requires exactly 1 updated row, else throws; the stream then discards the pending entry; only published URIs are reported | Code review and app build; no device test forces `update()` to fail |
+| A5 Clipboard apply races | Fixed | PC: new `Engine::clipboard_text_to_apply` (waiting, newest incoming, device connected, permission in effect) checked after the setting is re-read, right before the write; a failed write shows the manual-copy toast. Android: copy revalidates receive permission and expiry, automatic copy also transfer id, session generation and the auto-copy setting; the write rechecks the current transfer on the main thread; state is updated with `compareAndSet`; `applied` goes only to the arrival session; a failed automatic write shows the Copy notification | `tests/features.rs` (applied once, unknown id, older waiting text refused); Android build and unit tests. Loop prevention unchanged |
+| A6 Executable denylist | Fixed | `DIRECT_OPEN` allowlist (images, audio, video, PDF, txt/log/csv); Open hidden for other types, Show in folder always available. Mark of the Web (`Zone.Identifier`, ZoneId=3) written to the partial file before the move, best effort | `collisions_never_overwrite_existing_files` asserts the stream on NTFS |
+| A7 Ready fallback bound to window | Fixed | Window generation counter; the fallback acts only on the generation that started it | `ready_fallback_acts_only_on_its_own_window` |
+| A7 Handle growth | Remaining (minor) | Not root-caused; growth is outside OpenLink's own handles as far as visible (threads and memory flat) | 50 cycles (`scripts/window-cycles.ps1`): handles 383 → 429 (≈ 1 per open), threads 26 → 21, commit 6.8–8.9 MB, 0 WebView2 processes after every close, emulator connection kept (1 established TCP connection throughout), reopen 352 ms – 3.4 s. Tray afterwards: 5.7 MB private working set, 8.2 MB commit |
+
+Verification runs (all on this PC, synthetic data):
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace --all-features` | all passed (core lib 55, file_stream 12, features 12, …) |
+| `gradlew :core:test :app:assembleDebug :app:assembleRelease`, `:app:testDebugUnitTest` | exit 0; release APK 4,101,449 bytes (unsigned) |
+| `scripts\interop.ps1` | PASSED |
+| `npm run typecheck`; `npm run tauri build` | clean; `OpenLink_0.1.0_x64-setup.exe` 4.57 MiB |
+| Loopback benchmark (`loopback_throughput`, release) | 1 GiB phone→PC 2.67 s (384 MiB/s), PC→phone 2.92 s (351 MiB/s); before 3.06 / 2.90 s |
+| Emulator end-to-end (`files` scenario, new release exe and debug APK) | 1 MiB and 100 MiB both directions completed, SHA-256 equal on both ends. 100 MiB: phone→PC 166–170 s (0.6 MiB/s), PC→phone 84 s (1.2 MiB/s); clipboard answered in 94–272 ms during transfers |
+| Raw TCP emulator→PC (`nc`, same session) | 0.70 MiB/s (1.52 MiB/s when measured for M4.3). OpenLink reaches about 86 % of today's ceiling, as before (80–90 %), so the lower numbers come from the emulator network path |
+
+Not verified in this session: clipboard, toast activation and incoming file offers while the window is released (the emulator's *Send to this PC* permission is off and was left unchanged); A4 with a real `update()` failure; physical phone; the new CI jobs (added, not run). One observation: an instance started with `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222` after Playwright had attached did not recreate its window on a second launch; a normally started instance reopened every time (52 reopens). Not investigated further (test harness only).
 
 ## M5.2 — Responsive layout, collapsible sidebar, concise copy, README
 
@@ -46,7 +74,7 @@ Not repeated: memory and transfer benchmarks (no backend or window lifecycle cha
 - [ ] Android visual refinement beyond the new icon (not started; the existing Compose theme already uses the OpenLink tokens)
 - [ ] Discovered-PC list and Android diagnostics screen (not started)
 
-### Measurements, 2026-12-25
+### Measurements, 2026-12-24
 
 Windows 11, Intel Core 5 210H, WebView2 159. `scripts\measure-desktop.ps1` counts openlink.exe and only the WebView2 processes it started (parent chain). Private working set and commit are per-process private memory; working set (WS) includes shared pages and is shown only for comparison with older numbers.
 
@@ -70,7 +98,7 @@ Windows 11, Intel Core 5 210H, WebView2 159. `scripts\measure-desktop.ps1` count
 
 Not measured in this phase: file-transfer throughput (the transport did not change; previous loopback and emulator numbers stand), physical Wi-Fi throughput, Android memory on the phone, high-DPI and minimum-size screenshots.
 
-### Verified, 2026-12-25
+### Verified, 2026-12-24
 
 - Release build, window destroyed in the tray: the physical Galaxy A26 and the emulator stayed connected through 10 close/reopen cycles; one openlink.exe; no WebView2 process left after closing.
 - Automatic PC → phone clipboard with no window: a synthetic `Set-Clipboard` text reached the emulator (its "Text from your PC" notification appeared). Auto-send was turned on for the emulator only.
@@ -86,7 +114,7 @@ Not verified: clicking a Windows toast while the window is released (code path s
 3. Send a file from the phone while the window is closed: the toast appears; opening OpenLink shows the offer.
 4. Settings › General › Start with Windows, sign out and in: OpenLink starts in the tray.
 5. Galaxy A26 launcher: the new icon in light and dark mode, and in themed-icons mode.
-### Recorded results, 2026-12-25 (M5.1)
+### Recorded results, 2026-12-24 (M5.1)
 
 | Command | Exit | Result |
 |---|---|---|
@@ -164,7 +192,7 @@ Resources (same runs): PC working set 74–79 MiB during 1 GiB transfers (75 MiB
 - Folders are not sent (dropped folders are skipped and counted). At most 64 files per transfer.
 - The PC checks free space by reserving each file's size before writing (`set_len`), not the whole transfer up front; a transfer of several files can therefore fail on a later file with "Not enough free space" (earlier verified files stay). The phone checks free space for the whole offer before accepting.
 - Drag and drop: native Windows drops onto the window; dragging within the web page is disabled (`dragDropEnabled`). Drag-and-drop itself was not exercised by the automated run (the picker was); the drop path shares the same engine command.
-- On FAT32/exFAT download folders (no hard links), finalization uses a rename after an existence check, which is not atomic against another program creating the same name at the same moment.
+- Finalization on any file system is one atomic no-replace move (`MoveFileExW` without `MOVEFILE_REPLACE_EXISTING`); on a file system that cannot do it, the file fails instead of falling back to check-then-rename (2026-12-24 stabilization, A1).
 - The end-to-end run drives the native picker with a test helper (`apps/desktop/scripts/ui-scenarios/pick-file.ps1`, Win32 messages). Running `files.mjs` needs the emulator screen awake; the script now wakes it.
 - During this work the running desktop app was stopped and replaced by the new installer twice; it now runs the new build. The emulator was paired again (its earlier pairing had been wiped).
 

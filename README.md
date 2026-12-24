@@ -40,8 +40,11 @@ Everything works on a local network without an internet connection.
 - **Text sharing in both directions.** Send the Windows clipboard or typed text to the phone,
   and share text from the phone to the PC. Optionally, every copy on Windows is sent to one phone
   automatically.
-- **File transfer in both directions.** Any size, on its own encrypted connection. Every incoming
-  transfer needs your approval, and each file is kept only if its SHA-256 hash matches.
+- **File transfer in both directions.** Each transfer uses its own encrypted connection and a
+  fixed amount of memory regardless of file size; free space and the destination file system
+  (for example FAT32's 4 GiB per-file limit) set the practical limit. The largest file tested
+  so far is 1 GiB. Every incoming transfer needs your approval, and each file is kept only if
+  its SHA-256 hash matches.
 - **Per-device permissions.** Notifications, clipboard and files start off for each new phone
   and are allowed per direction, on the PC and on the phone.
 - **Tray app.** Runs in the Windows notification area and releases its window while in the tray.
@@ -58,11 +61,12 @@ OpenLink is at version 0.1.0 and is not production-ready. There are no prebuilt 
 build it from source as described below. What was tested, on which devices, and what is still
 open is recorded in [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md).
 
-| Platform | Support |
-|---|---|
-| Windows 11 x64 | Primary target |
-| Windows 10 22H2 x64 | Best effort; needs WebView2 |
-| Android 10 (API 29) and later | Tested on the Android 17 (API 37) emulator and a Samsung Galaxy A26 |
+| Platform | Minimum supported | Tested on |
+|---|---|---|
+| Windows | Windows 11 x64 (primary target); Windows 10 22H2 x64 best effort, needs WebView2 | Windows 11 x64 only |
+| Android | Android 10 (API 29) | Android 17 (API 37) emulator and a Samsung Galaxy A26 |
+
+Versions between the minimum and the tested ones are expected to work but have not been tested.
 
 ## Getting started
 
@@ -80,8 +84,13 @@ changes firewall settings; on a network marked Public, Settings › Connection e
 - No accounts, servers, telemetry, analytics or advertisements. OpenLink makes no requests to
   third parties.
 - No root and no ADB needed.
-- Every connection uses TLS 1.3 with mutual authentication. Each device pins the other's key
-  fingerprint from pairing; there is no certificate authority and no plaintext fallback.
+- Every connection uses TLS 1.3; there is no certificate authority and no plaintext fallback.
+- **Pairing** runs on a separate TLS 1.3 connection. The phone checks the PC against the key
+  fingerprint in the QR code. The PC does not know the phone yet: it accepts the phone only after
+  the phone proves it knows the QR code's one-time secret (HMAC-SHA256 bound to both keys) and
+  you confirm the matching six-digit code on the PC.
+- **After pairing**, every connection is mutually authenticated: each device presents its
+  certificate and accepts only the key fingerprint it pinned during pairing.
 - Identity keys stay in Windows Credential Manager on the PC and in a non-exportable Android
   Keystore key on the phone.
 - Mirrored notifications and clipboard history are kept in memory only on the PC.
@@ -92,7 +101,7 @@ The pairing protocol and the threats it addresses are described in
 ## Measured footprint
 
 Measured on one test PC (Windows 11, Intel Core 5 210H, WebView2 159); details and method in
-[docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md#measurements-2026-12-25).
+[docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md#measurements-2026-12-24).
 
 | | |
 |---|---|
@@ -105,8 +114,10 @@ Measured on one test PC (Windows 11, Intel Core 5 210H, WebView2 159); details a
 
 - **Phone-to-PC clipboard is always explicit.** Android lets only the app on screen or the
   keyboard read the clipboard, so OpenLink cannot send what you copy in other apps on its own.
-  Use Share › OpenLink, paste in OpenLink, or turn on sending while OpenLink is open. PC-to-phone
-  sending works in the background.
+  Use Share › OpenLink, paste in OpenLink, or turn on sending while OpenLink is open.
+- **PC-to-phone text arrives in the background**, but it reaches the phone's clipboard only
+  when you tap Copy in OpenLink's notification or turn on automatic copying for the PC. If
+  Android refuses an automatic write, the notification with the Copy action appears instead.
 - **Interrupted file transfers are not resumed.** Incomplete files are deleted; send them again.
 - **Notification access on sideloaded installs.** Android may show "Restricted setting". Open
   Settings › Apps › OpenLink, tap ⋮ › Allow restricted settings, then turn on notification access.
@@ -133,33 +144,37 @@ The reasoning behind the design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 
 Requirements: Rust 1.100.1 (pinned in `rust-toolchain.toml`), Visual Studio C++ build tools,
 Node.js and npm, the Android SDK with platform 37 and a JDK (Android Studio's bundled JBR works).
+Each block starts from the repository root.
 
 ```powershell
-# Rust checks, from the repository root
+# Rust checks
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
 
-# Windows app, from apps/desktop
+# Windows app
+cd apps\desktop
 npm ci
+npm run typecheck
 npm run tauri dev      # development window
-npm run tauri build    # target/release/bundle/nsis/OpenLink_0.1.0_x64-setup.exe
+npm run tauri build    # installer: ..\..\target\release\bundle\nsis\OpenLink_0.1.0_x64-setup.exe
+cd ..\..
 
-# Android app, from apps/android
-$env:JAVA_HOME = "D:\Android Studio\jbr"   # your Android Studio path
+# Android app (set JAVA_HOME to your Android Studio's jbr folder)
+cd apps\android
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 .\gradlew.bat :core:test :app:assembleDebug
-.\gradlew.bat :app:assembleRelease         # unsigned release APK
+.\gradlew.bat :app:assembleRelease   # unsigned: app\build\outputs\apk\release\
+cd ..\..
 
-# Kotlin client against the Rust development server, from the repository root
+# Kotlin client against the Rust development server (needs JAVA_HOME as above)
 .\scripts\interop.ps1
 ```
 
 ## Contributing
 
-Issues and pull requests are welcome. Keep changes small, add tests for behavior changes and run
-the checks above before submitting. Protocol changes update
-[protocol/specification.md](protocol/specification.md) and the fixtures in
-[`protocol/fixtures/v1`](protocol/fixtures/v1) in the same change.
+See [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: [SECURITY.md](SECURITY.md). Changes:
+[CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

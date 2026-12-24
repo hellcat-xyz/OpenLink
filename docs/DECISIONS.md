@@ -217,7 +217,7 @@ Choices made while fixing the findings recorded under M1.1 in `docs/DEVELOPMENT_
 
 ### D-26 M4.3 file transfer
 
-**Status:** Accepted (implemented 2026-12-25)
+**Status:** Accepted (implemented 2026-12-24)
 
 Confirms D-12 and fixes the details (specification §11.7).
 
@@ -232,7 +232,7 @@ Confirms D-12 and fixes the details (specification §11.7).
 - **New dependency:** `tauri-plugin-dialog` 2.9.0 (MIT OR Apache-2.0, Tauri project; pulls `rfd` 0.18, MIT, and `tauri-plugin-fs`, MIT OR Apache-2.0) for the native file and folder pickers. It is used only from Rust commands; the capability grants the web view no dialog or filesystem permission.
 ### D-27 M5 window lifecycle: release the web view in the tray
 
-**Status:** Accepted (implemented 2026-12-25)
+**Status:** Accepted (implemented 2026-12-24)
 
 OpenLink runs all day; before this change the hidden window kept six WebView2 processes alive (measured in the tray: 100.6 MB private working set, 319 MB commit, of which openlink.exe was 7.5 MB).
 
@@ -245,7 +245,7 @@ OpenLink runs all day; before this change the hidden window kept six WebView2 pr
 
 ### D-28 M5 release builds
 
-**Status:** Accepted (2026-12-25)
+**Status:** Accepted (2026-12-24)
 
 - **Android R8 and resource shrinking** for release builds with the default optimized rules plus `proguard-rules.pro` for the project's serializers. Release APK 33.6 MB to 4.1 MB. Verified by installing the release build (signed locally with the debug key) on the API 37 emulator: start, Keystore identity, TLS 1.3 connection to the PC, clipboard from the PC. Debug builds are unchanged.
 - **Rust release profile unchanged.** Measured: `lto = "fat"` with `codegen-units = 1` reduced `openlink.exe` from 18.75 MB to 17.29 MB (−7.8 %) and the installer from 4.76 MB to 4.64 MB, but the release build took 25 min instead of about 4 min. No runtime benefit was measured, so the change was reverted. `panic` stays `unwind`.

@@ -25,3 +25,21 @@ Thumbs.db
 # Logs and temporary files
 *.log
 *.tmp
+
+# Signing keys and local credentials (never commit)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.snk
+keystore.properties
+signing.properties
+.env
+.env.*
+*.tauri-signing-key*
+tauri.key
+
+# Agent workspace configuration (kept local)
+.kiro/

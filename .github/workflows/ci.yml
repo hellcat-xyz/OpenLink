@@ -63,3 +63,51 @@ jobs:
       - name: Interop tests (Kotlin client against Rust server)
         shell: pwsh
         run: ./scripts/interop.ps1
+
+  frontend:
+    name: Desktop frontend (typecheck and build)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - run: npm ci
+
+      # tsc --noEmit, then the Vite production build.
+      - run: npm run build
+
+  android-app:
+    name: Android app (unit tests and debug build)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Android platform 37 and build tools
+        shell: pwsh
+        run: |
+          $sdkmanager = Join-Path $env:ANDROID_HOME 'cmdline-tools\latest\bin\sdkmanager.bat'
+          1..20 | ForEach-Object { 'y' } | & $sdkmanager --licenses | Out-Null
+          & $sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0'
+
+      - name: App unit tests and debug APK
+        working-directory: apps/android
+        run: ./gradlew.bat :app:testDebugUnitTest :app:assembleDebug --console=plain

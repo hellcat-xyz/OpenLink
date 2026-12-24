@@ -77,7 +77,7 @@ export const commands = {
 	cancelFileTransfer: (transfer: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_file_transfer", { transfer }, options),
 	/** Removes finished transfers from the list. Files on disk stay. */
 	clearFileTransfers: (options?: InvokeOptions) => __TAURI_INVOKE<null>("clear_file_transfers", undefined, options),
-	/** Opens a transferred file with its default app. Programs and scripts are refused. */
+	/** Opens a transferred file with its default app. Only allowlisted types are opened. */
 	openTransferredFile: (transfer: string, index: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_transferred_file", { transfer, index }, options),
 	/** Shows a transferred file selected in File Explorer. */
 	revealTransferredFile: (transfer: string, index: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("reveal_transferred_file", { transfer, index }, options),
