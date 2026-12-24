@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +58,23 @@ fun ScreenScaffold(
     onBack: (() -> Unit)?,
     actions: @Composable RowScope.() -> Unit = {},
     scroll: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    // Text outside a Surface takes LocalContentColor, which defaults to black: provide the
+    // theme's on-background color so titles and headlines are readable in dark mode.
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+    ) {
+        ScreenScaffoldContent(title, onBack, actions, scroll, content)
+    }
+}
+
+@Composable
+private fun ScreenScaffoldContent(
+    title: String,
+    onBack: (() -> Unit)?,
+    actions: @Composable RowScope.() -> Unit,
+    scroll: Boolean,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -269,6 +287,78 @@ fun Banner(title: String, body: String?, tone: Tone, icon: ImageVector, action: 
                     Box(Modifier.padding(top = 4.dp)) { action() }
                 }
             }
+        }
+    }
+}
+
+/** A setting with a title, explanation and a switch. The whole row toggles it. */
+@Composable
+fun SwitchRow(
+    title: String,
+    subtitle: String?,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .then(
+                if (enabled) {
+                    Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = OpenLinkTheme.colors.textSecondary, modifier = Modifier.size(22.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else OpenLinkTheme.colors.textMuted,
+            )
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = OpenLinkTheme.colors.textSecondary)
+            }
+        }
+        androidx.compose.material3.Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
+}
+
+/** Explanatory text inside a section, indented like row content. */
+@Composable
+fun SectionText(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = OpenLinkTheme.colors.textSecondary,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+    )
+}
+
+/** A row whose second line is a status with a colored dot; wraps on narrow screens. */
+@Composable
+fun StatusRow(title: String, status: String, tone: Tone, icon: ImageVector) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = OpenLinkTheme.colors.textSecondary, modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            StatusLabel(status, tone)
         }
     }
 }

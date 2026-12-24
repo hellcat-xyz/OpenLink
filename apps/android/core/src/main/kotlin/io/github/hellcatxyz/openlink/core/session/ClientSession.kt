@@ -137,7 +137,16 @@ public class ClientSession private constructor(
      * PC did not list the message's capability (specification §11).
      */
     public suspend fun send(message: Message) {
-        deliver(Input.SendCommand(message))
+        deliver(Input.SendCommand(message, null))
+    }
+
+    /**
+     * Like [send], but [gate] is evaluated by the session right before writing: a message whose
+     * gate returns `false` (for example because the user revoked the feature while it waited in
+     * the queue) is dropped.
+     */
+    public suspend fun send(message: Message, gate: () -> Boolean) {
+        deliver(Input.SendCommand(message, gate))
     }
 
     /** Sends `goodbye` with [reason] (for example `unpaired` or `disconnected`) and closes. */
@@ -237,7 +246,7 @@ public class ClientSession private constructor(
                 Input.PingCommand -> if (conn == ConnState.ESTABLISHED) sendPing()
                 Input.CloseCommand -> return close(null, GoodbyeReason.SHUTDOWN, CloseReason.LocalShutdown)
                 is Input.CloseWithCommand -> return close(null, input.reason, CloseReason.LocalShutdown)
-                is Input.SendCommand -> sendFeature(input.message)
+                is Input.SendCommand -> if (input.gate?.invoke() != false) sendFeature(input.message)
             }
         }
         return CloseReason.LocalShutdown
@@ -454,7 +463,7 @@ public class ClientSession private constructor(
         data object PingCommand : Input
         data object CloseCommand : Input
         class CloseWithCommand(val reason: GoodbyeReason) : Input
-        class SendCommand(val message: Message) : Input
+        class SendCommand(val message: Message, val gate: (() -> Boolean)?) : Input
     }
 
     public companion object {

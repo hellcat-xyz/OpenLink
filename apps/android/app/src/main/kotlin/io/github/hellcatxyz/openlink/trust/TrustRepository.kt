@@ -21,7 +21,32 @@ data class TrustedPc(
     /** False after the PC (or this phone's user) disconnected on purpose. */
     val autoConnect: Boolean = true,
     val lastConnectedMs: Long? = null,
+    /**
+     * Feature permissions for this PC. Absent in stores written before M4, which therefore load
+     * with everything off; a new pairing also starts with everything off.
+     */
+    val permissions: PcPermissions = PcPermissions(),
 )
+
+/** What the user allowed for one PC on this phone. */
+@Serializable
+data class PcPermissions(
+    val shareNotifications: Boolean = false,
+    val allowDismiss: Boolean = false,
+    val clipboardSend: Boolean = false,
+    val clipboardReceive: Boolean = false,
+    /** Send copies automatically while OpenLink is open and focused. */
+    val clipboardAutoSend: Boolean = false,
+    /** Write text from the PC to this phone's clipboard without asking. */
+    val clipboardAutoCopy: Boolean = false,
+) {
+    fun toPolicy() = io.github.hellcatxyz.openlink.core.features.PhonePermissions(
+        shareNotifications = shareNotifications,
+        allowDismiss = shareNotifications && allowDismiss,
+        clipboardSend = clipboardSend,
+        clipboardReceive = clipboardReceive,
+    )
+}
 
 @Serializable
 private data class StoreFile(val format: Int = 1, val pcs: List<TrustedPc> = emptyList())
@@ -85,6 +110,31 @@ class TrustRepository(context: Context) {
             write(next)
         } catch (e: IOException) {
             // Metadata only; the next change writes again.
+        }
+    }
+
+    /**
+     * Changes a PC's feature permissions. Grants take effect only once stored; if the write
+     * fails, revocations still take effect in memory (and are retried with the next write).
+     */
+    fun setPermissions(id: String, next: PcPermissions): Boolean = synchronized(lock) {
+        val current = _pcs.value.firstOrNull { it.id == id }?.permissions ?: return false
+        val updated = _pcs.value.map { if (it.id == id) it.copy(permissions = next) else it }
+        try {
+            write(updated)
+            _pcs.value = updated
+            true
+        } catch (e: IOException) {
+            val revokedOnly = PcPermissions(
+                shareNotifications = current.shareNotifications && next.shareNotifications,
+                allowDismiss = current.allowDismiss && next.allowDismiss,
+                clipboardSend = current.clipboardSend && next.clipboardSend,
+                clipboardReceive = current.clipboardReceive && next.clipboardReceive,
+                clipboardAutoSend = current.clipboardAutoSend && next.clipboardAutoSend,
+                clipboardAutoCopy = current.clipboardAutoCopy && next.clipboardAutoCopy,
+            )
+            _pcs.value = _pcs.value.map { if (it.id == id) it.copy(permissions = revokedOnly) else it }
+            false
         }
     }
 

@@ -32,6 +32,15 @@ const NAMES = {
   Camera: "Camera01Icon",
   Power: "PowerIcon",
   Search: "Search01Icon",
+  Copy: "Copy01Icon",
+  Clipboard: "ClipboardIcon",
+  Paste: "ClipboardPasteIcon",
+  Send: "SentIcon",
+  View: "ViewIcon",
+  ViewOff: "ViewOffIcon",
+  NotificationOff: "NotificationOff01Icon",
+  Apps: "GridIcon",
+  Share: "ArrowDataTransferHorizontalIcon",
 };
 
 const num = (v) => Number(v ?? 0);

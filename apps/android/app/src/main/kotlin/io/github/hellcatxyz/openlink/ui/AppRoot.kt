@@ -12,6 +12,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -26,7 +27,10 @@ import io.github.hellcatxyz.openlink.ui.components.ListRow
 import io.github.hellcatxyz.openlink.ui.components.RowDivider
 import io.github.hellcatxyz.openlink.ui.components.Section
 import io.github.hellcatxyz.openlink.ui.icons.HugeIcons
+import io.github.hellcatxyz.openlink.ui.screens.ClipboardScreen
+import io.github.hellcatxyz.openlink.ui.screens.HomeFeatures
 import io.github.hellcatxyz.openlink.ui.screens.HomeScreen
+import io.github.hellcatxyz.openlink.ui.screens.NotificationsScreen
 import io.github.hellcatxyz.openlink.ui.screens.ManualAddressScreen
 import io.github.hellcatxyz.openlink.ui.screens.PairingScreen
 import io.github.hellcatxyz.openlink.ui.screens.PermissionsScreen
@@ -34,9 +38,10 @@ import io.github.hellcatxyz.openlink.ui.screens.ScannerScreen
 import io.github.hellcatxyz.openlink.ui.screens.SettingsScreen
 import io.github.hellcatxyz.openlink.ui.screens.WelcomeScreen
 import io.github.hellcatxyz.openlink.ui.theme.OpenLinkTheme
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Destinations. Home is the root; the others are pushed on top of it. */
-enum class Route { HOME, SCANNER, PAIRING, MANUAL, SETTINGS, PERMISSIONS }
+enum class Route { HOME, SCANNER, PAIRING, MANUAL, SETTINGS, PERMISSIONS, NOTIFICATIONS, CLIPBOARD }
 
 class Navigator(initial: List<Route>) {
     val stack = mutableStateListOf<Route>().apply { addAll(initial) }
@@ -60,7 +65,7 @@ class Navigator(initial: List<Route>) {
 }
 
 @Composable
-fun AppRoot(app: OpenLinkApplication) {
+fun AppRoot(app: OpenLinkApplication, requestedRoute: MutableStateFlow<Route?> = MutableStateFlow(null)) {
     val theme by app.preferences.theme.collectAsStateWithLifecycle()
     val onboarded by app.preferences.onboarded.collectAsStateWithLifecycle()
     val link by app.connections.link.collectAsStateWithLifecycle()
@@ -70,6 +75,15 @@ fun AppRoot(app: OpenLinkApplication) {
         saver = listSaver(save = { it.stack.map(Route::name) }, restore = { Navigator(it.map(Route::valueOf)) }),
     ) { Navigator(listOf(Route.HOME)) }
     var confirmForget by remember { mutableStateOf(false) }
+    val requested by requestedRoute.collectAsStateWithLifecycle()
+    val effective by app.connections.effective.collectAsStateWithLifecycle()
+    val received by app.clipboard.received.collectAsStateWithLifecycle()
+    val mirrored by app.notifications.mirrored.collectAsStateWithLifecycle()
+    LaunchedEffect(requested, onboarded) {
+        val route = requested ?: return@LaunchedEffect
+        if (onboarded && pcs.isNotEmpty()) navigator.push(route)
+        requestedRoute.value = null
+    }
 
     // The activity is in the foreground here, which allows starting the foreground service.
     LifecycleResumeEffect(Unit) {
@@ -105,6 +119,21 @@ fun AppRoot(app: OpenLinkApplication) {
                     onConnect = { app.connections.connect() },
                     onDisconnect = { app.connections.disconnect() },
                     onManual = { navigator.push(Route.MANUAL) },
+                    features = if (pcs.isEmpty()) null else HomeFeatures(
+                        notifications = when {
+                            !(pcs.firstOrNull()?.permissions?.shareNotifications ?: false) -> "Off"
+                            effective.notifications -> "Sharing with the PC"
+                            else -> "On, not active right now"
+                        },
+                        clipboard = when {
+                            received?.copied == false -> "Text from the PC is waiting"
+                            effective.clipboardToPc || effective.clipboardFromPc -> "Ready"
+                            pcs.firstOrNull()?.permissions?.let { it.clipboardSend || it.clipboardReceive } == true -> "On, not active right now"
+                            else -> "Off"
+                        },
+                        onNotifications = { navigator.push(Route.NOTIFICATIONS) },
+                        onClipboard = { navigator.push(Route.CLIPBOARD) },
+                    ),
                 )
                 Route.SCANNER -> ScannerScreen(
                     onBack = { navigator.pop() },
@@ -166,6 +195,8 @@ fun AppRoot(app: OpenLinkApplication) {
                     },
                 )
                 Route.PERMISSIONS -> PermissionsScreen(onBack = { navigator.pop() })
+                Route.NOTIFICATIONS -> NotificationsScreen(app, onBack = { navigator.pop() })
+                Route.CLIPBOARD -> ClipboardScreen(app, onBack = { navigator.pop() })
             }
         }
         if (confirmForget) {

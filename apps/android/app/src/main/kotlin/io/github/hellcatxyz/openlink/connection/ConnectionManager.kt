@@ -12,7 +12,12 @@ import io.github.hellcatxyz.openlink.core.pairing.PairingClient
 import io.github.hellcatxyz.openlink.core.pairing.PcAddress
 import io.github.hellcatxyz.openlink.core.pairing.QrPayload
 import io.github.hellcatxyz.openlink.core.protocol.Capabilities
+import io.github.hellcatxyz.openlink.clipboard.ClipboardShare
+import io.github.hellcatxyz.openlink.core.features.PhoneEffective
 import io.github.hellcatxyz.openlink.core.protocol.DeviceKind
+import io.github.hellcatxyz.openlink.core.protocol.FeatureState
+import io.github.hellcatxyz.openlink.notifications.NotificationHub
+import io.github.hellcatxyz.openlink.trust.PcPermissions
 import io.github.hellcatxyz.openlink.core.protocol.GoodbyeReason
 import io.github.hellcatxyz.openlink.core.protocol.Message
 import io.github.hellcatxyz.openlink.core.protocol.PairRejectReason
@@ -90,6 +95,8 @@ class ConnectionManager(
     private val trust: TrustRepository,
     private val identity: () -> Identity?,
     identityError: String?,
+    private val notifications: NotificationHub,
+    private val clipboard: ClipboardShare,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val discovery = Discovery(context)
@@ -103,6 +110,24 @@ class ConnectionManager(
 
     private val _pairing = MutableStateFlow<PairingState>(PairingState.Idle)
     val pairing: StateFlow<PairingState> = _pairing.asStateFlow()
+
+    private val _effective = MutableStateFlow(PhoneEffective())
+    /** Feature access in effect for the current session (all off while disconnected). */
+    val effective: StateFlow<PhoneEffective> = _effective.asStateFlow()
+
+    private val _peerFeatures = MutableStateFlow<FeatureState?>(null)
+    /** The PC's latest `feature_state` in the current session, or null. */
+    val peerFeatures: StateFlow<FeatureState?> = _peerFeatures.asStateFlow()
+
+    private val _peerSupportsFeatures = MutableStateFlow(true)
+    /** False when the connected PC's app predates notifications and clipboard. */
+    val peerSupportsFeatures: StateFlow<Boolean> = _peerSupportsFeatures.asStateFlow()
+
+    /** Changes the feature permissions for the paired PC. Returns false if they could not be saved. */
+    fun setPermissions(change: (PcPermissions) -> PcPermissions): Boolean {
+        val pc = currentPc() ?: return false
+        return trust.setPermissions(pc.id, change(pc.permissions))
+    }
 
     private var loop: Job? = null
     private var pairJob: Job? = null
@@ -244,7 +269,11 @@ class ConnectionManager(
     private enum class SessionEnd { Unpaired, PausedByPc, Local, Refused, Dropped }
 
     private suspend fun runSession(pc: TrustedPc, address: String, socket: javax.net.ssl.SSLSocket): SessionEnd {
-        val config = SessionConfig(localHello = hello(listOf(Capabilities.DEVICE_INFO, Capabilities.BATTERY)))
+        val config = SessionConfig(
+            localHello = hello(
+                listOf(Capabilities.DEVICE_INFO, Capabilities.BATTERY, Capabilities.FEATURES, Capabilities.NOTIFICATIONS, Capabilities.CLIPBOARD),
+            ),
+        )
         val active = ClientSession.start(socket, config)
         session = active
         val established = active.state.first { it !is SessionState.AwaitingHello }
@@ -258,9 +287,23 @@ class ConnectionManager(
                 active.peerUnpaired.first { it }
                 trust.remove(pc.id)
             }
+            val peerCaps = established.peer.capabilities
+            _peerSupportsFeatures.value = Capabilities.FEATURES in peerCaps
+            clipboard.attach(active, established.peer.deviceName)
+            val peerState = scope.launch { active.peerFeatures.collect { _peerFeatures.value = if (Capabilities.FEATURES in peerCaps) it else null } }
+            val features = scope.launch {
+                FeatureLink(active, pc.id, peerCaps, trust, notifications, clipboard) { _effective.value = it }.run()
+            }
             val reason = active.awaitClosed()
             reporter.cancel()
             unpairWatch.cancel()
+            features.cancel()
+            peerState.cancel()
+            features.join()
+            clipboard.detach(active)
+            _effective.value = PhoneEffective()
+            _peerFeatures.value = null
+            _peerSupportsFeatures.value = true
             session = null
             return when {
                 active.peerUnpaired.value -> SessionEnd.Unpaired
@@ -338,6 +381,8 @@ class ConnectionManager(
             }
             loop?.cancel()
             trust.remove(pc.id)
+            // Feature data of this PC goes with it.
+            clipboard.discardReceived()
             _link.value = LinkState.NotPaired
             stopService()
         }

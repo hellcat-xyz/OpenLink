@@ -41,6 +41,42 @@
             android:name=".connection.ConnectionService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+
+        <!-- Notification mirroring. Bound by Android only after the user grants notification
+             access in Settings; only the system can bind it (the permission below). -->
+        <service
+            android:name=".notifications.OpenLinkNotificationListener"
+            android:exported="true"
+            android:label="OpenLink"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- Share › OpenLink for plain text; the user reviews and sends it explicitly. One
+             instance in its own task: a later share reaches it through onNewIntent instead of
+             bringing back a screen that still shows the previous text. -->
+        <activity
+            android:name=".clipboard.ShareActivity"
+            android:exported="true"
+            android:label="Send to PC"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!-- Copy action of the "Text from your PC" notification. Not exported: only this app's
+             immutable PendingIntent reaches it. -->
+        <receiver
+            android:name=".clipboard.CopyReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

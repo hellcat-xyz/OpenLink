@@ -156,6 +156,14 @@ private fun statusOf(state: LinkState): Pair<String, Tone> = when (state) {
     is LinkState.IdentityUnavailable -> "Cannot connect" to Tone.DANGER
 }
 
+/** Feature rows on Home, each with a summary of its real state. */
+class HomeFeatures(
+    val notifications: String,
+    val clipboard: String,
+    val onNotifications: () -> Unit,
+    val onClipboard: () -> Unit,
+)
+
 @Composable
 fun HomeScreen(
     link: LinkState,
@@ -165,6 +173,7 @@ fun HomeScreen(
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     onManual: () -> Unit,
+    features: HomeFeatures? = null,
 ) {
     val permissions = rememberPermissionStates()
     ScreenScaffold(
@@ -221,7 +230,26 @@ fun HomeScreen(
                         RowDivider()
                         ListRow(title = "Address", subtitle = link.address, icon = HugeIcons.Router)
                         RowDivider()
-                        ListRow(title = "Shared with this PC", subtitle = "Device name, model, Android version, battery level and charging state", icon = HugeIcons.Battery)
+                        ListRow(title = "Always shared with this PC", subtitle = "Device name, model, Android version, battery level and charging state", icon = HugeIcons.Battery)
+                    }
+                }
+                if (features != null) {
+                    Section(title = "Features") {
+                        ListRow(
+                            title = "Notifications",
+                            subtitle = features.notifications,
+                            icon = HugeIcons.Notification,
+                            onClick = features.onNotifications,
+                            trailing = { Icon(HugeIcons.ArrowRight, null, tint = OpenLinkTheme.colors.textMuted) },
+                        )
+                        RowDivider()
+                        ListRow(
+                            title = "Clipboard",
+                            subtitle = features.clipboard,
+                            icon = HugeIcons.Clipboard,
+                            onClick = features.onClipboard,
+                            trailing = { Icon(HugeIcons.ArrowRight, null, tint = OpenLinkTheme.colors.textMuted) },
+                        )
                     }
                 }
                 when (link) {
