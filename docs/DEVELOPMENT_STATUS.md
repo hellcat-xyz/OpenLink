@@ -4,7 +4,7 @@ Single source of truth for progress, risks, open questions and recorded results.
 
 ## Current state
 
-- **Phase:** M4.3 (file transfer) implemented on `feat/m2-secure-connectivity`, after M4.1 + M4.2 (notifications and clipboard, verified on the owner's Galaxy A26). Checkpoints: transport `fc0af1d`, application integration and documentation: see "M4.3 checkpoints" below.
+- **Phase:** M4.3 (file transfer) implemented on `feat/m2-secure-connectivity`, after M4.1 + M4.2 (notifications and clipboard, verified on the owner's Galaxy A26). Checkpoints: transport `fc0af1d`, application integration `de3ecfe`.
 - **Next step:** owner checks file transfer on the Galaxy A26 over Wi-Fi (list below). M4.3 stops here; screen mirroring, SMS, calls and remote input are not started.
 
 ## M4.3 — File transfer (emulator and loopback verified; physical phone pending)
@@ -84,7 +84,7 @@ Resources (same runs): PC working set 74–79 MiB during 1 GiB transfers (75 MiB
 ### M4.3 checkpoints
 
 - `fc0af1d` feat(protocol,core): M4.3 file transfer protocol and engine
-- CHECKPOINT_APP
+- `de3ecfe` feat(desktop,android): M4.3 file transfer in both apps (application integration, end-to-end scenario, documentation)
 ## M4.1 + M4.2 — Notifications and clipboard (emulator verified; physical phone pending)
 
 ### Physical phone: first real connection (owner, reported at the start of M4)
