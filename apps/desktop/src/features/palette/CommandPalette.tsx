@@ -98,7 +98,7 @@ export function CommandPalette() {
                 icon={action.icon}
                 label={action.label}
                 keywords={action.keywords}
-                hint={action.hint}
+                {...(action.hint && /^Ctrl\+./.test(action.hint) ? { shortcut: action.hint.split("+") } : { hint: action.hint })}
                 onSelect={run(action.run)}
               />
             ))}

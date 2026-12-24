@@ -24,7 +24,14 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 code and resource shrinking (D-28). Libraries ship their own keep rules
+            // (kotlinx-serialization, CameraX, Compose); manifest components are kept by AAPT.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 

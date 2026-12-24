@@ -134,3 +134,34 @@
 .feature-summary-go {
   color: var(--text-muted);
 }
+
+/* One column width for the device, the actions and the summary, matching .device-details. */
+.overview {
+  max-width: 760px;
+}
+
+.overview-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.overview-section-title {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.overview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.overview-section + .feature-summary {
+  max-width: none;
+  margin-top: -10px;
+}

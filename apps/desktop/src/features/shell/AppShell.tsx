@@ -38,9 +38,10 @@ function useUnseen() {
 export function Logo({ size = 18 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className="logo">
-      <rect x="4.5" y="4.5" width="9" height="9" rx="2.6" fill="none" stroke="currentColor" strokeWidth="2" />
-      <rect x="10.5" y="10.5" width="9" height="9" rx="2.6" fill="none" stroke="currentColor" strokeWidth="2" />
-      <rect x="11.5" y="11.5" width="1" height="1" fill="var(--accent)" />
+      {/* A phone and a PC screen that overlap; the shared area is the link. */}
+      <rect x="8.9" y="7.8" width="3.7" height="8.9" fill="var(--accent)" />
+      <rect x="3" y="4.1" width="9.6" height="15.8" rx="2.3" fill="none" stroke="currentColor" strokeWidth="1.9" />
+      <rect x="8.9" y="7.8" width="12.1" height="8.9" rx="1.9" fill="none" stroke="currentColor" strokeWidth="1.9" />
     </svg>
   );
 }
@@ -157,7 +158,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           <SidebarStatus />
         </div>
       </aside>
-      <main className="content">{children}</main>
+      <main className="content">
+        {/* Keyed by view: each page enters with a short fade instead of popping in. */}
+        <div key={view} className="view-enter">
+          {children}
+        </div>
+      </main>
     </div>
   );
 }

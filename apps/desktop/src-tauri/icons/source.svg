@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <rect x="32" y="32" width="960" height="960" rx="216" fill="#16161A"/>
-  <rect x="452" y="452" width="120" height="120" rx="28" fill="#6D9AFF"/>
-  <rect x="236" y="236" width="336" height="336" rx="92" fill="none" stroke="#F4F4F5" stroke-width="76"/>
-  <rect x="452" y="452" width="336" height="336" rx="92" fill="none" stroke="#F4F4F5" stroke-width="76"/>
+  <!-- OpenLink mark: a phone and a PC screen that overlap; the shared area is the link. -->
+  <rect x="32" y="32" width="960" height="960" rx="224" fill="#16161A"/>
+  <rect x="420" y="380" width="116" height="280" fill="#6D9AFF"/>
+  <rect x="236" y="264" width="300" height="496" rx="72" fill="none" stroke="#F4F4F5" stroke-width="64"/>
+  <rect x="420" y="380" width="380" height="280" rx="60" fill="none" stroke="#F4F4F5" stroke-width="64"/>
 </svg>

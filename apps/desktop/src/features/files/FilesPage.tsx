@@ -1,7 +1,17 @@
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import type { IconSvgElement } from "@hugeicons/react";
 import {
+  ArrowDown02Icon,
+  ArrowUp02Icon,
   Cancel01Icon,
   Delete02Icon,
+  DocumentAttachmentIcon,
+  File01Icon,
+  FileZipIcon,
+  Image01Icon,
+  MusicNote01Icon,
+  Pdf01Icon,
+  Video01Icon,
   DragDropIcon,
   FileDownloadIcon,
   FileUploadIcon,
@@ -23,6 +33,20 @@ import { deviceFeatures, setPermissions, useFeatures } from "../../lib/features"
 import { files, formatBytes, formatEta, isActive, transferStatus, useFiles, type Transfer } from "../../lib/files";
 import { DeviceSwitcher, deviceLabel, useSelectedDevice } from "../shared/DeviceSwitcher";
 import "./files.css";
+
+const TYPE_ICONS: [RegExp, IconSvgElement][] = [
+  [/\.(jpe?g|png|gif|webp|heic|heif|bmp|svg|avif)$/i, Image01Icon],
+  [/\.(mp4|mkv|mov|webm|avi|3gp)$/i, Video01Icon],
+  [/\.(mp3|m4a|aac|flac|wav|ogg|opus)$/i, MusicNote01Icon],
+  [/\.(zip|7z|rar|tar|gz|xz|apk)$/i, FileZipIcon],
+  [/\.pdf$/i, Pdf01Icon],
+  [/\.(txt|md|csv|log|json|docx?|odt|rtf|xlsx?|pptx?)$/i, DocumentAttachmentIcon],
+];
+
+/** An icon chosen from the file name only; contents are never inspected. */
+function fileTypeIcon(name: string): IconSvgElement {
+  return TYPE_ICONS.find(([pattern]) => pattern.test(name))?.[1] ?? File01Icon;
+}
 
 /** Opens the native picker and offers the chosen files. Returns a message for a toast, or null. */
 export async function pickAndSend(device: DeviceView): Promise<string | null> {
@@ -47,11 +71,16 @@ const TransferRow = memo(function TransferRow({ t, peer }: { t: Transfer; peer: 
   const fraction = t.total > 0 ? Math.min(1, t.bytes / t.total) : t.status === "completed" ? 1 : 0;
   const tone = t.status === "completed" ? "success" : t.status === "stopped" && t.reason !== "cancelled" ? "danger" : isActive(t) ? "accent" : "muted";
   const canCancel = t.status === "waiting_for_peer" || t.status === "connecting" || t.status === "running";
+  // Every byte arrived but the transfer is not complete until the SHA-256 check passed.
+  const verifying = t.status === "running" && t.total > 0 && t.bytes >= t.total;
   const available = t.files.map((f, i) => ({ f, i })).filter(({ f }) => f.available);
   return (
     <div className="transfer-row" tabIndex={0} data-transfer={t.id} aria-label={`${title}, ${transferStatus(t, peer)}`}>
       <span className={`transfer-icon transfer-icon-${incoming ? "in" : "out"}`} aria-hidden="true">
-        <Icon icon={incoming ? FileDownloadIcon : FileUploadIcon} size={16} />
+        <Icon icon={t.files.length === 1 ? fileTypeIcon(t.files[0]?.name ?? "") : incoming ? FileDownloadIcon : FileUploadIcon} size={16} />
+        <span className="transfer-direction">
+          <Icon icon={incoming ? ArrowDown02Icon : ArrowUp02Icon} size={10} />
+        </span>
       </span>
       <div className="transfer-main">
         <div className="transfer-line">
@@ -64,7 +93,7 @@ const TransferRow = memo(function TransferRow({ t, peer }: { t: Transfer; peer: 
           <span className={`transfer-status transfer-status-${tone}`} role="status">
             {incoming ? `From ${peer}` : `To ${peer}`} · {transferStatus(t, peer)}
           </span>
-          {t.status === "running" ? (
+          {t.status === "running" && !verifying ? (
             <span className="tabular transfer-rate">
               {formatBytes(t.bytes)} of {formatBytes(t.total)}
               {t.speed_bps > 0 ? ` · ${formatBytes(t.speed_bps)}/s · ${formatEta((t.total - t.bytes) / t.speed_bps)}` : ""}
