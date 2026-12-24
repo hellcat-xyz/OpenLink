@@ -3,6 +3,8 @@ import {
   Add01Icon,
   ClipboardIcon,
   Copy01Icon,
+  FileUploadIcon,
+  Folder01Icon,
   HelpCircleIcon,
   Notification03Icon,
   NotificationOff01Icon,
@@ -16,6 +18,8 @@ import {
 import { app, navigate, updateSettings, useApp } from "../../lib/app";
 import { deviceFeatures, useFeatures } from "../../lib/features";
 import { sendCurrentClipboard } from "../clipboard/ClipboardPage";
+import { pickAndSend } from "../files/FilesPage";
+import { useFiles } from "../../lib/files";
 import { commands } from "../../lib/bindings";
 import { openPairing, useEngine } from "../../lib/engine";
 
@@ -40,6 +44,8 @@ export function usePaletteExtensions(): PaletteAction[] {
   const selectedId = useApp((s) => s.selectedDevice);
   const mutedUntil = useApp((s) => s.settings?.toasts_muted_until_ms ?? null);
   const featuresView = useFeatures((s) => s.view);
+  const transfers = useFiles((s) => s.view?.transfers);
+  const waitingFiles = (transfers ?? []).filter((t) => t.status === "awaiting_decision");
   const actions: PaletteAction[] = [];
   const list = devices ?? [];
   const device = list.find((d) => d.id === selectedId) ?? list.find((d) => d.connection === "connected") ?? list[0];
@@ -82,6 +88,9 @@ export function usePaletteExtensions(): PaletteAction[] {
   actions.push(
     { id: "open-notifications", group: "Navigate", icon: Notification03Icon, label: "Open Notifications", keywords: ["phone", "mirror"], hint: "Ctrl+3", run: () => navigate("notifications") },
     { id: "open-clipboard", group: "Navigate", icon: ClipboardIcon, label: "Open Clipboard", keywords: ["copy", "paste", "text"], hint: "Ctrl+4", run: () => navigate("clipboard") },
+    { id: "open-files", group: "Navigate", icon: Folder01Icon, label: "Open Files", keywords: ["transfer", "send", "receive", "download"], hint: "Ctrl+5", run: () => navigate("files") },
+    { id: "open-download-folder", group: "Files", icon: Folder01Icon, label: "Open download folder", keywords: ["received", "explorer", "folder"], run: () => commands.openDownloadFolder() },
+    { id: "file-settings", group: "Settings", icon: Settings02Icon, label: "Open file transfer settings", keywords: ["download", "folder", "location", "files"], run: () => navigate("settings", "files") },
     { id: "notification-settings", group: "Settings", icon: Settings02Icon, label: "Open notification settings", keywords: ["toast", "preview", "mute"], run: () => navigate("settings", "notifications") },
     { id: "clipboard-settings", group: "Settings", icon: Settings02Icon, label: "Open clipboard settings", keywords: ["history", "automatic"], run: () => navigate("settings", "clipboard") },
     { id: "feature-permissions", group: "Settings", icon: SecurityCheckIcon, label: "Open feature permissions", keywords: ["allow", "privacy", "phone"], run: () => navigate("settings", "notifications") },
@@ -122,6 +131,30 @@ export function usePaletteExtensions(): PaletteAction[] {
         },
       },
     );
+  }
+  if (device && f?.effective.files_to_peer && device.connection === "connected") {
+    actions.push({
+      id: "send-files",
+      group: "Files",
+      icon: FileUploadIcon,
+      label: `Send files to ${device.display_name}`,
+      keywords: ["upload", "transfer", "share", "file"],
+      hint: "Ctrl+O",
+      run: async () => {
+        navigate("files");
+        await pickAndSend(device);
+      },
+    });
+  }
+  if (waitingFiles.length > 0) {
+    actions.push({
+      id: "review-files",
+      group: "Files",
+      icon: Folder01Icon,
+      label: `Review ${waitingFiles.length} incoming ${waitingFiles.length === 1 ? "transfer" : "transfers"}`,
+      keywords: ["accept", "decline", "incoming"],
+      run: () => navigate("files"),
+    });
   }
   const received = featuresView?.clipboard.find((c) => c.direction === "incoming" && c.has_text);
   if (received) {

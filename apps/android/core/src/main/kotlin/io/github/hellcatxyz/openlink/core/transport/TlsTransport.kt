@@ -42,6 +42,9 @@ public object Fingerprints {
 public object Alpn {
     public const val TRUSTED: String = "openlink/1"
     public const val PAIRING: String = "openlink-pair/1"
+
+    /** File-transfer data connections (§11.7.3). */
+    public const val FILE: String = "openlink-file/1"
 }
 
 /** The PC presented a certificate other than the pinned one. */

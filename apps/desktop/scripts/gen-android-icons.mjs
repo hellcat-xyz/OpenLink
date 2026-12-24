@@ -41,6 +41,11 @@ const NAMES = {
   NotificationOff: "NotificationOff01Icon",
   Apps: "GridIcon",
   Share: "ArrowDataTransferHorizontalIcon",
+  Folder: "Folder01Icon",
+  File: "File01Icon",
+  Upload: "Upload01Icon",
+  Download: "Download01Icon",
+  Open: "LinkSquare02Icon",
 };
 
 const num = (v) => Number(v ?? 0);

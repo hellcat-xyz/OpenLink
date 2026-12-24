@@ -72,6 +72,32 @@
             </intent-filter>
         </activity>
 
+        <!-- Share › Send files to PC: one or more files as content URIs; the user confirms. -->
+        <activity
+            android:name=".files.FileShareActivity"
+            android:exported="true"
+            android:label="Send files to PC"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- Accept and Decline of the incoming-files notification. Not exported. -->
+        <receiver
+            android:name=".files.FileActionReceiver"
+            android:exported="false" />
+
         <!-- Copy action of the "Text from your PC" notification. Not exported: only this app's
              immutable PendingIntent reaches it. -->
         <receiver

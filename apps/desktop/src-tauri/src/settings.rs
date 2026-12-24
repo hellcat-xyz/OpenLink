@@ -45,6 +45,9 @@ pub struct Settings {
     pub clipboard_history_limit: u32,
     /// Write text from the phone to the Windows clipboard without asking.
     pub clipboard_auto_apply: bool,
+    /// Folder for received files; none means Downloads\OpenLink. Changed only through the
+    /// folder picker (`choose_download_folder`), never from text sent by the web view.
+    pub download_dir: Option<String>,
 }
 
 impl Default for Settings {
@@ -60,6 +63,7 @@ impl Default for Settings {
             clipboard_history: false,
             clipboard_history_limit: 20,
             clipboard_auto_apply: false,
+            download_dir: None,
         }
     }
 }

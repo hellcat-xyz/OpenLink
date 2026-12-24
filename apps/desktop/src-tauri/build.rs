@@ -28,6 +28,17 @@ fn main() {
             "get_clipboard_text",
             "copy_clipboard_item",
             "delete_clipboard_items",
+            "get_files",
+            "pick_files_to_send",
+            "send_dropped_files",
+            "discard_dropped_files",
+            "respond_file_offer",
+            "cancel_file_transfer",
+            "clear_file_transfers",
+            "open_transferred_file",
+            "reveal_transferred_file",
+            "open_download_folder",
+            "choose_download_folder",
         ]));
     if let Err(error) = tauri_build::try_build(attributes) {
         println!("cargo::error={error}");

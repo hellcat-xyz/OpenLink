@@ -3,6 +3,7 @@ import type { IconSvgElement } from "@hugeicons/react";
 import {
   ClipboardIcon,
   DashboardSquare01Icon,
+  Folder01Icon,
   Notification03Icon,
   Search01Icon,
   Settings02Icon,
@@ -12,6 +13,7 @@ import { Icon, Kbd } from "../../components/primitives";
 import { navigate, setPaletteOpen, useApp, type View } from "../../lib/app";
 import { openPairing } from "../../lib/engine";
 import { useFeatures } from "../../lib/features";
+import { useFiles } from "../../lib/files";
 import { SidebarStatus } from "./SidebarStatus";
 import "./shell.css";
 
@@ -20,7 +22,13 @@ const NAV: { view: View; label: string; icon: IconSvgElement; shortcut: string[]
   { view: "devices", label: "Devices", icon: SmartPhone01Icon, shortcut: ["Ctrl", "2"] },
   { view: "notifications", label: "Notifications", icon: Notification03Icon, shortcut: ["Ctrl", "3"] },
   { view: "clipboard", label: "Clipboard", icon: ClipboardIcon, shortcut: ["Ctrl", "4"] },
+  { view: "files", label: "Files", icon: Folder01Icon, shortcut: ["Ctrl", "5"] },
 ];
+
+/** Incoming file offers waiting for this PC's user. */
+function useWaitingFiles() {
+  return useFiles((s) => s.view?.transfers.filter((t) => t.status === "awaiting_decision").length ?? 0);
+}
 
 /** Current notifications not yet seen on this PC, across devices. Real state only. */
 function useUnseen() {
@@ -71,7 +79,7 @@ function NavItem({
   );
 }
 
-/** Ctrl+1 to Ctrl+4 switch views, Ctrl+, opens settings, Ctrl+K opens the palette. */
+/** Ctrl+1 to Ctrl+5 switch views, Ctrl+, opens settings, Ctrl+K opens the palette. */
 function useGlobalShortcuts() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -92,6 +100,9 @@ function useGlobalShortcuts() {
       } else if (key === "4") {
         event.preventDefault();
         navigate("clipboard");
+      } else if (key === "5") {
+        event.preventDefault();
+        navigate("files");
       } else if (key === ",") {
         event.preventDefault();
         navigate("settings");
@@ -108,6 +119,7 @@ function useGlobalShortcuts() {
 export function AppShell({ children }: { children: ReactNode }) {
   const view = useApp((state) => state.view);
   const unseen = useUnseen();
+  const waitingFiles = useWaitingFiles();
   useGlobalShortcuts();
   return (
     <div className="shell">
@@ -127,7 +139,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               key={item.view}
               {...item}
               active={view === item.view}
-              badge={item.view === "notifications" ? unseen : undefined}
+              badge={item.view === "notifications" ? unseen : item.view === "files" ? waitingFiles : undefined}
             />
           ))}
         </nav>

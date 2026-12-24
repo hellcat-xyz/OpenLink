@@ -30,6 +30,10 @@ pub struct PermissionsView {
     pub clipboard_send: bool,
     /// Send copies automatically (one device at most).
     pub clipboard_auto_send: bool,
+    /// Accept file offers from the phone (each one still needs approval).
+    pub files_receive: bool,
+    /// Allow sending files to the phone.
+    pub files_send: bool,
 }
 
 impl From<DevicePermissions> for PermissionsView {
@@ -40,6 +44,8 @@ impl From<DevicePermissions> for PermissionsView {
             clipboard_receive: p.clipboard_receive,
             clipboard_send: p.clipboard_send,
             clipboard_auto_send: p.clipboard_auto_send,
+            files_receive: p.files_receive,
+            files_send: p.files_send,
         }
     }
 }
@@ -52,6 +58,8 @@ impl From<PermissionsView> for DevicePermissions {
             clipboard_receive: p.clipboard_receive,
             clipboard_send: p.clipboard_send,
             clipboard_auto_send: p.clipboard_auto_send,
+            files_receive: p.files_receive,
+            files_send: p.files_send,
         }
     }
 }
@@ -67,6 +75,10 @@ pub struct PeerFeaturesView {
     pub clipboard_send: bool,
     /// Accepts clipboard text.
     pub clipboard_receive: bool,
+    /// Offers files.
+    pub files_send: bool,
+    /// Accepts file offers.
+    pub files_receive: bool,
     /// `granted`, `not_granted`, `disconnected`, `unknown`, or none.
     pub notification_access: Option<String>,
 }
@@ -82,6 +94,10 @@ pub struct EffectiveView {
     pub clipboard_to_peer: bool,
     /// Text from the phone is accepted.
     pub clipboard_from_peer: bool,
+    /// Files can be offered to the phone.
+    pub files_to_peer: bool,
+    /// File offers from the phone are accepted.
+    pub files_from_peer: bool,
 }
 
 /// Remote dismissal state.
@@ -153,6 +169,8 @@ pub struct DeviceFeaturesView {
     pub supports_notifications: bool,
     /// The phone's app supports clipboard sharing.
     pub supports_clipboard: bool,
+    /// The phone's app supports file transfer.
+    pub supports_files: bool,
     /// The phone's policy, once received.
     pub peer: Option<PeerFeaturesView>,
     /// In effect now.
@@ -226,11 +244,14 @@ pub fn from_snapshot(s: &FeaturesSnapshot) -> FeaturesView {
                 connected: d.connected,
                 supports_notifications: d.support.notifications,
                 supports_clipboard: d.support.clipboard,
+                supports_files: d.support.files,
                 peer: d.peer.map(|p| PeerFeaturesView {
                     notifications_send: p.notifications_send,
                     dismiss_receive: p.dismiss_receive,
                     clipboard_send: p.clipboard_send,
                     clipboard_receive: p.clipboard_receive,
+                    files_send: p.files_send,
+                    files_receive: p.files_receive,
                     notification_access: p.notification_access.map(access),
                 }),
                 effective: EffectiveView {
@@ -238,6 +259,8 @@ pub fn from_snapshot(s: &FeaturesSnapshot) -> FeaturesView {
                     dismiss: d.effective.dismiss,
                     clipboard_to_peer: d.effective.clipboard_to_peer,
                     clipboard_from_peer: d.effective.clipboard_from_peer,
+                    files_to_peer: d.effective.files_to_peer,
+                    files_from_peer: d.effective.files_from_peer,
                 },
                 synced: d.synced,
                 unseen: d.unseen,

@@ -277,6 +277,37 @@ public sealed interface Message {
             require(isOpaqueId(transfer)) { "transfer" }
         }
     }
+
+    /** Both directions (§11.7.1). [token] only PC to phone. */
+    public data class FileOffer(val transfer: String, val files: List<OfferedFile>, val token: String? = null) : Message {
+        override val typeName: String get() = "file_offer"
+
+        init {
+            require(isKey16(transfer)) { "transfer" }
+            require(files.size in 1..FileLimits.MAX_FILES) { "files" }
+            require(files.fold(0L) { a, f -> Math.addExact(a, f.size) } <= FeatureLimits.MAX_SAFE_INTEGER) { "size" }
+            require(token == null || isKey16(token)) { "token" }
+        }
+    }
+
+    /** Both directions (§11.7.1). [token] when the PC accepts a phone offer. */
+    public data class FileResponse(val transfer: String, val accepted: Boolean, val reason: FileRejectReason? = null, val token: String? = null) : Message {
+        override val typeName: String get() = "file_response"
+
+        init {
+            require(isKey16(transfer)) { "transfer" }
+            require(token == null || isKey16(token)) { "token" }
+        }
+    }
+
+    /** Both directions (§11.7.2). */
+    public data class FileCancel(val transfer: String, val reason: FileCancelReason) : Message {
+        override val typeName: String get() = "file_cancel"
+
+        init {
+            require(isKey16(transfer)) { "transfer" }
+        }
+    }
 }
 
 /** The capability a feature message belongs to, or `null` for core messages (§11). */
@@ -290,6 +321,7 @@ public val Message.capability: String?
         is Message.NotificationDismissResult,
         -> Capabilities.NOTIFICATIONS
         is Message.ClipboardText, is Message.ClipboardAck -> Capabilities.CLIPBOARD
+        is Message.FileOffer, is Message.FileResponse, is Message.FileCancel -> Capabilities.FILES
         else -> null
     }
 
@@ -300,6 +332,7 @@ public object Capabilities {
     public const val FEATURES: String = "features"
     public const val NOTIFICATIONS: String = "notifications"
     public const val CLIPBOARD: String = "clipboard"
+    public const val FILES: String = "files"
 }
 
 /** `pair_rejected.reason`. Unknown values decode as [INTERNAL]. */

@@ -160,8 +160,10 @@ private fun statusOf(state: LinkState): Pair<String, Tone> = when (state) {
 class HomeFeatures(
     val notifications: String,
     val clipboard: String,
+    val files: String,
     val onNotifications: () -> Unit,
     val onClipboard: () -> Unit,
+    val onFiles: () -> Unit,
 )
 
 @Composable
@@ -248,6 +250,14 @@ fun HomeScreen(
                             subtitle = features.clipboard,
                             icon = HugeIcons.Clipboard,
                             onClick = features.onClipboard,
+                            trailing = { Icon(HugeIcons.ArrowRight, null, tint = OpenLinkTheme.colors.textMuted) },
+                        )
+                        RowDivider()
+                        ListRow(
+                            title = "Files",
+                            subtitle = features.files,
+                            icon = HugeIcons.Folder,
+                            onClick = features.onFiles,
                             trailing = { Icon(HugeIcons.ArrowRight, null, tint = OpenLinkTheme.colors.textMuted) },
                         )
                     }

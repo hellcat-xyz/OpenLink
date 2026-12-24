@@ -46,6 +46,8 @@ function handleUiRequest(request: string) {
     void openPairing();
   } else if (request === "clipboard") {
     navigate("clipboard");
+  } else if (request === "files") {
+    navigate("files");
   } else if (request === "notifications" || request.startsWith("notifications:")) {
     const [, device, key] = request.split(":");
     app.set(device ? { selectedDevice: device, focusNotification: key ?? null } : {});

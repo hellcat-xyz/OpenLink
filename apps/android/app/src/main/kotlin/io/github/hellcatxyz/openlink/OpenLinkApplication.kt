@@ -22,6 +22,8 @@ class OpenLinkApplication : Application() {
         private set
     lateinit var clipboard: ClipboardShare
         private set
+    lateinit var files: io.github.hellcatxyz.openlink.files.FileTransfers
+        private set
 
     /** This phone's identity, or null if Keystore failed (see [identityError]). */
     var identity: Identity? = null
@@ -36,10 +38,11 @@ class OpenLinkApplication : Application() {
         trust = TrustRepository(this)
         notifications = NotificationHub(this, preferences)
         clipboard = ClipboardShare(this, trust)
+        files = io.github.hellcatxyz.openlink.files.FileTransfers(this)
         when (val result = KeystoreIdentity.loadOrCreate()) {
             is IdentityResult.Ready -> identity = result.identity
             is IdentityResult.Unavailable -> identityError = result.reason
         }
-        connections = ConnectionManager(this, trust, { identity }, identityError, notifications, clipboard)
+        connections = ConnectionManager(this, trust, { identity }, identityError, notifications, clipboard, files)
     }
 }

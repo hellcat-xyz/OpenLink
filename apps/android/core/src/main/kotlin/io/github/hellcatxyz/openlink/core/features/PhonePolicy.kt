@@ -10,6 +10,8 @@ public data class PhonePermissions(
     val allowDismiss: Boolean = false,
     val clipboardSend: Boolean = false,
     val clipboardReceive: Boolean = false,
+    val filesSend: Boolean = false,
+    val filesReceive: Boolean = false,
 )
 
 /** Access in effect for one session (specification §11.4). */
@@ -18,6 +20,8 @@ public data class PhoneEffective(
     val dismiss: Boolean = false,
     val clipboardToPc: Boolean = false,
     val clipboardFromPc: Boolean = false,
+    val filesToPc: Boolean = false,
+    val filesFromPc: Boolean = false,
 )
 
 /** The phone's `feature_state` for its PC. Notifications are sent only with granted listener access. */
@@ -30,6 +34,8 @@ public fun localFeatureState(permissions: PhonePermissions, access: Notification
         dismissReceive = share && permissions.allowDismiss,
         clipboardSend = permissions.clipboardSend,
         clipboardReceive = permissions.clipboardReceive,
+        filesSend = permissions.filesSend,
+        filesReceive = permissions.filesReceive,
         notificationAccess = access,
     )
 }
@@ -42,11 +48,14 @@ public fun phoneEffective(local: FeatureState, peerCapabilities: List<String>, p
     if (peer == null || Capabilities.FEATURES !in peerCapabilities) return PhoneEffective()
     val notificationsSupported = Capabilities.NOTIFICATIONS in peerCapabilities
     val clipboardSupported = Capabilities.CLIPBOARD in peerCapabilities
+    val filesSupported = Capabilities.FILES in peerCapabilities
     val notifications = notificationsSupported && local.notificationsSend && peer.notificationsReceive
     return PhoneEffective(
         notifications = notifications,
         dismiss = notifications && local.dismissReceive && peer.dismissSend,
         clipboardToPc = clipboardSupported && local.clipboardSend && peer.clipboardReceive,
         clipboardFromPc = clipboardSupported && local.clipboardReceive && peer.clipboardSend,
+        filesToPc = filesSupported && local.filesSend && peer.filesReceive,
+        filesFromPc = filesSupported && local.filesReceive && peer.filesSend,
     )
 }

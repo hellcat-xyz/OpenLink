@@ -32,6 +32,7 @@ windows-native-keyring-store = "1.1.0"
 qrcode = { version = "0.15.0", default-features = false }
 zeroize = "1.9"
 base64 = "0.23"
+tauri-plugin-dialog = "2.9.0"
 
 # Windows APIs already in the dependency tree through Tauri (same versions): WinRT toasts and
 # the Win32 clipboard listener. Used only by toast.rs and clipboard_win.rs (D-25).

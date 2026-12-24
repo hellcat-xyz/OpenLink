@@ -35,6 +35,7 @@ class FeatureLink(
     private val trust: TrustRepository,
     private val hub: NotificationHub,
     private val clipboard: ClipboardShare,
+    private val files: io.github.hellcatxyz.openlink.files.FileTransfers,
     private val onEffective: (PhoneEffective) -> Unit,
 ) {
     private val mutex = Mutex()
@@ -60,6 +61,7 @@ class FeatureLink(
             hub.deactivate()
         }
         clipboard.update(next)
+        files.update(next)
     }
 
     suspend fun run() = coroutineScope {
@@ -92,6 +94,7 @@ class FeatureLink(
                     }
                     is Message.ClipboardText -> clipboard.onIncoming(session, m)
                     is Message.ClipboardAck -> clipboard.onAck(m)
+                    is Message.FileOffer, is Message.FileResponse, is Message.FileCancel -> files.onMessage(m)
                     else -> Unit
                 }
             }

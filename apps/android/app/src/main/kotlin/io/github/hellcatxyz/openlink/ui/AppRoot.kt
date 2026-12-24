@@ -41,7 +41,7 @@ import io.github.hellcatxyz.openlink.ui.theme.OpenLinkTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Destinations. Home is the root; the others are pushed on top of it. */
-enum class Route { HOME, SCANNER, PAIRING, MANUAL, SETTINGS, PERMISSIONS, NOTIFICATIONS, CLIPBOARD }
+enum class Route { HOME, SCANNER, PAIRING, MANUAL, SETTINGS, PERMISSIONS, NOTIFICATIONS, CLIPBOARD, FILES }
 
 class Navigator(initial: List<Route>) {
     val stack = mutableStateListOf<Route>().apply { addAll(initial) }
@@ -79,6 +79,7 @@ fun AppRoot(app: OpenLinkApplication, requestedRoute: MutableStateFlow<Route?> =
     val effective by app.connections.effective.collectAsStateWithLifecycle()
     val received by app.clipboard.received.collectAsStateWithLifecycle()
     val mirrored by app.notifications.mirrored.collectAsStateWithLifecycle()
+    val transfers by app.files.transfers.collectAsStateWithLifecycle()
     LaunchedEffect(requested, onboarded) {
         val route = requested ?: return@LaunchedEffect
         if (onboarded && pcs.isNotEmpty()) navigator.push(route)
@@ -131,8 +132,16 @@ fun AppRoot(app: OpenLinkApplication, requestedRoute: MutableStateFlow<Route?> =
                             pcs.firstOrNull()?.permissions?.let { it.clipboardSend || it.clipboardReceive } == true -> "On, not active right now"
                             else -> "Off"
                         },
+                        files = when {
+                            transfers.any { it.phase == io.github.hellcatxyz.openlink.files.Phase.AWAITING_DECISION } -> "Files from the PC are waiting"
+                            transfers.any { it.phase == io.github.hellcatxyz.openlink.files.Phase.RUNNING } -> "Transferring"
+                            effective.filesToPc || effective.filesFromPc -> "Ready"
+                            pcs.firstOrNull()?.permissions?.let { it.filesSend || it.filesReceive } == true -> "On, not active right now"
+                            else -> "Off"
+                        },
                         onNotifications = { navigator.push(Route.NOTIFICATIONS) },
                         onClipboard = { navigator.push(Route.CLIPBOARD) },
+                        onFiles = { navigator.push(Route.FILES) },
                     ),
                 )
                 Route.SCANNER -> ScannerScreen(
@@ -197,6 +206,7 @@ fun AppRoot(app: OpenLinkApplication, requestedRoute: MutableStateFlow<Route?> =
                 Route.PERMISSIONS -> PermissionsScreen(onBack = { navigator.pop() })
                 Route.NOTIFICATIONS -> NotificationsScreen(app, onBack = { navigator.pop() })
                 Route.CLIPBOARD -> ClipboardScreen(app, onBack = { navigator.pop() })
+                Route.FILES -> io.github.hellcatxyz.openlink.ui.screens.FilesScreen(app, onBack = { navigator.pop() })
             }
         }
         if (confirmForget) {

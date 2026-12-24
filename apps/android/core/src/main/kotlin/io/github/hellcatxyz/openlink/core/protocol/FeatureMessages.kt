@@ -50,6 +50,9 @@ public data class FeatureState(
     val dismissReceive: Boolean = false,
     val clipboardSend: Boolean = false,
     val clipboardReceive: Boolean = false,
+    /** §11.7; optional on the wire (absent = false), always encoded. */
+    val filesSend: Boolean = false,
+    val filesReceive: Boolean = false,
     val notificationAccess: NotificationAccess? = null,
 )
 

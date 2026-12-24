@@ -53,7 +53,9 @@ pub async fn set_settings(
     backend: State<'_, crate::backend::Backend>,
     settings: Settings,
 ) -> Result<Settings, String> {
-    let settings = settings.normalized();
+    let mut settings = settings.normalized();
+    // The download folder changes only through the native folder picker.
+    settings.download_dir = state.settings().download_dir;
     state
         .update_settings(settings.clone())
         .map_err(|error| format!("Preferences could not be saved: {error}"))?;

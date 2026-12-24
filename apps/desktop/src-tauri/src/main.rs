@@ -8,6 +8,7 @@ mod commands;
 mod feature_bridge;
 mod feature_commands;
 mod features_view;
+mod files;
 mod keystore;
 mod settings;
 mod toast;
@@ -74,9 +75,22 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             feature_commands::get_clipboard_text,
             feature_commands::copy_clipboard_item,
             feature_commands::delete_clipboard_items,
+            files::get_files,
+            files::pick_files_to_send,
+            files::send_dropped_files,
+            files::discard_dropped_files,
+            files::respond_file_offer,
+            files::cancel_file_transfer,
+            files::clear_file_transfers,
+            files::open_transferred_file,
+            files::reveal_transferred_file,
+            files::open_download_folder,
+            files::choose_download_folder,
         ])
         .typ::<view::EngineView>()
         .typ::<features_view::FeaturesView>()
+        .typ::<files::FilesView>()
+        .typ::<files::DroppedFiles>()
 }
 
 /// Applies a theme preference to the native window frame. The web content follows through
@@ -140,6 +154,9 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             commands::show_main_window(app);
         }))
+        // Native file and folder pickers, used only from Rust commands; the web view has no
+        // dialog or filesystem permission.
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(specta.invoke_handler())
         .setup(move |app| {
             specta.mount_events(app)?;
@@ -154,6 +171,7 @@ fn main() {
                 quitting: AtomicBool::new(false),
             });
             app.manage(backend::Backend::new(commands::computer_name()));
+            app.manage(files::DropStore::default());
             let handle = app.handle().clone();
             apply_theme(&handle, theme);
             tray::create(&handle)?;
@@ -164,6 +182,10 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if let WindowEvent::DragDrop(drop) = event {
+                files::on_drag_drop(window.app_handle(), drop);
+                return;
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle();
                 let Some(state) = app.try_state::<AppState>() else {

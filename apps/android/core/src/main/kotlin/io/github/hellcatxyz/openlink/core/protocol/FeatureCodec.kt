@@ -42,7 +42,40 @@ internal object FeatureCodec {
             val reason = it.optionalString("reason")?.bounded(Limits.KIND_LEN, "reason")
             Message.ClipboardAck(it.opaque("transfer"), ClipStatus.fromWire(status), reason?.let(ClipReason::fromWire))
         }
+        "file_offer" -> decodeFileOffer(objectOrEmpty(body))
+        "file_response" -> objectOrEmpty(body).let {
+            val reason = it.optionalString("reason")?.bounded(Limits.KIND_LEN, "reason")
+            Message.FileResponse(it.key("transfer"), it.requiredBoolean("accepted"), reason?.let(FileRejectReason::fromWire), it.optionalKey("token"))
+        }
+        "file_cancel" -> objectOrEmpty(body).let {
+            val reason = it.requiredString("reason").bounded(Limits.KIND_LEN, "reason")
+            Message.FileCancel(it.key("transfer"), FileCancelReason.fromWire(reason))
+        }
         else -> null
+    }
+
+    private fun JsonObject.key(name: String): String = requiredString(name).also { if (!isKey16(it)) bodyError(name) }
+
+    private fun JsonObject.optionalKey(name: String): String? = if (containsKey(name)) key(name) else null
+
+    private fun JsonObject.optionalBoolean(name: String): Boolean = if (containsKey(name)) requiredBoolean(name) else false
+
+    private fun decodeFileOffer(obj: JsonObject): Message.FileOffer {
+        val transfer = obj.key("transfer")
+        val items = (obj["files"] as? JsonArray)?.takeIf { it.size in 1..FileLimits.MAX_FILES } ?: bodyError("files")
+        val files = items.map { item ->
+            val o = item as? JsonObject ?: bodyError("files")
+            OfferedFile(
+                name = o.requiredString("name").bounded(1..FileLimits.MAX_NAME_LEN, "name"),
+                size = o.requiredInteger("size", 0..FeatureLimits.MAX_SAFE_INTEGER),
+            )
+        }
+        var total = 0L
+        for (f in files) {
+            total += f.size
+            if (total > FeatureLimits.MAX_SAFE_INTEGER) bodyError("size")
+        }
+        return Message.FileOffer(transfer, files, obj.optionalKey("token"))
     }
 
     private fun JsonObject.opaque(key: String): String = requiredString(key).also { if (!isOpaqueId(it)) bodyError(key) }
@@ -59,6 +92,8 @@ internal object FeatureCodec {
                 dismissReceive = obj.requiredBoolean("dismiss_receive"),
                 clipboardSend = obj.requiredBoolean("clipboard_send"),
                 clipboardReceive = obj.requiredBoolean("clipboard_receive"),
+                filesSend = obj.optionalBoolean("files_send"),
+                filesReceive = obj.optionalBoolean("files_receive"),
                 notificationAccess = access?.let(NotificationAccess::fromWire),
             ),
         )
@@ -156,6 +191,8 @@ internal object FeatureCodec {
             put("dismiss_receive", s.dismissReceive)
             put("clipboard_send", s.clipboardSend)
             put("clipboard_receive", s.clipboardReceive)
+            put("files_send", s.filesSend)
+            put("files_receive", s.filesReceive)
             s.notificationAccess?.let { put("notification_access", it.wire) }
         }
         Message.NotificationSnapshotRequest -> null
@@ -198,6 +235,21 @@ internal object FeatureCodec {
             put("transfer", m.transfer)
             put("status", m.status.wire)
             m.reason?.let { put("reason", it.wire) }
+        }
+        is Message.FileOffer -> buildJsonObject {
+            put("transfer", m.transfer)
+            put("files", buildJsonArray { m.files.forEach { f -> add(buildJsonObject { put("name", f.name); put("size", f.size) }) } })
+            m.token?.let { put("token", it) }
+        }
+        is Message.FileResponse -> buildJsonObject {
+            put("transfer", m.transfer)
+            put("accepted", m.accepted)
+            m.reason?.let { put("reason", it.wire) }
+            m.token?.let { put("token", it) }
+        }
+        is Message.FileCancel -> buildJsonObject {
+            put("transfer", m.transfer)
+            put("reason", m.reason.wire)
         }
         else -> null
     }

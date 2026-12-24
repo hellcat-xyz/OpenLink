@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-open-transferred-file"
+description = "Enables the open_transferred_file command without any pre-configured scope."
+commands.allow = ["open_transferred_file"]
+
+[[permission]]
+identifier = "deny-open-transferred-file"
+description = "Denies the open_transferred_file command without any pre-configured scope."
+commands.deny = ["open_transferred_file"]

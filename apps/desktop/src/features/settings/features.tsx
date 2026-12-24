@@ -6,7 +6,8 @@ import { updateSettings, useApp } from "../../lib/app";
 import { useEngine, type DeviceView } from "../../lib/engine";
 import { deviceLabel } from "../shared/DeviceSwitcher";
 import { setPermissions, useFeatures, type Permissions } from "../../lib/features";
-import type { Settings_Serialize } from "../../lib/bindings";
+import { commands, type Settings_Serialize } from "../../lib/bindings";
+import { useFiles } from "../../lib/files";
 import type { SettingsItem } from "./items";
 
 function useSaveSettings() {
@@ -276,6 +277,58 @@ function ClipboardPcRows() {
   );
 }
 
+function FileDevices() {
+  const devices = useEngine((s) => s.view?.devices ?? []);
+  if (devices.length === 0) return <NoDevices />;
+  return (
+    <>
+      {devices.map((device) => (
+        <div key={device.id} className="settings-device">
+          <SettingsRow label={deviceLabel(device, devices)} description="Off for a new phone. The phone has its own switches too." />
+          <PermissionToggle device={device} field="files_send" label="Send files to this phone" description="Each transfer still needs approval on the phone." />
+          <PermissionToggle
+            device={device}
+            field="files_receive"
+            label="Receive files from this phone"
+            description="Each transfer waits for you to accept it. Files are kept only if their SHA-256 matches."
+          />
+        </div>
+      ))}
+    </>
+  );
+}
+
+function DownloadFolderRow() {
+  const dir = useFiles((s) => s.view?.download_dir ?? null);
+  const toast = useToast();
+  const fail = (title: string) => (e: unknown) => toast({ title, description: String(e), tone: "danger" });
+  return (
+    <SettingsRow
+      label="Download folder"
+      description={dir ?? "Downloads\\OpenLink"}
+      control={
+        <>
+          <Button size="sm" onClick={() => void commands.openDownloadFolder().catch(fail("Folder not opened"))}>
+            Open
+          </Button>
+          <Button size="sm" onClick={() => void commands.chooseDownloadFolder().catch(fail("Folder not changed"))}>
+            Change…
+          </Button>
+        </>
+      }
+    />
+  );
+}
+
+function FileSafetyRow() {
+  return (
+    <SettingsRow
+      label="Safety"
+      description="Names from the phone are cleaned before use, existing files are never overwritten (a number is added), incomplete or corrupted files are deleted, and OpenLink never opens programs or scripts it received. Interrupted transfers are not resumed."
+    />
+  );
+}
+
 function AndroidLimitRow() {
   return (
     <SettingsRow
@@ -333,5 +386,29 @@ export const featureItems: SettingsItem[] = [
     label: "Android clipboard limits",
     keywords: "android background clipboard restriction",
     Render: AndroidLimitRow,
+  },
+  {
+    id: "file-devices",
+    section: "files",
+    group: "Phones",
+    label: "File transfer",
+    keywords: "files send receive transfer permission",
+    Render: FileDevices,
+  },
+  {
+    id: "file-folder",
+    section: "files",
+    group: "This PC",
+    label: "Download folder",
+    keywords: "download folder location received files",
+    Render: DownloadFolderRow,
+  },
+  {
+    id: "file-safety",
+    section: "files",
+    group: "This PC",
+    label: "Safety",
+    keywords: "overwrite integrity sha-256 executable",
+    Render: FileSafetyRow,
   },
 ];

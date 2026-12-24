@@ -25,6 +25,13 @@ Development version 0.1.0. Not production-ready. What works today:
   is copied automatically if you enable it); optional automatic sending of Windows copies to one
   phone; optional in-memory history, cleared when OpenLink exits. On the phone: paste in
   OpenLink, Share › OpenLink from other apps, a "Text from your PC" notification with Copy.
+- **Files** (off by default, per phone and direction): send files of any size in both
+  directions over their own encrypted connection; every incoming transfer waits for approval;
+  each file is checked with SHA-256 and kept only if it matches; existing files are never
+  overwritten. On Windows: Files page with drag and drop, file picker, progress, speed and time
+  left, Open and Show in folder, a choosable download folder (default `Downloads\OpenLink`). On
+  the phone: Files screen, Share › Send files to PC, files saved to `Download/OpenLink`.
+  Interrupted transfers are not resumed.
 - Windows: tray icon, close to tray, start in the tray, dark/light/system theme, Ctrl+K palette.
 - Android: a `connectedDevice` foreground service with a status notification.
 
@@ -37,7 +44,7 @@ while OpenLink is open". Sending from the PC to the phone works in the backgroun
 turn on notification access for an APK installed outside an app store. Open Settings › Apps ›
 OpenLink, tap ⋮ › Allow restricted settings, confirm, then turn on notification access again.
 
-Not implemented yet: file transfer, notification replies and everything else on the roadmap in
+Not implemented yet: notification replies and everything else on the roadmap in
 [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md). Long-running background behavior on
 real phones (Doze, Samsung battery management) is not verified yet, and notification and
 clipboard sharing were tested on the API 37 emulator, not yet on a physical phone; see the

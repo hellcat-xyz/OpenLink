@@ -2,6 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode 
 import type { IconSvgElement } from "@hugeicons/react";
 import {
   ClipboardIcon,
+  Folder01Icon,
   InformationCircleIcon,
   Notification03Icon,
   PaintBoardIcon,
@@ -34,6 +35,7 @@ const SECTIONS: SectionMeta[] = [
   { id: "devices", label: "Devices", icon: SmartPhone01Icon },
   { id: "notifications", label: "Notifications", icon: Notification03Icon },
   { id: "clipboard", label: "Clipboard", icon: ClipboardIcon },
+  { id: "files", label: "Files", icon: Folder01Icon },
   { id: "privacy", label: "Privacy and security", icon: SecurityCheckIcon },
   { id: "about", label: "About", icon: InformationCircleIcon },
 ];

@@ -60,6 +60,34 @@ export const commands = {
 	copyClipboardItem: (transfer: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("copy_clipboard_item", { transfer }, options),
 	/** Deletes one clipboard entry, or every entry without an id. */
 	deleteClipboardItems: (transfer: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_clipboard_items", { transfer }, options),
+	/** The latest file transfers. Later changes arrive as the `files` event. */
+	getFiles: (options?: InvokeOptions) => __TAURI_INVOKE<FilesView_Serialize>("get_files", undefined, options),
+	/**
+	 * Opens the native multi-file picker and offers the chosen files to `device`. Returns the
+	 * transfer id, or none when the user cancelled.
+	 */
+	pickFilesToSend: (device: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("pick_files_to_send", { device }, options),
+	/** Offers the files of drop `id` to `device`. A drop can be sent once. */
+	sendDroppedFiles: (id: number, device: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_dropped_files", { id, device }, options),
+	/** Forgets a drop without sending it. */
+	discardDroppedFiles: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("discard_dropped_files", { id }, options),
+	/** Accepts (into the download folder) or declines an incoming offer. */
+	respondFileOffer: (transfer: string, accept: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("respond_file_offer", { transfer, accept }, options),
+	/** Cancels a transfer; partial files are deleted. */
+	cancelFileTransfer: (transfer: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_file_transfer", { transfer }, options),
+	/** Removes finished transfers from the list. Files on disk stay. */
+	clearFileTransfers: (options?: InvokeOptions) => __TAURI_INVOKE<null>("clear_file_transfers", undefined, options),
+	/** Opens a transferred file with its default app. Programs and scripts are refused. */
+	openTransferredFile: (transfer: string, index: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_transferred_file", { transfer, index }, options),
+	/** Shows a transferred file selected in File Explorer. */
+	revealTransferredFile: (transfer: string, index: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("reveal_transferred_file", { transfer, index }, options),
+	/** Opens the download folder in File Explorer, creating it if needed. */
+	openDownloadFolder: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_download_folder", undefined, options),
+	/**
+	 * Lets the user choose the download folder with the native picker. Returns the new folder, or
+	 * none when cancelled.
+	 */
+	chooseDownloadFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("choose_download_folder", undefined, options),
 };
 
 /** Built-in Tauri events */
@@ -219,6 +247,8 @@ export type DeviceFeaturesView_Deserialize = {
 	supports_notifications: boolean,
 	/**  The phone's app supports clipboard sharing. */
 	supports_clipboard: boolean,
+	/**  The phone's app supports file transfer. */
+	supports_files: boolean,
 	/**  The phone's policy, once received. */
 	peer?: PeerFeaturesView_Deserialize | null,
 	/**  In effect now. */
@@ -243,6 +273,8 @@ export type DeviceFeaturesView_Serialize = {
 	supports_notifications: boolean,
 	/**  The phone's app supports clipboard sharing. */
 	supports_clipboard: boolean,
+	/**  The phone's app supports file transfer. */
+	supports_files: boolean,
 	/**  The phone's policy, once received. */
 	peer: PeerFeaturesView_Serialize | null,
 	/**  In effect now. */
@@ -383,6 +415,16 @@ export type DismissView =
 /**  `not_found`, `not_dismissible`, `not_permitted`, `failed`. */
 reason: string };
 
+/**  Files dropped on the window, waiting for the user to pick a device. */
+export type DroppedFiles = {
+	/**  Refers to this drop in `send_dropped_files`. */
+	id: number,
+	/**  Names and sizes. */
+	files: FileItemView[],
+	/**  Dropped items that are not regular files (folders), skipped. */
+	skipped: number,
+};
+
 /**  Access in effect now. */
 export type EffectiveView = {
 	/**  Notifications are mirrored. */
@@ -393,6 +435,10 @@ export type EffectiveView = {
 	clipboard_to_peer: boolean,
 	/**  Text from the phone is accepted. */
 	clipboard_from_peer: boolean,
+	/**  Files can be offered to the phone. */
+	files_to_peer: boolean,
+	/**  File offers from the phone are accepted. */
+	files_from_peer: boolean,
 };
 
 /**  Engine availability. */
@@ -472,6 +518,39 @@ export type FeaturesView_Serialize = {
 	devices: DeviceFeaturesView_Serialize[],
 	/**  Clipboard transfers, newest first. */
 	clipboard: ClipItemView_Serialize[],
+};
+
+/**  One file of a transfer. Paths stay in the backend. */
+export type FileItemView = {
+	/**  Name. */
+	name: string,
+	/**  Size in bytes. */
+	size: number,
+	/**  Open and Show in folder are possible (a verified received file or a sent source). */
+	available: boolean,
+};
+
+/**  Everything the Files page shows. */
+export type FilesView = FilesView_Serialize | FilesView_Deserialize;
+
+/**  Everything the Files page shows. */
+export type FilesView_Deserialize = {
+	/**  Revision. */
+	revision: number,
+	/**  Transfers, newest first. */
+	transfers: TransferItemView_Deserialize[],
+	/**  Folder for received files, for display. */
+	download_dir?: string | null,
+};
+
+/**  Everything the Files page shows. */
+export type FilesView_Serialize = {
+	/**  Revision. */
+	revision: number,
+	/**  Transfers, newest first. */
+	transfers: TransferItemView_Serialize[],
+	/**  Folder for received files, for display. */
+	download_dir: string | null,
 };
 
 /**  Listener state. */
@@ -680,6 +759,10 @@ export type PeerFeaturesView_Deserialize = {
 	clipboard_send: boolean,
 	/**  Accepts clipboard text. */
 	clipboard_receive: boolean,
+	/**  Offers files. */
+	files_send: boolean,
+	/**  Accepts file offers. */
+	files_receive: boolean,
 	/**  `granted`, `not_granted`, `disconnected`, `unknown`, or none. */
 	notification_access?: string | null,
 };
@@ -694,6 +777,10 @@ export type PeerFeaturesView_Serialize = {
 	clipboard_send: boolean,
 	/**  Accepts clipboard text. */
 	clipboard_receive: boolean,
+	/**  Offers files. */
+	files_send: boolean,
+	/**  Accepts file offers. */
+	files_receive: boolean,
 	/**  `granted`, `not_granted`, `disconnected`, `unknown`, or none. */
 	notification_access: string | null,
 };
@@ -710,6 +797,10 @@ export type PermissionsView = {
 	clipboard_send: boolean,
 	/**  Send copies automatically (one device at most). */
 	clipboard_auto_send: boolean,
+	/**  Accept file offers from the phone (each one still needs approval). */
+	files_receive: boolean,
+	/**  Allow sending files to the phone. */
+	files_send: boolean,
 };
 
 /**  QR module matrix, row-major, `1` dark. */
@@ -751,6 +842,11 @@ export type Settings_Deserialize = {
 	clipboard_history_limit?: number,
 	/**  Write text from the phone to the Windows clipboard without asking. */
 	clipboard_auto_apply?: boolean,
+	/**
+	 *  Folder for received files; none means Downloads\OpenLink. Changed only through the
+	 *  folder picker (`choose_download_folder`), never from text sent by the web view.
+	 */
+	download_dir?: string | null,
 };
 
 /**
@@ -778,6 +874,11 @@ export type Settings_Serialize = {
 	clipboard_history_limit: number,
 	/**  Write text from the phone to the Windows clipboard without asking. */
 	clipboard_auto_apply: boolean,
+	/**
+	 *  Folder for received files; none means Downloads\OpenLink. Changed only through the
+	 *  folder picker (`choose_download_folder`), never from text sent by the web view.
+	 */
+	download_dir: string | null,
 };
 
 /**  Theme preference. `System` follows Windows' app mode. */
@@ -788,6 +889,79 @@ export type ThemePreference =
 "light" | 
 /**  Always dark. */
 "dark";
+
+/**  One transfer. */
+export type TransferItemView = TransferItemView_Serialize | TransferItemView_Deserialize;
+
+/**  One transfer. */
+export type TransferItemView_Deserialize = {
+	/**  Transfer id. */
+	id: string,
+	/**  Device ID. */
+	device: string,
+	/**  `incoming` or `outgoing`. */
+	direction: string,
+	/**
+	 *  `awaiting_decision`, `waiting_for_peer`, `connecting`, `running`, `completed`,
+	 *  `rejected`, `stopped`.
+	 */
+	status: string,
+	/**  Wire reason of `rejected` or `stopped`. */
+	reason?: string | null,
+	/**  The device rejected or stopped it. */
+	by_peer: boolean,
+	/**  Files in order. */
+	files: FileItemView[],
+	/**  Total bytes. */
+	total: number,
+	/**  Bytes so far. */
+	bytes: number,
+	/**  Files completed. */
+	files_done: number,
+	/**  Recent bytes per second. */
+	speed_bps: number,
+	/**  Created, ms since the epoch. */
+	created_ms: number,
+	/**  Finished, ms since the epoch. */
+	finished_ms?: number | null,
+	/**  Current deadline, ms since the epoch. */
+	deadline_ms?: number | null,
+};
+
+/**  One transfer. */
+export type TransferItemView_Serialize = {
+	/**  Transfer id. */
+	id: string,
+	/**  Device ID. */
+	device: string,
+	/**  `incoming` or `outgoing`. */
+	direction: string,
+	/**
+	 *  `awaiting_decision`, `waiting_for_peer`, `connecting`, `running`, `completed`,
+	 *  `rejected`, `stopped`.
+	 */
+	status: string,
+	/**  Wire reason of `rejected` or `stopped`. */
+	reason: string | null,
+	/**  The device rejected or stopped it. */
+	by_peer: boolean,
+	/**  Files in order. */
+	files: FileItemView[],
+	/**  Total bytes. */
+	total: number,
+	/**  Bytes so far. */
+	bytes: number,
+	/**  Files completed. */
+	files_done: number,
+	/**  Recent bytes per second. */
+	speed_bps: number,
+	/**  Created, ms since the epoch. */
+	created_ms: number,
+	/**  Finished, ms since the epoch. */
+	finished_ms: number | null,
+	/**  Current deadline, ms since the epoch. */
+	deadline_ms: number | null,
+};
 
 /**  Trust-store warning. */
 export type TrustNoticeView = 

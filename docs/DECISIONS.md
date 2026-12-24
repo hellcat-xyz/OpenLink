@@ -98,7 +98,7 @@ Alternatives: Ktor network sockets with Ktor TLS; Netty; OkHttp.
 Reasoning: `SSLSocket` is the API that platform Conscrypt and Keystore-backed `KeyManager`s are tested with; it supports TLS 1.3 and ALPN on API 29+. Ktor's TLS implementation does not use the platform provider. One connection per device needs no non-blocking I/O.
 
 ### D-12 File contents on separate TLS connections
-**Status:** Proposed (confirm in M4 spec)
+**Status:** Accepted; details in D-26
 
 Each transfer opens its own phone-initiated TLS connection, authenticated like the session. Alternative: multiplex chunks on the session connection with per-stream flow control. Separate connections keep control messages responsive and reuse TCP flow control, at the cost of one handshake per transfer (negligible on a LAN).
 
@@ -214,3 +214,19 @@ Choices made while fixing the findings recorded under M1.1 in `docs/DEVELOPMENT_
 - **Android clipboard within platform rules:** reads only while OpenLink is focused (explicit paste, or "Send copies while OpenLink is open"), share target for `text/plain` (`EXTRA_TEXT` only), received text kept in memory with a content-free notification and a Copy action. No accessibility service, overlay, IME or focus stealing.
 - **New dependencies:** `png` 0.18 (MIT/Apache-2.0, already in the lock through Tauri) in `openlink-core`; `windows` 0.62 features `Data_Xml_Dom`, `Foundation`, `UI_Notifications` and `windows-sys` 0.61 (both MIT/Apache-2.0, same versions as Tauri's) and `base64` 0.23 (MIT/Apache-2.0) in the desktop crate. No new Android dependencies.
 - **Debug test utility:** the emulator run grants notification access with `adb shell cmd notification allow_listener`. This is only for automated tests; users grant it in Settings, and the app never suggests ADB.
+
+### D-26 M4.3 file transfer
+
+**Status:** Accepted (implemented 2026-12-25)
+
+Confirms D-12 and fixes the details (specification §11.7).
+
+- **One data connection per transfer, not per file.** A transfer is one offer of 1–64 files streamed in order on one `openlink-file/1` TLS connection, so many small files cost one handshake. Multiple connections were not added: one TCP stream already saturates the measured paths, and parallel streams would compete for the same Wi-Fi airtime.
+- **The PC issues every token.** The phone is always the TLS client, so it opens the data connection in both directions. A 16-byte token from the PC's CSPRNG, bound to the transfer id and the TLS-authenticated device, single use, valid for 30 s after acceptance. Alternative: transfer id alone (it is secret too); the separate token keeps the binding under PC control and costs nothing.
+- **Raw stream with per-file SHA-256 trailers and a confirmation byte.** No chunk framing: TCP and TLS already provide ordering and authenticity; SHA-256 trailers detect anything that differs from the source (including a source that changed while it was read), and the receiver's `00` after finalizing lets the sender report success only when the receiver has a verified file. Hashing happens while streaming on both sides; no file is read twice.
+- **Pipelined I/O with fixed buffers.** Rust: a blocking worker does file I/O and hashing, the async task does TLS, four reusable 1 MiB buffers between them. Kotlin: the same with two threads and `ArrayBlockingQueue`. Memory per transfer is bounded (8 MiB at most across both stages) and independent of file size. No compression (most large files are already compressed).
+- **No resumption.** An interrupted transfer fails; partial files are deleted; the user sends again. Safe resumption needs persistent partial state, source identity checks and a protocol extension; deferred until measurements show a need.
+- **Destinations.** PC: user-chosen folder (default `Downloads\OpenLink`), partial file created exclusively in that folder, size reserved with `set_len`, `sync_all`, then a hard link to the first free name (atomic no-replace; rename after an existence check on file systems without hard links), so an existing file is never replaced. Phone: MediaStore `Download/OpenLink`, `IS_PENDING` until verified, deleted otherwise; MediaStore picks a free name. No storage permission on the phone.
+- **Sources.** PC: native picker or native drop, handled in Rust; the web view only sees names and sizes and refers to a drop by id. Phone: Storage Access Framework and the share sheet; files whose provider reports no size are refused (stated in the UI). The app grants itself read access to shared URIs until the transfer ends.
+- **Opening received files.** Only on explicit user action; on the PC programs and scripts (by extension) are never opened, Show in folder still works.
+- **New dependency:** `tauri-plugin-dialog` 2.9.0 (MIT OR Apache-2.0, Tauri project; pulls `rfd` 0.18, MIT, and `tauri-plugin-fs`, MIT OR Apache-2.0) for the native file and folder pickers. It is used only from Rust commands; the capability grants the web view no dialog or filesystem permission.

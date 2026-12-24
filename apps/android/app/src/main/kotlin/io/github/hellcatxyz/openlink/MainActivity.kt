@@ -37,7 +37,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handle(intent: Intent?) {
-        if (intent?.action == ACTION_OPEN_CLIPBOARD) requestedRoute.value = Route.CLIPBOARD
+        when (intent?.action) {
+            ACTION_OPEN_CLIPBOARD -> requestedRoute.value = Route.CLIPBOARD
+            ACTION_OPEN_FILES -> requestedRoute.value = Route.FILES
+        }
     }
 
     override fun onResume() {
@@ -60,5 +63,6 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_OPEN_CLIPBOARD = "io.github.hellcatxyz.openlink.action.OPEN_CLIPBOARD"
+        const val ACTION_OPEN_FILES = "io.github.hellcatxyz.openlink.action.OPEN_FILES"
     }
 }

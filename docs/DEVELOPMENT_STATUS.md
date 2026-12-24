@@ -4,9 +4,87 @@ Single source of truth for progress, risks, open questions and recorded results.
 
 ## Current state
 
-- **Phase:** M4.1 (notification mirroring) and M4.2 (clipboard sharing) implemented on `feat/m2-secure-connectivity`, on top of the M2 + M3 checkpoints `3a84bc2`, `5cc6843`, `426a9d2`, `a8aaef8`, `42f82f5`. Verified on the API 37 emulator and the Windows PC; not yet on the physical phone (it still runs the M3 app).
-- **Next step:** owner checks on the Galaxy A26 (list below), then approval for M4.3 (file transfer). M4.3 has not been started.
+- **Phase:** M4.3 (file transfer) implemented on `feat/m2-secure-connectivity`, after M4.1 + M4.2 (notifications and clipboard, verified on the owner's Galaxy A26). Checkpoints: transport `fc0af1d`, application integration and documentation: see "M4.3 checkpoints" below.
+- **Next step:** owner checks file transfer on the Galaxy A26 over Wi-Fi (list below). M4.3 stops here; screen mirroring, SMS, calls and remote input are not started.
 
+## M4.3 — File transfer (emulator and loopback verified; physical phone pending)
+
+### Checklist
+
+- [x] Protocol §11.7: `file_offer`, `file_response`, `file_cancel` (capability `files`), `feature_state.files_send/files_receive` (optional, absent = false), `openlink-file/1` data connection, header, per-file SHA-256 trailer, confirmation byte; 27 new message fixtures, 11 valid and 16 invalid (`scripts/gen-m4-fixtures.mjs`), and a shared data-stream fixture used by Rust and Kotlin
+- [x] Rust core: third TLS server configuration (trusted fingerprints only), separate connection limit (8), PC-issued single-use token bound to device and transfer, per-device transfer table with deadlines (120 s decision, 150 s answer, 30 s connect, 30 s stall), revocation, unpairing and session end cancel; pipelined stream (blocking I/O + SHA-256 worker, four reusable 1 MiB buffers), exclusive partial files, `set_len` reservation, `sync_all`, no-replace finalization, name sanitization (proptest)
+- [x] Desktop: Files page (sidebar, Ctrl+5), compact drop zone with native drag and drop, native multi-file picker (Ctrl+O), destination device choice for drops, approval, progress, speed, time left, cancel, completed and failed states, Open and Show in folder (programs and scripts never opened), download folder setting (native folder picker; the web view cannot set the path), toast for incoming offers, palette actions, per-device permissions in Settings › Files
+- [x] Android: Files screen, Storage Access Framework multi-select, Share › Send files to PC (single and multiple), incoming approval in the app and from the notification, progress notification, speed and time left, cancel, Open through `ACTION_VIEW`, Download/OpenLink through MediaStore (no storage permission), transfers run under the existing `connectedDevice` foreground service
+- [x] Documentation: specification §11.7, D-12 accepted, D-26, THREAT_MODEL T27, ARCHITECTURE §14, README
+- [ ] Physical phone over Wi-Fi (owner)
+
+### Recorded results, 2026-12-24 (M4.3)
+
+| Command | Exit | Result |
+|---|---|---|
+| `cargo fmt --all --check` | 0 | clean |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | 0 | no warnings |
+| `cargo test --workspace --all-features` | 0 | 180 passed, 0 failed, 2 ignored (benchmark, real Windows clipboard) |
+| `npx tsc --noEmit` (desktop) | 0 | clean |
+| `gradlew :core:test --rerun-tasks :app:assembleDebug :app:assembleRelease` | 0 | `:core` 47/47; debug and release APKs built |
+| `scripts\interop.ps1` | 0 | Rust dev server + Kotlin JVM interop passed |
+| `npm run tauri build` | 0 | `OpenLink_0.1.0_x64-setup.exe` (4.54 MiB), installed over the previous build |
+| UI scenario `android` (pairing) then `files` on the API 37 emulator | 0 | every check passed (below) |
+
+New focused tests: `files::names` (traversal, absolute and UNC paths, ADS, device names, bidi overrides, trailing dots, Unicode, length; proptest), `files::book` (sanitized offers, replayed offer ids, token and permission checks, single-use claims, deadlines, per-direction revocation, bounds), `tests/file_stream.rs` (multiple files with empty and Unicode names, 64 MiB through a 64 KiB pipe with fixed buffers, collisions never overwrite, SHA-256 mismatch, truncation, missing confirmation, cancellation deletes the partial file, modified source, shared fixture), `tests/files.rs` over real TLS (both directions, hostile names, replayed token refused, unauthorized offer, untrusted identity refused at the handshake, wrong token, revocation during a transfer, clipboard answered during a transfer), Kotlin `FileStreamTest` (both directions, digest mismatch, truncation, source shorter or longer, missing confirmation, cancellation, shared fixture, names).
+
+### Performance
+
+Measured, not estimated. "Loopback" and "emulator" are not Wi-Fi results; nothing was measured on the physical phone or over Wi-Fi.
+
+**Loopback, real TLS 1.3, release build** (`cargo test --release -p openlink-core --test files -- --ignored --nocapture`; engine on one side, the crate's own client as the phone; Intel Core 5 210H, NVMe; includes writing, `sync_all` and finalizing on the receiver):
+
+| Size | Phone → PC | PC → phone |
+|---|---|---|
+| 1 MiB | 0.023 s (44 MiB/s, dominated by setup) | 0.028 s (36 MiB/s) |
+| 100 MiB | 0.404 s (248 MiB/s) | 0.423 s (236 MiB/s) |
+| 1 GiB | 3.06 s (335 MiB/s) | 2.90 s (353 MiB/s) |
+
+So the PC side can stream about 2.7 Gbit/s including TLS, hashing on both ends and disk writes, well above any Wi-Fi link; on a LAN the network sets the limit.
+
+**API 37 emulator against the installed release app** (`files` scenario; emulator traffic goes through QEMU's user-mode network to 10.0.2.2):
+
+| Size | Phone → PC | PC → phone | SHA-256 |
+|---|---|---|---|
+| 1 MiB | 0.87 s | 0.33 s | equal on both ends (PC: `Get-FileHash`, phone: `MessageDigest` over the MediaStore file) |
+| 100 MiB | 74–78 s (1.3 MiB/s) | 48–49 s (2.0 MiB/s) | equal |
+| 1 GiB | 831 s (1.2 MiB/s) | 611 s (1.7 MiB/s) | equal |
+
+Bottleneck identified before adding complexity: the emulator's network path. Raw TCP through the same path without TLS or OpenLink (`nc` in the emulator, .NET socket on the PC) moved 1.52 MiB/s emulator → PC and 2.19 MiB/s PC → emulator, and receiving 48 MiB with plain `nc` cost 10.7 s of system CPU in the guest. OpenLink reaches 80–90 % of that ceiling. The high phone CPU while receiving (587 s for 1 GiB, mostly in the thread reading the socket) follows the same pattern as plain `nc` (kernel time for the emulated network), so it is an emulator property, not a measurement of a real phone.
+
+Resources (same runs): PC working set 74–79 MiB during 1 GiB transfers (75 MiB before), so memory does not grow with file size; PC CPU 11.3 s over 611 s sending 1 GiB, 63 s over 831 s receiving 1 GiB at 1.2 MiB/s (many small reads at this slow rate; at loopback speed the whole 1 GiB takes 3 s of wall time); phone PSS 88–105 MB, Java heap 6–19 MB. Control session while a transfer saturates the path: clipboard text answered in 78–184 ms on the emulator (100 MiB and 1 GiB runs) and in under 2 s on loopback (asserted by `tests/files.rs`).
+
+### Limitations and what was not verified
+
+- No measurement on the physical phone or over Wi-Fi. Expect the Wi-Fi link, not the software, to set the speed; this has to be confirmed on the A26.
+- Interrupted transfers are not resumed: partial files are deleted and the user sends again (D-26). The session ending (Wi-Fi drop, PC quit) cancels transfers in flight.
+- Android sources must report their size (OpenableColumns or a file descriptor). Streams without a known length (some cloud providers, pipes) are refused with an explanation.
+- Folders are not sent (dropped folders are skipped and counted). At most 64 files per transfer.
+- The PC checks free space by reserving each file's size before writing (`set_len`), not the whole transfer up front; a transfer of several files can therefore fail on a later file with "Not enough free space" (earlier verified files stay). The phone checks free space for the whole offer before accepting.
+- Drag and drop: native Windows drops onto the window; dragging within the web page is disabled (`dragDropEnabled`). Drag-and-drop itself was not exercised by the automated run (the picker was); the drop path shares the same engine command.
+- On FAT32/exFAT download folders (no hard links), finalization uses a rename after an existence check, which is not atomic against another program creating the same name at the same moment.
+- The end-to-end run drives the native picker with a test helper (`apps/desktop/scripts/ui-scenarios/pick-file.ps1`, Win32 messages). Running `files.mjs` needs the emulator screen awake; the script now wakes it.
+- During this work the running desktop app was stopped and replaced by the new installer twice; it now runs the new build. The emulator was paired again (its earlier pairing had been wiped).
+
+### M4.3 checks on the physical phone (owner)
+
+1. Install the new desktop installer and `adb install -r apps\android\app\build\outputs\apk\debug\app-debug.apk` (or the release APK).
+2. On the PC: Files › Turn on file transfer (or Settings › Files). On the phone: OpenLink › Files › turn on both switches.
+3. Phone → PC: Send files, pick a large video (1 GB or more); accept on the PC; note the speed shown and the time; open it with Open.
+4. PC → phone: drag a large file onto the PC window, choose the phone, Send; accept on the phone (notification Accept works too); open it on the phone.
+5. Share › Send files to PC from the Gallery with several photos.
+6. Cancel a transfer on each side; turn off receiving during a transfer; check that no partial file remains (`Downloads\OpenLink` on the PC, `Download/OpenLink` on the phone).
+7. Report the speeds together with the Wi-Fi standard and band (for example Wi-Fi 6, 5 GHz) and whether both devices were on the same access point.
+
+### M4.3 checkpoints
+
+- `fc0af1d` feat(protocol,core): M4.3 file transfer protocol and engine
+- CHECKPOINT_APP
 ## M4.1 + M4.2 — Notifications and clipboard (emulator verified; physical phone pending)
 
 ### Physical phone: first real connection (owner, reported at the start of M4)

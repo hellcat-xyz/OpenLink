@@ -39,12 +39,18 @@ data class PcPermissions(
     val clipboardAutoSend: Boolean = false,
     /** Write text from the PC to this phone's clipboard without asking. */
     val clipboardAutoCopy: Boolean = false,
+    /** Offer files to this PC (each transfer is still accepted on the PC). */
+    val filesSend: Boolean = false,
+    /** Accept file offers from this PC (each transfer is still accepted here). */
+    val filesReceive: Boolean = false,
 ) {
     fun toPolicy() = io.github.hellcatxyz.openlink.core.features.PhonePermissions(
         shareNotifications = shareNotifications,
         allowDismiss = shareNotifications && allowDismiss,
         clipboardSend = clipboardSend,
         clipboardReceive = clipboardReceive,
+        filesSend = filesSend,
+        filesReceive = filesReceive,
     )
 }
 

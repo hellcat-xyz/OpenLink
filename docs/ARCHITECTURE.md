@@ -194,3 +194,13 @@ FeatureLink (feature_state, effective access)  ──┘           (acks, replay
 - **Desktop** (`apps/desktop/src-tauri`): `feature_bridge.rs` turns feature snapshots into the `features` event, toasts (`toast.rs`, WinRT on the main thread) and automatic application of received text; `clipboard_win.rs` owns the Win32 clipboard window thread (D-25); `feature_commands.rs` holds the twelve narrow IPC commands. The web view never touches the clipboard or the network.
 - **Android** (`apps/android/app`): `notifications/` (listener, hub actor with a bounded inbox, extractor), `clipboard/` (share coordinator, notifier with Copy action, share activity), `connection/FeatureLink.kt` (per-session routing). Pure logic (policy, text cleaning, snapshot parts, clipboard ledger) is in `:core/features` and tested on the JVM.
 - **Nothing persists** except permissions, the phone's app filter and the list of apps seen in notifications (names only). Notification content, icons and clipboard text live in memory and are deleted on revocation, unpairing, expiry or exit.
+
+## 14. File transfer (M4.3)
+
+Specification §11.7, decisions D-12 and D-26, threat T27.
+
+- **Control** on the session: `file_offer`, `file_response`, `file_cancel` under capability `files` and the `files_send`/`files_receive` flags of `feature_state`.
+- **Data** on one `openlink-file/1` TLS connection per transfer, always opened by the phone. The PC's `ServerTls` picks a third server configuration (trusted fingerprints only) by ALPN; `conn.rs` hands such connections to `engine/state/file_ops.rs`, which claims the transfer under the state lock.
+- **Core modules:** `files/names.rs` (sanitization), `files/stream.rs` (header, pipelined send and receive, finalization), `files/book.rs` (per-device transfer table and state machine). Kotlin: `core/files/FileStream.kt` (same stream and names), app `files/FileTransfers.kt` (MediaStore, SAF, share sheet, notifications).
+- **UI updates** come from a `watch` snapshot published on change and at most four times a second while bytes flow (250 ms tick); the desktop bridge forwards it as the `files` event; Android samples counters every 500 ms. No per-chunk events.
+- **Desktop glue** (`src-tauri/src/files.rs`): native pickers (`tauri-plugin-dialog`, Rust side only), native drag and drop (window `DragDrop` events), Open and Show in folder by transfer id and index.

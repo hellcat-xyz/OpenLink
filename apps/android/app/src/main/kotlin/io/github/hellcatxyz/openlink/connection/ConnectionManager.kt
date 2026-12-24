@@ -97,6 +97,7 @@ class ConnectionManager(
     identityError: String?,
     private val notifications: NotificationHub,
     private val clipboard: ClipboardShare,
+    private val files: io.github.hellcatxyz.openlink.files.FileTransfers,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val discovery = Discovery(context)
@@ -226,7 +227,7 @@ class ConnectionManager(
                 } catch (e: IOException) {
                     continue
                 }
-                when (val end = runSession(pc, text, socket)) {
+                when (val end = runSession(pc, text, socket) { TlsTransport.connect(address.address, address.port, expected, me.keyManager(), Alpn.FILE) }) {
                     SessionEnd.Unpaired -> {
                         trust.remove(pc.id)
                         _link.value = LinkState.NotPaired
@@ -268,10 +269,10 @@ class ConnectionManager(
 
     private enum class SessionEnd { Unpaired, PausedByPc, Local, Refused, Dropped }
 
-    private suspend fun runSession(pc: TrustedPc, address: String, socket: javax.net.ssl.SSLSocket): SessionEnd {
+    private suspend fun runSession(pc: TrustedPc, address: String, socket: javax.net.ssl.SSLSocket, fileConnection: suspend () -> javax.net.ssl.SSLSocket): SessionEnd {
         val config = SessionConfig(
             localHello = hello(
-                listOf(Capabilities.DEVICE_INFO, Capabilities.BATTERY, Capabilities.FEATURES, Capabilities.NOTIFICATIONS, Capabilities.CLIPBOARD),
+                listOf(Capabilities.DEVICE_INFO, Capabilities.BATTERY, Capabilities.FEATURES, Capabilities.NOTIFICATIONS, Capabilities.CLIPBOARD, Capabilities.FILES),
             ),
         )
         val active = ClientSession.start(socket, config)
@@ -290,9 +291,10 @@ class ConnectionManager(
             val peerCaps = established.peer.capabilities
             _peerSupportsFeatures.value = Capabilities.FEATURES in peerCaps
             clipboard.attach(active, established.peer.deviceName)
+            files.attach(active, established.peer.deviceName, fileConnection)
             val peerState = scope.launch { active.peerFeatures.collect { _peerFeatures.value = if (Capabilities.FEATURES in peerCaps) it else null } }
             val features = scope.launch {
-                FeatureLink(active, pc.id, peerCaps, trust, notifications, clipboard) { _effective.value = it }.run()
+                FeatureLink(active, pc.id, peerCaps, trust, notifications, clipboard, files) { _effective.value = it }.run()
             }
             val reason = active.awaitClosed()
             reporter.cancel()
@@ -301,6 +303,7 @@ class ConnectionManager(
             peerState.cancel()
             features.join()
             clipboard.detach(active)
+            files.detach(active)
             _effective.value = PhoneEffective()
             _peerFeatures.value = null
             _peerSupportsFeatures.value = true

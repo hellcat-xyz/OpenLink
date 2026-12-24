@@ -21,6 +21,7 @@ pub struct Backend {
     engine: tokio::sync::RwLock<Option<Engine>>,
     view: Mutex<EngineView>,
     features: Mutex<crate::features_view::FeaturesView>,
+    files: Mutex<crate::files::FilesView>,
     bridge: std::sync::OnceLock<std::sync::Arc<crate::feature_bridge::Bridge>>,
 }
 
@@ -35,8 +36,23 @@ impl Backend {
                 devices: Vec::new(),
                 clipboard: Vec::new(),
             }),
+            files: Mutex::new(crate::files::FilesView::empty()),
             bridge: std::sync::OnceLock::new(),
         }
+    }
+
+    /// The latest file-transfer view.
+    pub fn files(&self) -> crate::files::FilesView {
+        self.files
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Stores and publishes a file-transfer view.
+    pub fn set_files(&self, app: &AppHandle, view: crate::files::FilesView) {
+        *self.files.lock().unwrap_or_else(PoisonError::into_inner) = view.clone();
+        let _ = app.emit(crate::files::FILES_EVENT, view);
     }
 
     /// The latest feature view.
@@ -192,11 +208,16 @@ pub fn start(app: AppHandle) {
         };
         let mut snapshots = engine.subscribe();
         let features = engine.subscribe_features();
+        let files = engine.subscribe_files();
+        if let Some(dir) = crate::files::download_dir(&app) {
+            engine.set_download_dir(dir);
+        }
         *backend.engine.write().await = Some(engine);
         if let Some(state) = app.try_state::<crate::AppState>() {
             backend.configure_history(&state.settings()).await;
         }
         let bridge = crate::feature_bridge::start(&app, &backend, features);
+        crate::files::start(&app, files);
         let _ = backend.bridge.set(std::sync::Arc::clone(&bridge));
         let mut listening = false;
         loop {

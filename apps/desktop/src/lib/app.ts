@@ -3,8 +3,9 @@ import { createStore } from "./store";
 import { applyTheme } from "./theme";
 import { startEngineSync } from "./engine";
 import { startFeatureSync } from "./features";
+import { startFileSync } from "./files";
 
-export type View = "overview" | "devices" | "notifications" | "clipboard" | "settings";
+export type View = "overview" | "devices" | "notifications" | "clipboard" | "files" | "settings";
 export type SettingsSection =
   | "general"
   | "appearance"
@@ -12,6 +13,7 @@ export type SettingsSection =
   | "devices"
   | "notifications"
   | "clipboard"
+  | "files"
   | "privacy"
   | "about";
 
@@ -54,7 +56,7 @@ export function setPaletteOpen(open: boolean) {
 
 export async function loadInitialState() {
   try {
-    const [info, settings] = await Promise.all([commands.getAppInfo(), commands.getSettings(), startEngineSync(), startFeatureSync()]);
+    const [info, settings] = await Promise.all([commands.getAppInfo(), commands.getSettings(), startEngineSync(), startFeatureSync(), startFileSync()]);
     applyTheme(settings.theme);
     app.set({ info, settings });
   } catch (error) {
