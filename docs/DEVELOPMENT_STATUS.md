@@ -4,8 +4,31 @@ Single source of truth for progress, risks, open questions and recorded results.
 
 ## Current state
 
-- **Phase:** M5.1 refinement and optimization on `feat/m2-secure-connectivity`, after M4.3 (file transfer). No new cross-device features.
+- **Phase:** M5.2 UI refinement (responsive layout, collapsible sidebar, copy, README) on `feat/m2-secure-connectivity`, after M5.1. No new cross-device features.
 - **Next step:** owner checks the items under "M5.1 checks on the physical phone" below, then release preparation (signing, version, store-free distribution notes).
+
+## M5.2 — Responsive layout, collapsible sidebar, concise copy, README
+
+### Checklist
+
+- [x] Responsive content: Overview moves Features beside the device above ~1040 px of content (container query); split panes (Devices, Notifications, Clipboard) scale their list column (`clamp`) and center detail content at a readable width; Files and Settings center at 1120 / 720 px; empty states centered; page headers wrap at the minimum window size
+- [x] Collapsible sidebar (60 px): toggle next to the logo, Ctrl+B (ignored in text fields), tooltips with shortcuts for every destination, badges and active indicator kept, search and status adapt; stored with the session in `localStorage`, so it survives window release, tray reopen and restart; 160 ms column transition, off with reduced motion
+- [x] Sidebar footer: several connected phones show "N devices connected" instead of the first phone's name; one phone shows its name and battery
+- [x] Friendly names: manufacturer capitalization table and retail names for the tested models (`sdk_gphone*` → Android Emulator, `SM-A266*` → Galaxy A26 5G) when the phone reports only its model; raw model stays in Device details
+- [x] Shorter UI copy on both apps ("6 files received 2 min ago", "20 unread", "Copied 2 min ago"); permission, privacy, clipboard-limit and destructive-action texts kept. Files header shows `Downloads\OpenLink` with the full path as tooltip
+- [x] README rewritten with sanitized screenshots in `docs/assets` (emulator only; address, device ID and other paired phones removed by `scripts/layout-check.mjs --readme`)
+
+### Verification, 2026-12-24
+
+| Check | Result |
+|---|---|
+| `npx tsc --noEmit` (desktop) | clean |
+| `node scripts/layout-check.mjs` (760×520, 1040×680, 1920×1032, 1280×688 at 150 %; expanded and collapsed; dark and light; all six pages) | first run: Files header overflowed at 760×520 expanded; after the fix, no horizontal overflow or clipped controls |
+| Collapse, close to tray (WebView2 destroyed, DevTools port gone), reopen by second launch | sidebar still collapsed, session stored |
+| `gradlew :app:testDebugUnitTest :app:assembleRelease` | exit 0; release APK 4,085,065 bytes |
+| `npm run tauri build` | `OpenLink_0.1.0_x64-setup.exe` 4.57 MiB |
+
+Not repeated: memory and transfer benchmarks (no backend or window lifecycle changes), Rust tests (no Rust changes), physical-phone checks. The new build was not installed over the existing one.
 
 ## M5.1 — Refinement, background memory and release builds
 

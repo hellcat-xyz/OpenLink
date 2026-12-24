@@ -1,137 +1,166 @@
-# OpenLink
+<p align="center">
+  <img src="docs/assets/openlink.svg" width="88" height="88" alt="OpenLink logo">
+</p>
 
-OpenLink connects an Android phone with a Windows PC over the local network. It is a free,
-open-source (MIT) alternative to Microsoft Phone Link with no account, no cloud service and no
-telemetry. The two devices talk to each other directly, encrypted with TLS 1.3, after a one-time
-pairing by QR code.
+<h1 align="center">OpenLink</h1>
+
+<p align="center">
+  Your Android phone and your Windows PC, connected directly over your own network.
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-informational" alt="Windows 10 and 11">
+  <img src="https://img.shields.io/badge/Android-10%2B-informational" alt="Android 10 and later">
+  <img src="https://img.shields.io/badge/status-in%20development-orange" alt="Status: in development">
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/overview-light.png">
+  <img src="docs/assets/overview-dark.png" alt="OpenLink on Windows: Overview of a connected Android phone with battery, device details and feature status">
+</picture>
+
+OpenLink shows your phone's notifications, battery and device details on your PC, and moves
+text and files between the two. It is a free, open-source alternative to Microsoft Phone Link.
+
+The two devices talk to each other directly, encrypted with TLS 1.3, after you pair them once
+with a QR code. There is no account to create, no cloud service in between and no telemetry.
+Everything works on a local network without an internet connection.
+
+## Features
+
+- **Secure pairing.** Scan a QR code on the PC with the phone, then compare a six-digit code on
+  both screens.
+- **Direct connection.** The phone finds the PC on the local network (mDNS, last known or
+  manually entered address) and reconnects on its own when both are on the same network.
+- **Battery and device information.** Level, charging state, model and Android version.
+- **Notifications.** The phone's notifications appear on the PC with app icons, search and
+  filters, and optionally as Windows notifications. Dismissing one on the PC can remove it from
+  the phone.
+- **Text sharing in both directions.** Send the Windows clipboard or typed text to the phone,
+  and share text from the phone to the PC. Optionally, every copy on Windows is sent to one phone
+  automatically.
+- **File transfer in both directions.** Any size, on its own encrypted connection. Every incoming
+  transfer needs your approval, and each file is kept only if its SHA-256 hash matches.
+- **Per-device permissions.** Notifications, clipboard and files start off for each new phone
+  and are allowed per direction, on the PC and on the phone.
+- **Tray app.** Runs in the Windows notification area and releases its window while in the tray.
+  Dark, light and system themes, a command palette (Ctrl+K) and keyboard shortcuts.
+
+<p align="center">
+  <img src="docs/assets/files-dark.png" width="49%" alt="Files page with drop zone and transfer list">
+  <img src="docs/assets/settings-dark.png" width="49%" alt="General settings with tray and startup options">
+</p>
 
 ## Status
 
-Development version 0.1.0. Not production-ready. What works today:
-
-- Pairing a phone with a PC by scanning a QR code and comparing a six-digit code on both screens.
-- Automatic reconnection on the same network (mDNS discovery, last-known and manually entered
-  addresses), with backoff and network-change detection on the phone.
-- The phone's name, model, Android version, battery level and charging state on the PC.
-- Device management: rename on the PC, disconnect, forget (the other side is told to unpair).
-- **Notifications** (off by default, per phone, allowed on both devices): the phone's
-  notifications appear on the PC's Notifications page with app icons, search, app filter and
-  details; updates and removals follow the phone; optional Windows notifications (previews off
-  by default, mute, per-app); optional dismissing on the phone from the PC. Secret notifications
-  are never shared, private ones are redacted unless you allow previews on the phone, and an app
-  filter on the phone excludes apps entirely.
-- **Clipboard text** (off by default, per phone and direction): send the Windows clipboard or
-  typed text to the phone; text from the phone waits on the Clipboard page until you copy it (or
-  is copied automatically if you enable it); optional automatic sending of Windows copies to one
-  phone; optional in-memory history, cleared when OpenLink exits. On the phone: paste in
-  OpenLink, Share › OpenLink from other apps, a "Text from your PC" notification with Copy.
-- **Files** (off by default, per phone and direction): send files of any size in both
-  directions over their own encrypted connection; every incoming transfer waits for approval;
-  each file is checked with SHA-256 and kept only if it matches; existing files are never
-  overwritten. On Windows: Files page with drag and drop, file picker, progress, speed and time
-  left, Open and Show in folder, a choosable download folder (default `Downloads\OpenLink`). On
-  the phone: Files screen, Share › Send files to PC, files saved to `Download/OpenLink`.
-  Interrupted transfers are not resumed.
-- Windows: tray icon, close to tray, start in the tray, dark/light/system theme, Ctrl+K palette.
-- Android: a `connectedDevice` foreground service with a status notification.
-
-**Android clipboard limit.** Android lets only the app on screen (or the keyboard) read the
-clipboard. OpenLink therefore cannot send what you copy in other apps on its own, also not while
-connected in the background: use Share › OpenLink, paste in OpenLink, or enable "Send copies
-while OpenLink is open". Sending from the PC to the phone works in the background.
-
-**Notification access on sideloaded installs.** Android may show "Restricted setting" when you
-turn on notification access for an APK installed outside an app store. Open Settings › Apps ›
-OpenLink, tap ⋮ › Allow restricted settings, confirm, then turn on notification access again.
-
-Not implemented yet: notification replies and everything else on the roadmap in
-[docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md). Long-running background behavior on
-real phones (Doze, Samsung battery management) is not verified yet, and notification and
-clipboard sharing were tested on the API 37 emulator, not yet on a physical phone; see the
-status document for exactly what was tested.
+OpenLink is at version 0.1.0 and is not production-ready. There are no prebuilt releases yet;
+build it from source as described below. What was tested, on which devices, and what is still
+open is recorded in [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md).
 
 | Platform | Support |
 |---|---|
 | Windows 11 x64 | Primary target |
 | Windows 10 22H2 x64 | Best effort; needs WebView2 |
-| Android 10 (API 29) and later | Tested on Android 17 (API 37) emulator and Samsung Galaxy A26 |
+| Android 10 (API 29) and later | Tested on the Android 17 (API 37) emulator and a Samsung Galaxy A26 |
 
-## Using it
+## Getting started
 
-1. Install OpenLink on the PC and on the phone (builds below).
+1. Build and install the desktop app and the Android app (see [Building from source](#building-from-source)).
 2. On the PC, select **Pair a device**. A QR code valid for five minutes appears.
 3. On the phone, allow local network access, tap **Pair with a PC** and scan the code.
-4. Compare the six digits on both screens. On the PC, select **Codes match, pair** only if they
-   are equal.
-5. From then on the phone connects automatically whenever both are on the same network.
+4. Check that the six digits match on both screens, then confirm on the PC.
 
-When Windows asks whether to allow OpenLink through the firewall, allow it on **Private**
-networks. OpenLink never changes firewall settings. If your network is marked Public, Settings ›
-Connection in the app explains how to check and change it.
+From then on the phone connects whenever both devices share a network. When Windows asks
+whether to allow OpenLink through the firewall, allow it on **Private** networks. OpenLink never
+changes firewall settings; on a network marked Public, Settings › Connection explains what to do.
 
-## Security model
+## Privacy and security
 
-- Each device has an ECDSA P-256 identity key: Windows Credential Manager on the PC, a
-  non-exportable Android Keystore key on the phone (hardware-backed where the phone supports it;
-  the app shows the real security level).
-- Every connection is TLS 1.3 with mutual authentication. Each side pins the other's public-key
-  fingerprint learned during pairing; no certificate authority is involved. No TLS 1.2, no
-  plaintext fallback, no session resumption, no early data.
-- Pairing uses a separate ALPN (`openlink-pair/1`). The phone proves it scanned the code (HMAC of
-  a 128-bit secret bound to both keys); the user confirms a code derived from both keys and a
-  PC nonce. Details: [protocol/specification.md](protocol/specification.md) §7–§9 and
-  [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+- No accounts, servers, telemetry, analytics or advertisements. OpenLink makes no requests to
+  third parties.
+- No root and no ADB needed.
+- Every connection uses TLS 1.3 with mutual authentication. Each device pins the other's key
+  fingerprint from pairing; there is no certificate authority and no plaintext fallback.
+- Identity keys stay in Windows Credential Manager on the PC and in a non-exportable Android
+  Keystore key on the phone.
+- Mirrored notifications and clipboard history are kept in memory only on the PC.
 
-## Building and testing
+The pairing protocol and the threats it addresses are described in
+[protocol/specification.md](protocol/specification.md) and [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
-Requirements: Rust 1.100.1 (pinned in `rust-toolchain.toml`), Node.js and npm, Visual Studio C++
-build tools, the Android SDK with platform 37, and a JDK (Android Studio's JBR is used below).
+## Measured footprint
+
+Measured on one test PC (Windows 11, Intel Core 5 210H, WebView2 159); details and method in
+[docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md#measurements-2026-12-25).
+
+| | |
+|---|---|
+| In the tray, phone connected | about 5 MB private working set (`openlink.exe`; the window's WebView2 processes are closed). Including shared pages, the working set is about 33 MB. |
+| Window open, idle | about 83 MB private working set, most of it WebView2 |
+| Android release APK | about 4.1 MB (R8-shrunk, unsigned) |
+| File transfer | TLS 1.3 stream per transfer. On loopback, 1 GiB took about 3 s; this shows protocol overhead only, not Wi-Fi speed. |
+
+## Known limitations
+
+- **Phone-to-PC clipboard is always explicit.** Android lets only the app on screen or the
+  keyboard read the clipboard, so OpenLink cannot send what you copy in other apps on its own.
+  Use Share › OpenLink, paste in OpenLink, or turn on sending while OpenLink is open. PC-to-phone
+  sending works in the background.
+- **Interrupted file transfers are not resumed.** Incomplete files are deleted; send them again.
+- **Notification access on sideloaded installs.** Android may show "Restricted setting". Open
+  Settings › Apps › OpenLink, tap ⋮ › Allow restricted settings, then turn on notification access.
+- Android hides one-time codes and similar sensitive notification content from apps like
+  OpenLink. OpenLink does not try to work around this.
+- Replies to notifications are not implemented.
+- Long-running background behavior on physical phones (Doze, OEM battery managers) is not fully
+  verified yet.
+
+## Architecture
+
+| Part | Location | Built with |
+|---|---|---|
+| Networking engine: protocol, TLS, pairing, trust, discovery, transfers | [`crates/openlink-core`](crates/openlink-core) | Rust, Tokio, rustls |
+| Windows app | [`apps/desktop`](apps/desktop) | Tauri 2, React, TypeScript |
+| Android protocol and client (pure JVM) | [`apps/android/core`](apps/android/core) | Kotlin, coroutines |
+| Android app | [`apps/android/app`](apps/android/app) | Jetpack Compose, Material 3 |
+| Wire protocol and shared test vectors | [`protocol`](protocol) | |
+
+The reasoning behind the design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
+[docs/DECISIONS.md](docs/DECISIONS.md).
+
+## Building from source
+
+Requirements: Rust 1.100.1 (pinned in `rust-toolchain.toml`), Visual Studio C++ build tools,
+Node.js and npm, the Android SDK with platform 37 and a JDK (Android Studio's bundled JBR works).
 
 ```powershell
-# Rust: format, lint, test (from the repository root)
+# Rust checks, from the repository root
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
 
-# Desktop app (from apps/desktop)
+# Windows app, from apps/desktop
 npm ci
-npm run tauri dev          # development window
-npm run tauri build        # release build and NSIS installer
+npm run tauri dev      # development window
+npm run tauri build    # target/release/bundle/nsis/OpenLink_0.1.0_x64-setup.exe
 
-# Android (from apps/android)
-$env:JAVA_HOME = "D:\Android Studio\jbr"
+# Android app, from apps/android
+$env:JAVA_HOME = "D:\Android Studio\jbr"   # your Android Studio path
 .\gradlew.bat :core:test :app:assembleDebug
-.\gradlew.bat :app:assembleRelease   # unsigned release APK
+.\gradlew.bat :app:assembleRelease         # unsigned release APK
 
-# Kotlin client against the Rust development server (from the repository root)
+# Kotlin client against the Rust development server, from the repository root
 .\scripts\interop.ps1
 ```
 
-End-to-end checks against the running desktop app (start it with
-`$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9222"; npm run tauri dev`):
-
-```powershell
-cd apps\desktop
-node scripts\ui-check.mjs ..\..\target\ui\shell            # screenshots of the main views
-node scripts\ui-check.mjs ..\..\target\ui\e2e pairing      # pairing with the developer phone (openlink-cli)
-node scripts\ui-check.mjs ..\..\target\ui\android android  # pairing with the Android app via adb
-```
-
-`openlink-cli` is a developer tool (never shipped): `serve`/`ping` for the loopback protocol
-tests, `pair`/`phone` to act as a phone over the production TLS transport.
-
-## Documentation
-
-- [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md): progress, test results, open items
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DECISIONS.md](docs/DECISIONS.md)
-- [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md), [protocol/specification.md](protocol/specification.md)
-
 ## Contributing
 
-Issues and pull requests are welcome. Keep changes small, include tests for behavior changes,
-and run the Rust and Kotlin checks above before submitting. Protocol changes must update the
-specification and the shared fixtures in `protocol/fixtures/v1` in the same change.
+Issues and pull requests are welcome. Keep changes small, add tests for behavior changes and run
+the checks above before submitting. Protocol changes update
+[protocol/specification.md](protocol/specification.md) and the fixtures in
+[`protocol/fixtures/v1`](protocol/fixtures/v1) in the same change.
 
 ## License
 
-MIT. Copyright (c) 2026 hellcat. Icons: Hugeicons free set (MIT). Font: Geist (SIL OFL 1.1).
+[MIT](LICENSE). Icons from the Hugeicons free set (MIT); Geist font (SIL OFL 1.1).
