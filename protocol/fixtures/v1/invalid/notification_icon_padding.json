@@ -1,0 +1,10 @@
+{
+  "note": "base64url without padding",
+  "state": "established",
+  "payload": "{\"type\":\"notification_icon\",\"id\":7,\"body\":{\"icon\":\"i\",\"png\":\"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNoAAIABQUCAaxTIjoAAAAASUVORK5CYII==\"}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

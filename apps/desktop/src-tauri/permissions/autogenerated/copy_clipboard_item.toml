@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-copy-clipboard-item"
+description = "Enables the copy_clipboard_item command without any pre-configured scope."
+commands.allow = ["copy_clipboard_item"]
+
+[[permission]]
+identifier = "deny-copy-clipboard-item"
+description = "Denies the copy_clipboard_item command without any pre-configured scope."
+commands.deny = ["copy_clipboard_item"]

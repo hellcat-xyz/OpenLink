@@ -1,0 +1,21 @@
+[package]
+name = "spike-s2-mdns"
+description = "M2.1 spike S2: mdns-sd next to the Windows mDNS responder. Experimental; never shipped."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mdns-sd = "0.23.1"
+anyhow.workspace = true
+clap.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# Windows' own DNS-SD API (dnscache service), for comparison. FFI, so this spike allows unsafe code.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_NetworkManagement_Dns"] }
+
+# Not `lints.workspace`: the workspace forbids unsafe code, and the Windows API comparison needs FFI.
+[lints.rust]
+unsafe_code = "allow"

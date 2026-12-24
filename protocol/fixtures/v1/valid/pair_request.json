@@ -1,0 +1,12 @@
+{
+    "note":  "Pairing proof, 32 bytes base64url.",
+    "state":  "established",
+    "payload":  "{\"type\":\"pair_request\",\"id\":2,\"body\":{\"proof\":\"dUZ3SltjH7ybNLUiyUr8MGW20QlnZsgRwYIlOIjr4A0\"}}",
+    "canonical":  {
+                      "type":  "pair_request",
+                      "id":  2,
+                      "body":  {
+                                   "proof":  "dUZ3SltjH7ybNLUiyUr8MGW20QlnZsgRwYIlOIjr4A0"
+                               }
+                  }
+}

@@ -1,0 +1,10 @@
+{
+    "note":  "Standard base64 characters are not base64url.",
+    "state":  "established",
+    "payload":  "{\"type\":\"pair_challenge\",\"id\":2,\"body\":{\"nonce\":\"BAQEBAQEBAQEBAQEBAQE+/\"}}",
+    "expect":  {
+                   "code":  "malformed_message",
+                   "fatal":  false,
+                   "reply_to":  2
+               }
+}

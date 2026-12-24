@@ -1,0 +1,14 @@
+{
+  "note": "PC accepts a phone offer and issues the token",
+  "state": "established",
+  "payload": "{\"type\":\"file_response\",\"id\":7,\"body\":{\"transfer\":\"AAECAwQFBgcICQoLDA0ODw\",\"accepted\":true,\"token\":\"q6urq6urq6urq6urq6urqw\"}}",
+  "canonical": {
+    "type": "file_response",
+    "id": 7,
+    "body": {
+      "transfer": "AAECAwQFBgcICQoLDA0ODw",
+      "accepted": true,
+      "token": "q6urq6urq6urq6urq6urqw"
+    }
+  }
+}

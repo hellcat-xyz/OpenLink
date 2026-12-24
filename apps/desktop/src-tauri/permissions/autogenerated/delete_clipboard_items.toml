@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-delete-clipboard-items"
+description = "Enables the delete_clipboard_items command without any pre-configured scope."
+commands.allow = ["delete_clipboard_items"]
+
+[[permission]]
+identifier = "deny-delete-clipboard-items"
+description = "Denies the delete_clipboard_items command without any pre-configured scope."
+commands.deny = ["delete_clipboard_items"]

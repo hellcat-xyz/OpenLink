@@ -98,7 +98,7 @@ Alternatives: Ktor network sockets with Ktor TLS; Netty; OkHttp.
 Reasoning: `SSLSocket` is the API that platform Conscrypt and Keystore-backed `KeyManager`s are tested with; it supports TLS 1.3 and ALPN on API 29+. Ktor's TLS implementation does not use the platform provider. One connection per device needs no non-blocking I/O.
 
 ### D-12 File contents on separate TLS connections
-**Status:** Proposed (confirm in M4 spec)
+**Status:** Accepted; details in D-26
 
 Each transfer opens its own phone-initiated TLS connection, authenticated like the session. Alternative: multiplex chunks on the session connection with per-stream flow control. Separate connections keep control messages responsive and reuse TCP flow control, at the cost of one handshake per transfer (negligible on a LAN).
 
@@ -175,3 +175,78 @@ Choices made while fixing the findings recorded under M1.1 in `docs/DEVELOPMENT_
 - **Kotlin session cleanup.** The actor's end is a single non-suspending `finish()` in a `finally` block. Unexpected exceptions become `CloseReason.Internal` instead of escaping to the uncaught-exception handler, which crashes an Android process. The terminal state is published from the scope job's completion handler, so `awaitClosed()` returning means no session coroutine is still running. The timer is woken through a conflated channel when the deadline moves earlier.
 - **Duplicate-key policy.** Duplicates are accepted (senders must not emit them), but every occurrence must be valid JSON under §3 before the last one wins. This is serde_json's existing behavior, so no wire behavior changed for Rust. Kotlin gets the same result from a token scan of the raw payload (string escapes and surrogate pairing, literals, numbers and their double range, depth, raw control characters), while kotlinx still checks the structure. Rejected: rejecting all duplicates (needs a custom map visitor in Rust and a custom parser in Kotlin, and it would change accepted inputs), and a full custom JSON parser.
 - **Rust toolchain pinned to 1.100.1** in `rust-toolchain.toml`. This replaces the `stable` channel from D-21: local builds and CI now use the same, verified compiler, and a new stable release can no longer change lints or behavior unannounced. The cost is one toolchain download per machine. Update the pin deliberately, with a full test run. CI installs it with `rustup toolchain install`.
+
+### D-23 M2.1 spike outcomes (proposed)
+**Status:** Proposed, pending owner approval and the physical-phone run
+
+- **Pairing on a separate ALPN `openlink-pair/1`** instead of pairing states on `openlink/1` (spike S1). The connection kind is fixed by the ClientHello before certificate verification; trusted connections never carry pairing messages; re-pairing a still-trusted phone needs no exception. Cost: a second server configuration and rustls' lazy acceptor. The ALPN value is visible on the LAN; it reveals only that a pairing is happening.
+- **Keystore identity digests `SHA-256` + `NONE`**: Conscrypt signs `CertificateVerify` with `NONEwithECDSA`.
+- **TLS close:** the phone never half-closes; see the proposed §5 change in DEVELOPMENT_STATUS.
+- **Keep mdns-sd (D-9)** with interface filtering and short TTLs. The Windows DNS-SD API was rejected because it can only advertise the computer name and needs FFI.
+- **Spike dependencies** (spikes only): rustls 0.23.49, tokio-rustls 0.26.6, rcgen 0.14.12 (aws-lc-rs backend), aws-lc-rs 1.20, subtle 2.6, mdns-sd 0.23.1, windows-sys 0.61. All under allowed licenses.
+### D-24 M2 + M3 implementation choices
+
+**Status:** Accepted (2026-12-24)
+
+- **D-23 approved by implementation:** separate pairing ALPN, digests `SHA256`+`NONE`, phone does not half-close TLS, interface-filtered mDNS with 120 s TTLs, handshake timeout cleared after the handshake. Recorded in the specification.
+- **Default port 4716** (IANA: unassigned range 4712–4724), OS-assigned port if busy.
+- **`unpair` is a control signal, not an event.** A `watch` flag plus an in-task hook revoke before the next frame; lifecycle state stays independent of the lossy event channel (M1.1 rule kept).
+- **Versioned trust mutations** in the engine instead of an owner task: the verifier needs synchronous reads, so the trust set stays behind one short-held mutex, and every write is tagged with the version it persisted.
+- **Pairing decisions carry the request id** shown in the UI.
+- **Goodbye reason `disconnected`** for a user-requested disconnect: the phone stops automatic reconnection until its user taps Connect. The PC cannot dial the phone (D-2), so there is no "reconnect" action on the PC.
+- **New runtime dependencies:** `atomicwrites` 0.4.4 (MIT; write-through atomic replace of the trust store, keeps `unsafe` out of our crates), `keyring-core` 1.1 + `windows-native-keyring-store` 1.1 (MIT/Apache-2.0, per D-8), `qrcode` 0.15 (MIT/Apache-2.0, QR matrix generated in Rust so the secret never reaches the web view as text), `zeroize` 1.9 (MIT/Apache-2.0). Android: CameraX 1.7.0 and ZXing core 3.6.0 (Apache-2.0, per D-13), Compose BOM 2026.08.00 (Apache-2.0; newer BOMs need compileSdk 37.1, which is not installed). Dev only: `jsqr` 1.4.0 (Apache-2.0) to read the QR code from the desktop window in end-to-end scripts.
+- **Native window frame** (Windows decorations with theme sync) instead of a custom title bar: keeps snap layouts and standard controls.
+- **Network category check** runs `Get-NetConnectionProfile` with fixed arguments from the backend; no shell access for the web view.
+- **Developer phone in `openlink-cli`** stores its development key in a file under `target/`; real devices keep keys in Credential Manager or Keystore.
+
+### D-25 M4.1 + M4.2 notifications and clipboard
+
+**Status:** Accepted
+
+- **Authorization in three parts.** Capabilities (`features`, `notifications`, `clipboard`) say what a side implements; per-device permissions say what the user allowed locally; `feature_state` tells the peer. A feature is in effect only when all agree, and each side enforces its own policy on receipt (specification §11.4). Every permission starts off: new pairings, re-pairings and trust stores written before M4. Rejected: one combined "trusted means allowed" flag (a pairing would grant access to notifications and clipboard), and permissions decided by the UI only.
+- **Revocation cancels queued messages.** Feature messages are queued with a gate (an epoch per device on the PC, per session on the phone) that the session checks before writing; a revocation bumps the epoch. Mirrored notifications and pending received text are deleted when the permission goes. Rejected: draining the queue on revocation (needs a second channel and races the writer).
+- **Notification ordering by phone sequence numbers** with bounded tombstones and snapshot reconciliation by `as_of`, instead of per-key timestamps (phone clocks jump) or full snapshots for every change (traffic). Reconnect snapshots never raise toasts.
+- **Clipboard replay memory.** Transfer ids (128-bit random) are remembered across sessions; per-sender sequence numbers restart with each session because a restarted app numbers from 1. A transfer re-delivered after a reconnect is a duplicate and is never applied twice.
+- **Lost feature events are repaired, not prevented.** Sessions still never wait on consumers (D-22); a counter of dropped feature messages makes the owner request (PC) or push (phone) a full snapshot.
+- **Windows clipboard via a narrow Win32 module.** `apps/desktop/src-tauri/src/clipboard_win.rs` uses `AddClipboardFormatListener`/`WM_CLIPBOARDUPDATE` on a message-only window thread (no polling), `OpenClipboard` with bounded retries, `CF_UNICODETEXT` only, at most 65,536 UTF-16 units scanned, and Microsoft's `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` and `CanUploadToCloudClipboard` formats to detect and mark sensitive text. Loop prevention records the clipboard sequence number of every write OpenLink makes, also failed ones. It is the only `unsafe` code in the workspace: the desktop crate's lint is `deny` instead of the workspace `forbid`, and only this module allows it. Safety requirements, stated at each block: pointers come only from `GlobalLock` on handles owned by the clipboard (read) or allocated by us (write, freed on failure); reads stay within `GlobalSize`; the clipboard is closed on every path (RAII guard); the window and its message loop live on one thread, ended by `WM_CLOSE`. Rejected: `arboard` and `clipboard-win` (BSL-1.0, not on the license list, and no change listener in `arboard`), JavaScript clipboard APIs (the web view would need clipboard access and could not observe changes in the background).
+- **Toasts through WinRT** (`ToastNotificationManager`) using the `windows` crate that Tauri already depends on, instead of `tauri-plugin-notification` (no click activation on Windows). Installed builds use the bundle identifier as AppUserModelID (the installer's Start menu shortcut); debug builds use Windows PowerShell's, the documented development fallback. A portable `openlink.exe` that was not installed shows no toasts. Lock-screen display and Do not disturb are governed by Windows; OpenLink hides previews by default.
+- **App icons and labels on Android** come from `PackageManager` when the app is visible to OpenLink and otherwise from the `ApplicationInfo` that `Notification.Builder` records in the notification's extras; no `QUERY_ALL_PACKAGES` and no `<queries>` declaration. When neither works, the PC shows the package name and a generic icon. Icons are re-encoded as at most 96 px PNG on the phone and fully decoded with the `png` crate on the PC before use.
+- **Android clipboard within platform rules:** reads only while OpenLink is focused (explicit paste, or "Send copies while OpenLink is open"), share target for `text/plain` (`EXTRA_TEXT` only), received text kept in memory with a content-free notification and a Copy action. No accessibility service, overlay, IME or focus stealing.
+- **New dependencies:** `png` 0.18 (MIT/Apache-2.0, already in the lock through Tauri) in `openlink-core`; `windows` 0.62 features `Data_Xml_Dom`, `Foundation`, `UI_Notifications` and `windows-sys` 0.61 (both MIT/Apache-2.0, same versions as Tauri's) and `base64` 0.23 (MIT/Apache-2.0) in the desktop crate. No new Android dependencies.
+- **Debug test utility:** the emulator run grants notification access with `adb shell cmd notification allow_listener`. This is only for automated tests; users grant it in Settings, and the app never suggests ADB.
+
+### D-26 M4.3 file transfer
+
+**Status:** Accepted (implemented 2026-12-24)
+
+Confirms D-12 and fixes the details (specification §11.7).
+
+- **One data connection per transfer, not per file.** A transfer is one offer of 1–64 files streamed in order on one `openlink-file/1` TLS connection, so many small files cost one handshake. Multiple connections were not added: one TCP stream already saturates the measured paths, and parallel streams would compete for the same Wi-Fi airtime.
+- **The PC issues every token.** The phone is always the TLS client, so it opens the data connection in both directions. A 16-byte token from the PC's CSPRNG, bound to the transfer id and the TLS-authenticated device, single use, valid for 30 s after acceptance. Alternative: transfer id alone (it is secret too); the separate token keeps the binding under PC control and costs nothing.
+- **Raw stream with per-file SHA-256 trailers and a confirmation byte.** No chunk framing: TCP and TLS already provide ordering and authenticity; SHA-256 trailers detect anything that differs from the source (including a source that changed while it was read), and the receiver's `00` after finalizing lets the sender report success only when the receiver has a verified file. Hashing happens while streaming on both sides; no file is read twice.
+- **Pipelined I/O with fixed buffers.** Rust: a blocking worker does file I/O and hashing, the async task does TLS, four reusable 1 MiB buffers between them. Kotlin: the same with two threads and `ArrayBlockingQueue`. Memory per transfer is bounded (8 MiB at most across both stages) and independent of file size. No compression (most large files are already compressed).
+- **No resumption.** An interrupted transfer fails; partial files are deleted; the user sends again. Safe resumption needs persistent partial state, source identity checks and a protocol extension; deferred until measurements show a need.
+- **Destinations.** PC: user-chosen folder (default `Downloads\OpenLink`), partial file created exclusively in that folder, size reserved with `set_len`, `sync_all`, then a hard link to the first free name (atomic no-replace; rename after an existence check on file systems without hard links), so an existing file is never replaced. Phone: MediaStore `Download/OpenLink`, `IS_PENDING` until verified, deleted otherwise; MediaStore picks a free name. No storage permission on the phone.
+- **Sources.** PC: native picker or native drop, handled in Rust; the web view only sees names and sizes and refers to a drop by id. Phone: Storage Access Framework and the share sheet; files whose provider reports no size are refused (stated in the UI). The app grants itself read access to shared URIs until the transfer ends.
+- **Opening received files.** Only on explicit user action; on the PC programs and scripts (by extension) are never opened, Show in folder still works.
+- **New dependency:** `tauri-plugin-dialog` 2.9.0 (MIT OR Apache-2.0, Tauri project; pulls `rfd` 0.18, MIT, and `tauri-plugin-fs`, MIT OR Apache-2.0) for the native file and folder pickers. It is used only from Rust commands; the capability grants the web view no dialog or filesystem permission.
+### D-27 M5 window lifecycle: release the web view in the tray
+
+**Status:** Accepted (implemented 2026-12-24)
+
+OpenLink runs all day; before this change the hidden window kept six WebView2 processes alive (measured in the tray: 100.6 MB private working set, 319 MB commit, of which openlink.exe was 7.5 MB).
+
+- **Closing to the tray destroys the window** when *Release the window in the tray* is on (default). The engine, tray, toasts, Windows clipboard listener, file transfers and the stored views live in Rust (`backend.rs`) and never depended on the window; a new window loads them through the existing `get_*` commands. With the setting off, the window is only hidden (faster reopening).
+- **Window creation is serialized on the main thread** (`window.rs`): tray, second launch, toast click and drop requests all go through `run_on_main_thread`, which checks for an existing window first, so concurrent requests cannot create two windows. `tauri.conf.json` declares the window with `"create": false`; `RunEvent::ExitRequested` without an exit code is prevented so the last window closing never ends the process (Quit exits with code 0).
+- **Show when ready.** A new window stays hidden until the page calls `window_ready` (fallback after 3 s), which avoids an empty frame and hands over a view requested before the page could listen (for example a clicked toast). Without a window, engine, feature and file views are stored but not serialized or emitted.
+- **Restored state:** page, settings section and selected device in the web view's `localStorage` (identifiers only, no notification or clipboard content); window position and size in `window.json` in the config directory, used only if the title bar lies on a connected monitor and the window fits on it; theme from settings.
+- **Rejected:** `MemoryUsageTargetLevel` and `TrySuspendAsync` (not measured: they keep every WebView2 process alive, and Tauri exposes them only through direct COM calls, which would add unsafe code); trimming working sets or terminating WebView2 processes (not supported, and paging memory out is not a reduction).
+- **Launch at sign-in** uses the current user's `Run` registry value (`"<exe>" --minimized`), written with `reg.exe` without a shell, so no new dependency, no unsafe code and no elevation. Off by default.
+
+### D-28 M5 release builds
+
+**Status:** Accepted (2026-12-24)
+
+- **Android R8 and resource shrinking** for release builds with the default optimized rules plus `proguard-rules.pro` for the project's serializers. Release APK 33.6 MB to 4.1 MB. Verified by installing the release build (signed locally with the debug key) on the API 37 emulator: start, Keystore identity, TLS 1.3 connection to the PC, clipboard from the PC. Debug builds are unchanged.
+- **Rust release profile unchanged.** Measured: `lto = "fat"` with `codegen-units = 1` reduced `openlink.exe` from 18.75 MB to 17.29 MB (−7.8 %) and the installer from 4.76 MB to 4.64 MB, but the release build took 25 min instead of about 4 min. No runtime benefit was measured, so the change was reverted. `panic` stays `unwind`.
+- **Unused frontend dependency `motion` removed** (it was never imported; the bundle did not change).

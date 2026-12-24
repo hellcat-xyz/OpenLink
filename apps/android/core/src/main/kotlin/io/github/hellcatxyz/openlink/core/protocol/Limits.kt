@@ -26,6 +26,8 @@ public object Limits {
     internal val CAPABILITY_LEN: IntRange = 1..64
     internal const val MAX_CAPABILITIES: Int = 64
     internal val ERROR_MESSAGE_LEN: IntRange = 0..512
+    internal val DEVICE_TEXT_LEN: IntRange = 1..64
+    internal const val MAX_API_LEVEL: Int = 1000
 }
 
 /** UTF-8 length of a string, which is what every string limit measures. */

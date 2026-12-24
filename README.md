@@ -1,58 +1,181 @@
-# OpenLink
+<p align="center">
+  <img src="docs/assets/openlink.svg" width="88" height="88" alt="OpenLink logo">
+</p>
 
-OpenLink connects an Android phone with a Windows PC over the local network. It is a local-first, open-source (MIT) alternative to Microsoft Phone Link: no accounts, no servers, no telemetry, encrypted device-to-device communication.
+<h1 align="center">OpenLink</h1>
+
+<p align="center">
+  Your Android phone and your Windows PC, connected directly over your own network.
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-informational" alt="Windows 10 and 11">
+  <img src="https://img.shields.io/badge/Android-10%2B-informational" alt="Android 10 and later">
+  <img src="https://img.shields.io/badge/status-in%20development-orange" alt="Status: in development">
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/overview-light.png">
+  <img src="docs/assets/overview-dark.png" alt="OpenLink on Windows: Overview of a connected Android phone with battery, device details and feature status">
+</picture>
+
+OpenLink shows your phone's notifications, battery and device details on your PC, and moves
+text and files between the two. It is a free, open-source alternative to Microsoft Phone Link.
+
+The two devices talk to each other directly, encrypted with TLS 1.3, after you pair them once
+with a QR code. There is no account to create, no cloud service in between and no telemetry.
+Everything works on a local network without an internet connection.
+
+## Features
+
+- **Secure pairing.** Scan a QR code on the PC with the phone, then compare a six-digit code on
+  both screens.
+- **Direct connection.** The phone finds the PC on the local network (mDNS, last known or
+  manually entered address) and reconnects on its own when both are on the same network.
+- **Battery and device information.** Level, charging state, model and Android version.
+- **Notifications.** The phone's notifications appear on the PC with app icons, search and
+  filters, and optionally as Windows notifications. Dismissing one on the PC can remove it from
+  the phone.
+- **Text sharing in both directions.** Send the Windows clipboard or typed text to the phone,
+  and share text from the phone to the PC. Optionally, every copy on Windows is sent to one phone
+  automatically.
+- **File transfer in both directions.** Each transfer uses its own encrypted connection and a
+  fixed amount of memory regardless of file size; free space and the destination file system
+  (for example FAT32's 4 GiB per-file limit) set the practical limit. The largest file tested
+  so far is 1 GiB. Every incoming transfer needs your approval, and each file is kept only if
+  its SHA-256 hash matches.
+- **Per-device permissions.** Notifications, clipboard and files start off for each new phone
+  and are allowed per direction, on the PC and on the phone.
+- **Tray app.** Runs in the Windows notification area and releases its window while in the tray.
+  Dark, light and system themes, a command palette (Ctrl+K) and keyboard shortcuts.
+
+<p align="center">
+  <img src="docs/assets/files-dark.png" width="49%" alt="Files page with drop zone and transfer list">
+  <img src="docs/assets/settings-dark.png" width="49%" alt="General settings with tray and startup options">
+</p>
 
 ## Status
 
-**Milestone 1 (communication foundation) is complete.** It has no app for end users yet. The repository contains:
+OpenLink is at version 0.1.0 and is not production-ready. There are no prebuilt releases yet;
+build it from source as described below. What was tested, on which devices, and what is still
+open is recorded in [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md).
 
-- the protocol specification ([`protocol/specification.md`](protocol/specification.md)) and shared conformance fixtures;
-- the Rust engine (`crates/openlink-core`) with framing, decoding, session lifecycle and a loopback-only development server;
-- the developer CLI (`crates/openlink-cli`);
-- the Kotlin networking core for Android (`apps/android/core`), plus a minimal Android shell used only for on-device tests.
+| Platform | Minimum supported | Tested on |
+|---|---|---|
+| Windows | Windows 11 x64 (primary target); Windows 10 22H2 x64 best effort, needs WebView2 | Windows 11 x64 only |
+| Android | Android 10 (API 29) | Android 17 (API 37) emulator and a Samsung Galaxy A26 |
 
-M1 uses plaintext TCP restricted to `127.0.0.1` and carries only synthetic data. TLS 1.3 with mutual authentication, QR pairing and discovery arrive in Milestone 2. See [`docs/DEVELOPMENT_STATUS.md`](docs/DEVELOPMENT_STATUS.md) for the roadmap and recorded results.
+Versions between the minimum and the tested ones are expected to work but have not been tested.
 
-## Building and testing
+## Getting started
 
-Requirements, as verified on 2026-12-23 (see [`docs/DEVELOPMENT_STATUS.md`](docs/DEVELOPMENT_STATUS.md)):
+1. Build and install the desktop app and the Android app (see [Building from source](#building-from-source)).
+2. On the PC, select **Pair a device**. A QR code valid for five minutes appears.
+3. On the phone, allow local network access, tap **Pair with a PC** and scan the code.
+4. Check that the six digits match on both screens, then confirm on the PC.
 
-- **Rust 1.100.1** (MSVC target on Windows), pinned in `rust-toolchain.toml`; rustup installs it on first use.
-- **JDK 25** to run Gradle 9.9.4 and AGP 9.5.3: Android Studio's bundled JBR 25.0.4 locally, Temurin 25 in CI. Gradle 9 needs at least JDK 17, but no other version has been tested. `:core` compiles to Java 17 bytecode against the JDK 17 API, whatever JDK runs the build.
-- **Android SDK** (for `:app` and on-device tests): SDK Platform 37 (`android-37.0`), Build-Tools 36.0.0 and Platform-Tools (for `adb`). `local.properties` with `sdk.dir`, or `ANDROID_HOME`, points Gradle to it. `:core:test` and the JVM interop tests need no SDK.
-- **On-device tests:** an emulator or device with Android 10 (API 29) or later. Verified on an API 37 emulator and a Samsung Galaxy A26 with Android 17.
+From then on the phone connects whenever both devices share a network. When Windows asks
+whether to allow OpenLink through the firewall, allow it on **Private** networks. OpenLink never
+changes firewall settings; on a network marked Public, Settings › Connection explains what to do.
 
-Dependency versions are locked: `Cargo.lock`, the Gradle lockfiles and the version catalog `apps/android/gradle/libs.versions.toml`.
+## Privacy and security
+
+- No accounts, servers, telemetry, analytics or advertisements. OpenLink makes no requests to
+  third parties.
+- No root and no ADB needed.
+- Every connection uses TLS 1.3; there is no certificate authority and no plaintext fallback.
+- **Pairing** runs on a separate TLS 1.3 connection. The phone checks the PC against the key
+  fingerprint in the QR code. The PC does not know the phone yet: it accepts the phone only after
+  the phone proves it knows the QR code's one-time secret (HMAC-SHA256 bound to both keys) and
+  you confirm the matching six-digit code on the PC.
+- **After pairing**, every connection is mutually authenticated: each device presents its
+  certificate and accepts only the key fingerprint it pinned during pairing.
+- Identity keys stay in Windows Credential Manager on the PC and in a non-exportable Android
+  Keystore key on the phone.
+- Mirrored notifications and clipboard history are kept in memory only on the PC.
+
+The pairing protocol and the threats it addresses are described in
+[protocol/specification.md](protocol/specification.md) and [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+
+## Measured footprint
+
+Measured on one test PC (Windows 11, Intel Core 5 210H, WebView2 159); details and method in
+[docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md#measurements-2026-12-24).
+
+| | |
+|---|---|
+| In the tray, phone connected | about 5 MB private working set (`openlink.exe`; the window's WebView2 processes are closed). Including shared pages, the working set is about 33 MB. |
+| Window open, idle | about 83 MB private working set, most of it WebView2 |
+| Android release APK | about 4.1 MB (R8-shrunk, unsigned) |
+| File transfer | TLS 1.3 stream per transfer. On loopback, 1 GiB took about 3 s; this shows protocol overhead only, not Wi-Fi speed. |
+
+## Known limitations
+
+- **Phone-to-PC clipboard is always explicit.** Android lets only the app on screen or the
+  keyboard read the clipboard, so OpenLink cannot send what you copy in other apps on its own.
+  Use Share › OpenLink, paste in OpenLink, or turn on sending while OpenLink is open.
+- **PC-to-phone text arrives in the background**, but it reaches the phone's clipboard only
+  when you tap Copy in OpenLink's notification or turn on automatic copying for the PC. If
+  Android refuses an automatic write, the notification with the Copy action appears instead.
+- **Interrupted file transfers are not resumed.** Incomplete files are deleted; send them again.
+- **Notification access on sideloaded installs.** Android may show "Restricted setting". Open
+  Settings › Apps › OpenLink, tap ⋮ › Allow restricted settings, then turn on notification access.
+- Android hides one-time codes and similar sensitive notification content from apps like
+  OpenLink. OpenLink does not try to work around this.
+- Replies to notifications are not implemented.
+- Long-running background behavior on physical phones (Doze, OEM battery managers) is not fully
+  verified yet.
+
+## Architecture
+
+| Part | Location | Built with |
+|---|---|---|
+| Networking engine: protocol, TLS, pairing, trust, discovery, transfers | [`crates/openlink-core`](crates/openlink-core) | Rust, Tokio, rustls |
+| Windows app | [`apps/desktop`](apps/desktop) | Tauri 2, React, TypeScript |
+| Android protocol and client (pure JVM) | [`apps/android/core`](apps/android/core) | Kotlin, coroutines |
+| Android app | [`apps/android/app`](apps/android/app) | Jetpack Compose, Material 3 |
+| Wire protocol and shared test vectors | [`protocol`](protocol) | |
+
+The reasoning behind the design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
+[docs/DECISIONS.md](docs/DECISIONS.md).
+
+## Building from source
+
+Requirements: Rust 1.100.1 (pinned in `rust-toolchain.toml`), Visual Studio C++ build tools,
+Node.js and npm, the Android SDK with platform 37 and a JDK (Android Studio's bundled JBR works).
+Each block starts from the repository root.
 
 ```powershell
-# Rust
+# Rust checks
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
 
-# Kotlin core (from apps/android)
-$env:JAVA_HOME = 'D:\Android Studio\jbr'   # JBR 25; see requirements above
+# Windows app
+cd apps\desktop
+npm ci
+npm run typecheck
+npm run tauri dev      # development window
+npm run tauri build    # installer: ..\..\target\release\bundle\nsis\OpenLink_0.1.0_x64-setup.exe
+cd ..\..
+
+# Android app (set JAVA_HOME to your Android Studio's jbr folder)
+cd apps\android
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 .\gradlew.bat :core:test :app:assembleDebug
+.\gradlew.bat :app:assembleRelease   # unsigned: app\build\outputs\apk\release\
+cd ..\..
 
-# Kotlin client against the Rust server (from the repository root)
+# Kotlin client against the Rust development server (needs JAVA_HOME as above)
 .\scripts\interop.ps1
-.\scripts\interop.ps1 -Android   # also runs the instrumented test on a connected emulator/device
 ```
 
-## Trying the development server
+## Contributing
 
-```powershell
-cargo run -p openlink-cli -- serve                         # prints: listening 127.0.0.1:<port>
-cargo run -p openlink-cli -- ping --addr 127.0.0.1:<port> --count 5
-```
-
-## Documentation
-
-- [Architecture](docs/ARCHITECTURE.md)
-- [Decisions](docs/DECISIONS.md)
-- [Threat model](docs/THREAT_MODEL.md)
-- [Development status](docs/DEVELOPMENT_STATUS.md)
+See [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: [SECURITY.md](SECURITY.md). Changes:
+[CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-[MIT](LICENSE). Copyright (c) 2026 hellcat.
+[MIT](LICENSE). Icons from the Hugeicons free set (MIT); Geist font (SIL OFL 1.1).

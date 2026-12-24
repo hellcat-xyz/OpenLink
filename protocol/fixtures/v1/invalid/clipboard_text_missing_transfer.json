@@ -1,0 +1,10 @@
+{
+  "note": "transfer is required",
+  "state": "established",
+  "payload": "{\"type\":\"clipboard_text\",\"id\":7,\"body\":{\"text\":\"hi\",\"sensitive\":false,\"origin\":\"manual\",\"seq\":1}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

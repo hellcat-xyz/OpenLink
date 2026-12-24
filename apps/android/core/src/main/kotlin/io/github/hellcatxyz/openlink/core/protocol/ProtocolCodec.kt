@@ -73,8 +73,32 @@ public object ProtocolCodec {
                 },
             )
             is Message.Goodbye -> put("body", buildJsonObject { put("reason", m.reason.wire) })
+            is Message.PairRequest -> put("body", buildJsonObject { put("proof", b64(m.proof)) })
+            is Message.PairChallenge -> put("body", buildJsonObject { put("nonce", b64(m.nonce)) })
+            Message.PairAccepted, Message.Unpair -> Unit
+            is Message.PairRejected -> put("body", buildJsonObject { put("reason", m.reason.wire) })
+            is Message.DeviceInfo -> put(
+                "body",
+                buildJsonObject {
+                    put("model", m.model)
+                    put("manufacturer", m.manufacturer)
+                    put("os_version", m.osVersion)
+                    m.apiLevel?.let { put("api_level", it) }
+                },
+            )
+            is Message.Battery -> put(
+                "body",
+                buildJsonObject {
+                    put("level", m.level)
+                    put("charging", m.charging)
+                    put("plugged", m.plugged.wire)
+                },
+            )
+            else -> FeatureCodec.body(m)?.let { put("body", it) }
         }
     }
+
+    private fun b64(bytes: ByteArray): String = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
 
     /** Encodes an envelope as a UTF-8 JSON payload ready for framing. */
     public fun encode(envelope: Envelope): ByteArray =
@@ -87,12 +111,6 @@ public object ProtocolCodec {
 
     private fun nonFatal(code: ErrorCode, replyTo: MessageId, detail: String): Nothing =
         throw DecodeFailure(DecodeError(code, fatal = false, replyTo = replyTo, detail = detail))
-
-    /** A body field violated the specification. */
-    private class BodyFailure(val code: ErrorCode, val field: String) : Exception(null, null, false, false)
-
-    private fun bodyError(field: String, code: ErrorCode = ErrorCode.MALFORMED_MESSAGE): Nothing =
-        throw BodyFailure(code, field)
 
     private fun decodeOrThrow(payload: ByteArray, state: ConnState): Envelope {
         JsonCheck.scan(payload)?.let { fatal(ErrorCode.MALFORMED_FRAME, null, it) }
@@ -130,7 +148,14 @@ public object ProtocolCodec {
                     "pong" -> objectOrEmpty(body).let { Message.Pong }
                     "error" -> decodeError(body)
                     "goodbye" -> decodeGoodbye(body)
-                    else -> nonFatal(ErrorCode.UNSUPPORTED_MESSAGE, id, "unknown type")
+                    "pair_request" -> Message.PairRequest(objectOrEmpty(body).fixedBytes("proof", 32))
+                    "pair_challenge" -> Message.PairChallenge(objectOrEmpty(body).fixedBytes("nonce", 16))
+                    "pair_accepted" -> objectOrEmpty(body).let { Message.PairAccepted }
+                    "pair_rejected" -> Message.PairRejected(PairRejectReason.fromWire(objectOrEmpty(body).requiredString("reason")))
+                    "unpair" -> objectOrEmpty(body).let { Message.Unpair }
+                    "device_info" -> decodeDeviceInfo(body)
+                    "battery" -> decodeBattery(body)
+                    else -> FeatureCodec.decode(type, body) ?: nonFatal(ErrorCode.UNSUPPORTED_MESSAGE, id, "unknown type")
                 }
             }
         } catch (e: BodyFailure) {
@@ -160,21 +185,6 @@ public object ProtocolCodec {
         val value = primitive.content.toLong()
         return if (value in 1..Limits.MAX_MESSAGE_ID) MessageId(value) else null
     }
-
-    private fun objectOrEmpty(body: JsonElement?): JsonObject = when (body) {
-        null -> JsonObject(emptyMap())
-        is JsonObject -> body
-        else -> bodyError("body is not an object")
-    }
-
-    private fun JsonObject.requiredString(key: String): String {
-        val p = this[key] as? JsonPrimitive
-        if (p == null || !p.isString) bodyError(key)
-        return p.content
-    }
-
-    private fun String.bounded(range: IntRange, key: String): String =
-        if (utf8Length() in range) this else bodyError(key)
 
     private fun decodeHello(body: JsonElement?): Message.Hello {
         // An absent body has no protocol field: a version problem, not a schema problem.
@@ -212,6 +222,38 @@ public object ProtocolCodec {
             null
         }
         return Message.Error(code, message)
+    }
+
+    /** A base64url value without padding that decodes to exactly [size] bytes. */
+    private fun JsonObject.fixedBytes(key: String, size: Int): ByteArray {
+        val text = requiredString(key)
+        if (text.length != (size * 4 + 2) / 3 || text.contains('=')) bodyError(key)
+        val bytes = try {
+            java.util.Base64.getUrlDecoder().decode(text)
+        } catch (e: IllegalArgumentException) {
+            bodyError(key)
+        }
+        if (bytes.size != size) bodyError(key)
+        return bytes
+    }
+
+    private fun decodeDeviceInfo(body: JsonElement?): Message.DeviceInfo {
+        val obj = objectOrEmpty(body)
+        return Message.DeviceInfo(
+            model = obj.requiredString("model").bounded(Limits.DEVICE_TEXT_LEN, "model"),
+            manufacturer = obj.requiredString("manufacturer").bounded(Limits.DEVICE_TEXT_LEN, "manufacturer"),
+            osVersion = obj.requiredString("os_version").bounded(Limits.KIND_LEN, "os_version"),
+            apiLevel = obj.integer("api_level", 1L..Limits.MAX_API_LEVEL)?.toInt(),
+        )
+    }
+
+    private fun decodeBattery(body: JsonElement?): Message.Battery {
+        val obj = objectOrEmpty(body)
+        val level = obj.integer("level", 0L..100L) ?: bodyError("level")
+        val charging = (obj["charging"] as? JsonPrimitive)?.takeIf { !it.isString && (it.content == "true" || it.content == "false") }
+            ?: bodyError("charging")
+        val plugged = obj.requiredString("plugged").bounded(Limits.KIND_LEN, "plugged")
+        return Message.Battery(level.toInt(), charging.content == "true", PowerSource.fromWire(plugged))
     }
 
     private fun decodeGoodbye(body: JsonElement?): Message.Goodbye =

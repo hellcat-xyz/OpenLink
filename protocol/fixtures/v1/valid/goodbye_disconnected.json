@@ -1,0 +1,12 @@
+{
+    "note":  "The user disconnected this device.",
+    "state":  "established",
+    "payload":  "{\"type\":\"goodbye\",\"id\":9,\"body\":{\"reason\":\"disconnected\"}}",
+    "canonical":  {
+                      "type":  "goodbye",
+                      "id":  9,
+                      "body":  {
+                                   "reason":  "disconnected"
+                               }
+                  }
+}

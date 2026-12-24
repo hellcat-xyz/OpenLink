@@ -44,6 +44,9 @@ public sealed interface SessionEvent {
 
     /** The peer reported a non-fatal error. */
     public data class PeerError(val code: ErrorCode, val replyTo: MessageId?) : SessionEvent
+
+    /** A feature message or `unpair` arrived. `unpair` is also reported on `peerUnpaired`. */
+    public data class Received(val message: Message) : SessionEvent
 }
 
 /** Why a session ended. */

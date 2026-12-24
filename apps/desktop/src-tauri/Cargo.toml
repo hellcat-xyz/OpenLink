@@ -1,0 +1,52 @@
+[package]
+name = "openlink-desktop"
+description = "OpenLink for Windows: Tauri shell around openlink-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "openlink"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.8.1", features = [] }
+
+[dependencies]
+tauri = { version = "2.13.1", features = ["tray-icon", "image-png"] }
+tauri-plugin-single-instance = "2.5.5"
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+specta = { version = "=2.0.0-rc.29", features = ["derive"] }
+specta-typescript = "0.0.16"
+tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "macros"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+thiserror.workspace = true
+openlink-core.workspace = true
+keyring-core = "1.1.0"
+windows-native-keyring-store = "1.1.0"
+qrcode = { version = "0.15.0", default-features = false }
+zeroize = "1.9"
+base64 = "0.23"
+tauri-plugin-dialog = "2.9.0"
+
+# Windows APIs already in the dependency tree through Tauri (same versions): WinRT toasts and
+# the Win32 clipboard listener. Used only by toast.rs and clipboard_win.rs (D-25).
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = ["Data_Xml_Dom", "Foundation", "UI_Notifications"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_UI_WindowsAndMessaging"] }
+
+# The workspace forbids unsafe; this crate only denies it, so that the single FFI module
+# clipboard_win.rs can allow it (D-25). Every other lint matches the workspace.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

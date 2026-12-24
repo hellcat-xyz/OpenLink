@@ -1,0 +1,13 @@
+{
+  "note": "A 2x2 RGBA PNG",
+  "state": "established",
+  "payload": "{\"type\":\"notification_icon\",\"id\":7,\"body\":{\"icon\":\"icon-Ab12\",\"png\":\"iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAADklEQVR4nGNogAIGGAMASBIIAU_3aFQAAAAASUVORK5CYII\"}}",
+  "canonical": {
+    "type": "notification_icon",
+    "id": 7,
+    "body": {
+      "icon": "icon-Ab12",
+      "png": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAADklEQVR4nGNogAIGGAMASBIIAU_3aFQAAAAASUVORK5CYII"
+    }
+  }
+}

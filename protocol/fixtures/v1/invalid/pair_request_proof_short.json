@@ -1,0 +1,10 @@
+{
+    "note":  "Proof decodes to 31 bytes.",
+    "state":  "established",
+    "payload":  "{\"type\":\"pair_request\",\"id\":2,\"body\":{\"proof\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ\"}}",
+    "expect":  {
+                   "code":  "malformed_message",
+                   "fatal":  false,
+                   "reply_to":  2
+               }
+}

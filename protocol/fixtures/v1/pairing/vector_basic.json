@@ -1,0 +1,10 @@
+{
+    "note":  "Proof and SAS for fixed inputs (specification §8.2). Computed independently with .NET HMACSHA256 and SHA256.",
+    "fp_pc":  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+    "fp_phone":  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+    "secret":  "AwMDAwMDAwMDAwMDAwMDAw",
+    "nonce":  "BAQEBAQEBAQEBAQEBAQEBA",
+    "proof":  "dUZ3SltjH7ybNLUiyUr8MGW20QlnZsgRwYIlOIjr4A0",
+    "sas":  138635,
+    "sas_display":  "138 635"
+}

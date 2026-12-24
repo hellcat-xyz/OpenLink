@@ -1,19 +1,409 @@
 # Development Status
 
-Single source of truth for progress, risks, open questions and recorded results. Update it at the end of every work session. Milestone details live in `.kiro/specs/<milestone>/`.
+Single source of truth for progress, risks, open questions and recorded results. Update it at the end of every work session. Milestone details live in `.kiro/specs/<milestone>/` (kept locally, not in the repository).
 
 ## Current state
 
-- **Phase:** M1 (communication foundation) complete. It was verified locally on 2026-12-23, and the owner verified it on physical hardware the same day. M1.1 (reliability hardening) complete and verified locally on 2026-12-23. M2 not started.
-- **Code:**
-  - Rust engine `crates/openlink-core`: protocol, framing, session, and a loopback-only transport.
-  - Developer CLI `crates/openlink-cli`.
-  - Kotlin `apps/android/core`.
-  - A minimal Android test shell, `apps/android/app`, with no UI.
-  - Shared fixtures in `protocol/fixtures/v1`.
-- **Git:** M1 committed as `7ac6848`; M1.1 as local checkpoint commits on top of it. No pushes.
-- **Next step:** owner review of M1.1, including a rerun of `scripts\interop.ps1 -Android` on the physical phone. M2 starts only after the owner approves it.
+- **Phase:** pre-release stabilization after an external static review (A1–A7, below), on top of M5.2. No new features, no protocol change.
+- **Next step:** owner checks the items under "M5.1 checks on the physical phone" and the open items of the stabilization below, then release preparation (signing, version, distribution notes).
 
+## Pre-release stabilization, 2026-12-24
+
+| Finding | Status | Change | Evidence |
+|---|---|---|---|
+| A1 TOCTOU in `finalize()` fallback | Fixed | One atomic no-replace move per candidate name (`atomicwrites::move_atomic`, already a dependency: `MoveFileExW` without `MOVEFILE_REPLACE_EXISTING`); a name held by a file, directory, link or junction is skipped, never replaced or followed; no fallback | `finalize_skips_names_held_by_files_and_directories`, `concurrent_finalization_never_overwrites` (16 threads, one name, pre-existing file survives) |
+| A2 Android pipeline hangs and lost failures | Fixed | Failures recorded in an `AtomicReference`, never queued; every queue wait is a 200 ms slice that rechecks cancellation, the recorded failure and worker liveness; daemon workers, interrupted and joined for at most 2 s; runtime provider errors end the transfer | 5 new `FileStreamTest` cases. Against the old `FileStream.kt` 3 of them fail (two 10 s timeouts: storage failure with 200 empty files, reader failure behind a full queue; one commit after cancellation); all 12 pass with the fix |
+| A3 Finalize after cancellation | Fixed (Rust and Android) | Workers check cancellation for every chunk taken from the queue and immediately before the move/commit. Completion boundary: a file is delivered once it passed that check and the move/commit returned; it is then kept and reported | Rust `files::stream::tests` (3 deterministic channel-driven tests), Kotlin `cancellation after a commit keeps that file and discards the rest` |
+| A4 MediaStore `update()` result ignored | Fixed | `commit()` requires exactly 1 updated row, else throws; the stream then discards the pending entry; only published URIs are reported | Code review and app build; no device test forces `update()` to fail |
+| A5 Clipboard apply races | Fixed | PC: new `Engine::clipboard_text_to_apply` (waiting, newest incoming, device connected, permission in effect) checked after the setting is re-read, right before the write; a failed write shows the manual-copy toast. Android: copy revalidates receive permission and expiry, automatic copy also transfer id, session generation and the auto-copy setting; the write rechecks the current transfer on the main thread; state is updated with `compareAndSet`; `applied` goes only to the arrival session; a failed automatic write shows the Copy notification | `tests/features.rs` (applied once, unknown id, older waiting text refused); Android build and unit tests. Loop prevention unchanged |
+| A6 Executable denylist | Fixed | `DIRECT_OPEN` allowlist (images, audio, video, PDF, txt/log/csv); Open hidden for other types, Show in folder always available. Mark of the Web (`Zone.Identifier`, ZoneId=3) written to the partial file before the move, best effort | `collisions_never_overwrite_existing_files` asserts the stream on NTFS |
+| A7 Ready fallback bound to window | Fixed | Window generation counter; the fallback acts only on the generation that started it | `ready_fallback_acts_only_on_its_own_window` |
+| A7 Handle growth | Remaining (minor) | Not root-caused; growth is outside OpenLink's own handles as far as visible (threads and memory flat) | 50 cycles (`scripts/window-cycles.ps1`): handles 383 → 429 (≈ 1 per open), threads 26 → 21, commit 6.8–8.9 MB, 0 WebView2 processes after every close, emulator connection kept (1 established TCP connection throughout), reopen 352 ms – 3.4 s. Tray afterwards: 5.7 MB private working set, 8.2 MB commit |
+
+Verification runs (all on this PC, synthetic data):
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace --all-features` | all passed (core lib 55, file_stream 12, features 12, …) |
+| `gradlew :core:test :app:assembleDebug :app:assembleRelease`, `:app:testDebugUnitTest` | exit 0; release APK 4,101,449 bytes (unsigned) |
+| `scripts\interop.ps1` | PASSED |
+| `npm run typecheck`; `npm run tauri build` | clean; `OpenLink_0.1.0_x64-setup.exe` 4.57 MiB |
+| Loopback benchmark (`loopback_throughput`, release) | 1 GiB phone→PC 2.67 s (384 MiB/s), PC→phone 2.92 s (351 MiB/s); before 3.06 / 2.90 s |
+| Emulator end-to-end (`files` scenario, new release exe and debug APK) | 1 MiB and 100 MiB both directions completed, SHA-256 equal on both ends. 100 MiB: phone→PC 166–170 s (0.6 MiB/s), PC→phone 84 s (1.2 MiB/s); clipboard answered in 94–272 ms during transfers |
+| Raw TCP emulator→PC (`nc`, same session) | 0.70 MiB/s (1.52 MiB/s when measured for M4.3). OpenLink reaches about 86 % of today's ceiling, as before (80–90 %), so the lower numbers come from the emulator network path |
+
+Not verified in this session: clipboard, toast activation and incoming file offers while the window is released (the emulator's *Send to this PC* permission is off and was left unchanged); A4 with a real `update()` failure; physical phone; the new CI jobs (added, not run). One observation: an instance started with `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222` after Playwright had attached did not recreate its window on a second launch; a normally started instance reopened every time (52 reopens). Not investigated further (test harness only).
+
+## M5.2 — Responsive layout, collapsible sidebar, concise copy, README
+
+### Checklist
+
+- [x] Responsive content: Overview moves Features beside the device above ~1040 px of content (container query); split panes (Devices, Notifications, Clipboard) scale their list column (`clamp`) and center detail content at a readable width; Files and Settings center at 1120 / 720 px; empty states centered; page headers wrap at the minimum window size
+- [x] Collapsible sidebar (60 px): toggle next to the logo, Ctrl+B (ignored in text fields), tooltips with shortcuts for every destination, badges and active indicator kept, search and status adapt; stored with the session in `localStorage`, so it survives window release, tray reopen and restart; 160 ms column transition, off with reduced motion
+- [x] Sidebar footer: several connected phones show "N devices connected" instead of the first phone's name; one phone shows its name and battery
+- [x] Friendly names: manufacturer capitalization table and retail names for the tested models (`sdk_gphone*` → Android Emulator, `SM-A266*` → Galaxy A26 5G) when the phone reports only its model; raw model stays in Device details
+- [x] Shorter UI copy on both apps ("6 files received 2 min ago", "20 unread", "Copied 2 min ago"); permission, privacy, clipboard-limit and destructive-action texts kept. Files header shows `Downloads\OpenLink` with the full path as tooltip
+- [x] README rewritten with sanitized screenshots in `docs/assets` (emulator only; address, device ID and other paired phones removed by `scripts/layout-check.mjs --readme`)
+
+### Verification, 2026-12-24
+
+| Check | Result |
+|---|---|
+| `npx tsc --noEmit` (desktop) | clean |
+| `node scripts/layout-check.mjs` (760×520, 1040×680, 1920×1032, 1280×688 at 150 %; expanded and collapsed; dark and light; all six pages) | first run: Files header overflowed at 760×520 expanded; after the fix, no horizontal overflow or clipped controls |
+| Collapse, close to tray (WebView2 destroyed, DevTools port gone), reopen by second launch | sidebar still collapsed, session stored |
+| `gradlew :app:testDebugUnitTest :app:assembleRelease` | exit 0; release APK 4,085,065 bytes |
+| `npm run tauri build` | `OpenLink_0.1.0_x64-setup.exe` 4.57 MiB |
+
+Not repeated: memory and transfer benchmarks (no backend or window lifecycle changes), Rust tests (no Rust changes), physical-phone checks. The new build was not installed over the existing one.
+
+## M5.1 — Refinement, background memory and release builds
+
+### Checklist
+
+- [x] Tray mode releases the window and all WebView2 processes; the Rust process keeps every connection and feature (D-27)
+- [x] Window recreation from tray, second launch, toast click and drop; show when the page is ready; restored page, section, selected device, theme, window position and size (validated against connected monitors)
+- [x] Settings › General: *Release the window in the tray* (default on), *Start with Windows* (opt-in, HKCU `Run`, `--minimized`)
+- [x] No UI events are serialized while no window exists
+- [x] New OpenLink mark (phone and PC screen overlapping, the overlap is the link): Windows icons and installer, tray, sidebar, Android adaptive and monochrome launcher icon, status-bar icon; source `apps/desktop/src-tauri/icons/source.svg`
+- [x] Overview: Features section with real quick actions (Send files, Send clipboard, only when allowed and connected; Manage device) and a Files summary line
+- [x] Files: file-type icons from the name only, direction badge, "Checking integrity" once every byte arrived and until the SHA-256 check passed, fixed header spacing and wrapping
+- [x] Command palette: shortcut hints rendered consistently as key caps; 120 ms page fade (off with reduced motion)
+- [x] Android release: R8 + resource shrinking (D-28); unused `motion` npm dependency removed
+- [ ] Android visual refinement beyond the new icon (not started; the existing Compose theme already uses the OpenLink tokens)
+- [ ] Discovered-PC list and Android diagnostics screen (not started)
+
+### Measurements, 2026-12-24
+
+Windows 11, Intel Core 5 210H, WebView2 159. `scripts\measure-desktop.ps1` counts openlink.exe and only the WebView2 processes it started (parent chain). Private working set and commit are per-process private memory; working set (WS) includes shared pages and is shown only for comparison with older numbers.
+
+| Condition | Before (M4.3 build) | After |
+|---|---|---|
+| Tray, phone connected: total private WS / commit | 100.6 MB / 319 MB (openlink 7.5 / 16.9, WebView2 ×6 93.1 / 302) | **5.0 MB / 6.6 MB** (openlink only, WebView2 ×0) |
+| Tray: summed WS | 485 MB (69 + 416) | 32.6 MB |
+| Tray: CPU over 30 s | 31 ms (16 + 15) | 16–124 ms (two runs; the higher one included a reconnecting phone) |
+| Window visible, idle: total private WS / commit | 86.3 MB / 217 MB | 82.5 MB / 220 MB |
+| Window visible: CPU over 20 s | 204 ms | 109 ms |
+| Threads (openlink.exe, tray) | 27 | 21–22 |
+| Startup to titled window, warm (same binary run twice) | 637 ms (window shown before content) | 508–511 ms (shown after first render) |
+| Startup, first run after install or rebuild | 2.5 s | 4.1–6.0 s (not cold-cache controlled; includes WebView2 start) |
+| Reopen from tray (second launch until window visible) | window was only hidden | 451 ms – 1.2 s (new WebView2 started) |
+| 10 close/reopen cycles (tray after each) | — | commit 7.0–8.0 MB, threads 20, 0 WebView2 processes, handles 352 → 363, connections kept |
+| `openlink.exe` / installer | 18.75 MB / 4.76 MB | 18.88 MB / 4.79 MB |
+| Frontend JS / CSS | 491 KB / 39.6 KB | 505 KB / 40.6 KB (new Overview, Files and settings code) |
+| Android release APK | 33.6 MB (no shrinking) | **4.1 MB** (R8) |
+| Android debug APK | — | 43.4 MB |
+| Android release on emulator, PSS after start | — | 22.5 MB |
+
+Not measured in this phase: file-transfer throughput (the transport did not change; previous loopback and emulator numbers stand), physical Wi-Fi throughput, Android memory on the phone, high-DPI and minimum-size screenshots.
+
+### Verified, 2026-12-24
+
+- Release build, window destroyed in the tray: the physical Galaxy A26 and the emulator stayed connected through 10 close/reopen cycles; one openlink.exe; no WebView2 process left after closing.
+- Automatic PC → phone clipboard with no window: a synthetic `Set-Clipboard` text reached the emulator (its "Text from your PC" notification appeared). Auto-send was turned on for the emulator only.
+- R8 release APK (signed locally with the debug key) on the API 37 emulator: starts, loads the Keystore identity, connects over TLS 1.3 to the PC, receives clipboard text; no crash in `logcat -b crash`.
+- Screenshots of the release build (`apps/desktop/scripts/ui-shots.mjs`, output in `target/ui/`, not committed): Overview, Devices, Files and Settings in dark and light, focus ring, palette. Notifications and Clipboard pages were not captured because they would show the owner's real content.
+
+Not verified: clicking a Windows toast while the window is released (code path shared with the second-launch path, which was verified), incoming file offers and pairing started while the window is released, the minimum window size and 150 % scaling after the changes, the Android app in light theme after the icon change.
+
+### M5.1 checks on the physical phone (owner)
+
+1. Close OpenLink to the tray, then: a phone notification raises a Windows toast; clicking it opens OpenLink on that notification.
+2. Copy text on the PC with automatic sending on: it reaches the phone while the window is closed.
+3. Send a file from the phone while the window is closed: the toast appears; opening OpenLink shows the offer.
+4. Settings › General › Start with Windows, sign out and in: OpenLink starts in the tray.
+5. Galaxy A26 launcher: the new icon in light and dark mode, and in themed-icons mode.
+### Recorded results, 2026-12-24 (M5.1)
+
+| Command | Exit | Result |
+|---|---|---|
+| `cargo fmt --all --check` | 0 | clean |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | 0 | no warnings |
+| `cargo test --workspace --all-features` | 0 | 181 passed (180 + window-bounds test), 0 failed, 2 ignored |
+| `npx tsc --noEmit` (desktop) | 0 | clean |
+| `gradlew :core:test` | 0 | 47/47 (`:core` unchanged) |
+| `gradlew :app:assembleDebug :app:assembleRelease` | 0 | debug 43.4 MB, release (R8, unsigned) 4.1 MB |
+| `scripts\interop.ps1` | 0 | passed |
+| `npm run tauri build` | 0 | `OpenLink_0.1.0_x64-setup.exe` 4.57 MiB, installed over the previous build with `/S` |
+
+### M5.1 checkpoints
+
+- `22fc6f9` window lifecycle, memory saver, launch at sign-in, measurement scripts
+- `5bc9663` branding, Overview, Files and palette refinements, Android R8
+- docs: this file and D-27, D-28
+## M4.3 — File transfer (emulator and loopback verified; physical phone pending)
+
+### Checklist
+
+- [x] Protocol §11.7: `file_offer`, `file_response`, `file_cancel` (capability `files`), `feature_state.files_send/files_receive` (optional, absent = false), `openlink-file/1` data connection, header, per-file SHA-256 trailer, confirmation byte; 27 new message fixtures, 11 valid and 16 invalid (`scripts/gen-m4-fixtures.mjs`), and a shared data-stream fixture used by Rust and Kotlin
+- [x] Rust core: third TLS server configuration (trusted fingerprints only), separate connection limit (8), PC-issued single-use token bound to device and transfer, per-device transfer table with deadlines (120 s decision, 150 s answer, 30 s connect, 30 s stall), revocation, unpairing and session end cancel; pipelined stream (blocking I/O + SHA-256 worker, four reusable 1 MiB buffers), exclusive partial files, `set_len` reservation, `sync_all`, no-replace finalization, name sanitization (proptest)
+- [x] Desktop: Files page (sidebar, Ctrl+5), compact drop zone with native drag and drop, native multi-file picker (Ctrl+O), destination device choice for drops, approval, progress, speed, time left, cancel, completed and failed states, Open and Show in folder (programs and scripts never opened), download folder setting (native folder picker; the web view cannot set the path), toast for incoming offers, palette actions, per-device permissions in Settings › Files
+- [x] Android: Files screen, Storage Access Framework multi-select, Share › Send files to PC (single and multiple), incoming approval in the app and from the notification, progress notification, speed and time left, cancel, Open through `ACTION_VIEW`, Download/OpenLink through MediaStore (no storage permission), transfers run under the existing `connectedDevice` foreground service
+- [x] Documentation: specification §11.7, D-12 accepted, D-26, THREAT_MODEL T27, ARCHITECTURE §14, README
+- [ ] Physical phone over Wi-Fi (owner)
+
+### Recorded results, 2026-12-24 (M4.3)
+
+| Command | Exit | Result |
+|---|---|---|
+| `cargo fmt --all --check` | 0 | clean |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | 0 | no warnings |
+| `cargo test --workspace --all-features` | 0 | 180 passed, 0 failed, 2 ignored (benchmark, real Windows clipboard) |
+| `npx tsc --noEmit` (desktop) | 0 | clean |
+| `gradlew :core:test --rerun-tasks :app:assembleDebug :app:assembleRelease` | 0 | `:core` 47/47; debug and release APKs built |
+| `scripts\interop.ps1` | 0 | Rust dev server + Kotlin JVM interop passed |
+| `npm run tauri build` | 0 | `OpenLink_0.1.0_x64-setup.exe` (4.54 MiB), installed over the previous build |
+| UI scenario `android` (pairing) then `files` on the API 37 emulator | 0 | every check passed (below) |
+
+New focused tests: `files::names` (traversal, absolute and UNC paths, ADS, device names, bidi overrides, trailing dots, Unicode, length; proptest), `files::book` (sanitized offers, replayed offer ids, token and permission checks, single-use claims, deadlines, per-direction revocation, bounds), `tests/file_stream.rs` (multiple files with empty and Unicode names, 64 MiB through a 64 KiB pipe with fixed buffers, collisions never overwrite, SHA-256 mismatch, truncation, missing confirmation, cancellation deletes the partial file, modified source, shared fixture), `tests/files.rs` over real TLS (both directions, hostile names, replayed token refused, unauthorized offer, untrusted identity refused at the handshake, wrong token, revocation during a transfer, clipboard answered during a transfer), Kotlin `FileStreamTest` (both directions, digest mismatch, truncation, source shorter or longer, missing confirmation, cancellation, shared fixture, names).
+
+### Performance
+
+Measured, not estimated. "Loopback" and "emulator" are not Wi-Fi results; nothing was measured on the physical phone or over Wi-Fi.
+
+**Loopback, real TLS 1.3, release build** (`cargo test --release -p openlink-core --test files -- --ignored --nocapture`; engine on one side, the crate's own client as the phone; Intel Core 5 210H, NVMe; includes writing, `sync_all` and finalizing on the receiver):
+
+| Size | Phone → PC | PC → phone |
+|---|---|---|
+| 1 MiB | 0.023 s (44 MiB/s, dominated by setup) | 0.028 s (36 MiB/s) |
+| 100 MiB | 0.404 s (248 MiB/s) | 0.423 s (236 MiB/s) |
+| 1 GiB | 3.06 s (335 MiB/s) | 2.90 s (353 MiB/s) |
+
+So the PC side can stream about 2.7 Gbit/s including TLS, hashing on both ends and disk writes, well above any Wi-Fi link; on a LAN the network sets the limit.
+
+**API 37 emulator against the installed release app** (`files` scenario; emulator traffic goes through QEMU's user-mode network to 10.0.2.2):
+
+| Size | Phone → PC | PC → phone | SHA-256 |
+|---|---|---|---|
+| 1 MiB | 0.87 s | 0.33 s | equal on both ends (PC: `Get-FileHash`, phone: `MessageDigest` over the MediaStore file) |
+| 100 MiB | 74–78 s (1.3 MiB/s) | 48–49 s (2.0 MiB/s) | equal |
+| 1 GiB | 831 s (1.2 MiB/s) | 611 s (1.7 MiB/s) | equal |
+
+Bottleneck identified before adding complexity: the emulator's network path. Raw TCP through the same path without TLS or OpenLink (`nc` in the emulator, .NET socket on the PC) moved 1.52 MiB/s emulator → PC and 2.19 MiB/s PC → emulator, and receiving 48 MiB with plain `nc` cost 10.7 s of system CPU in the guest. OpenLink reaches 80–90 % of that ceiling. The high phone CPU while receiving (587 s for 1 GiB, mostly in the thread reading the socket) follows the same pattern as plain `nc` (kernel time for the emulated network), so it is an emulator property, not a measurement of a real phone.
+
+Resources (same runs): PC working set 74–79 MiB during 1 GiB transfers (75 MiB before), so memory does not grow with file size; PC CPU 11.3 s over 611 s sending 1 GiB, 63 s over 831 s receiving 1 GiB at 1.2 MiB/s (many small reads at this slow rate; at loopback speed the whole 1 GiB takes 3 s of wall time); phone PSS 88–105 MB, Java heap 6–19 MB. Control session while a transfer saturates the path: clipboard text answered in 78–184 ms on the emulator (100 MiB and 1 GiB runs) and in under 2 s on loopback (asserted by `tests/files.rs`).
+
+### Limitations and what was not verified
+
+- No measurement on the physical phone or over Wi-Fi. Expect the Wi-Fi link, not the software, to set the speed; this has to be confirmed on the A26.
+- Interrupted transfers are not resumed: partial files are deleted and the user sends again (D-26). The session ending (Wi-Fi drop, PC quit) cancels transfers in flight.
+- Android sources must report their size (OpenableColumns or a file descriptor). Streams without a known length (some cloud providers, pipes) are refused with an explanation.
+- Folders are not sent (dropped folders are skipped and counted). At most 64 files per transfer.
+- The PC checks free space by reserving each file's size before writing (`set_len`), not the whole transfer up front; a transfer of several files can therefore fail on a later file with "Not enough free space" (earlier verified files stay). The phone checks free space for the whole offer before accepting.
+- Drag and drop: native Windows drops onto the window; dragging within the web page is disabled (`dragDropEnabled`). Drag-and-drop itself was not exercised by the automated run (the picker was); the drop path shares the same engine command.
+- Finalization on any file system is one atomic no-replace move (`MoveFileExW` without `MOVEFILE_REPLACE_EXISTING`); on a file system that cannot do it, the file fails instead of falling back to check-then-rename (2026-12-24 stabilization, A1).
+- The end-to-end run drives the native picker with a test helper (`apps/desktop/scripts/ui-scenarios/pick-file.ps1`, Win32 messages). Running `files.mjs` needs the emulator screen awake; the script now wakes it.
+- During this work the running desktop app was stopped and replaced by the new installer twice; it now runs the new build. The emulator was paired again (its earlier pairing had been wiped).
+
+### M4.3 checks on the physical phone (owner)
+
+1. Install the new desktop installer and `adb install -r apps\android\app\build\outputs\apk\debug\app-debug.apk` (or the release APK).
+2. On the PC: Files › Turn on file transfer (or Settings › Files). On the phone: OpenLink › Files › turn on both switches.
+3. Phone → PC: Send files, pick a large video (1 GB or more); accept on the PC; note the speed shown and the time; open it with Open.
+4. PC → phone: drag a large file onto the PC window, choose the phone, Send; accept on the phone (notification Accept works too); open it on the phone.
+5. Share › Send files to PC from the Gallery with several photos.
+6. Cancel a transfer on each side; turn off receiving during a transfer; check that no partial file remains (`Downloads\OpenLink` on the PC, `Download/OpenLink` on the phone).
+7. Report the speeds together with the Wi-Fi standard and band (for example Wi-Fi 6, 5 GHz) and whether both devices were on the same access point.
+
+### M4.3 checkpoints
+
+- `fc0af1d` feat(protocol,core): M4.3 file transfer protocol and engine
+- `de3ecfe` feat(desktop,android): M4.3 file transfer in both apps (application integration, end-to-end scenario, documentation)
+## M4.1 + M4.2 — Notifications and clipboard (emulator verified; physical phone pending)
+
+### Physical phone: first real connection (owner, reported at the start of M4)
+
+Reported by the owner; the agent did not observe it. The Samsung Galaxy A26 (SM-A266B, Android 17, API 37) paired with and connected to the Windows app. The desktop showed the phone's real device name, model SM-A266B, "Android 17, API 37", the battery percentage, "Charging via USB" and Connected. This verifies on hardware: QR pairing with the camera, the trusted TLS session, `device_info` and `battery`. It does **not** verify: NSD discovery over Wi-Fi without a known address, long-duration Doze, Samsung app sleeping, reconnection after Wi-Fi loss, the remaining M3 acceptance checks.
+
+### M4.1 + M4.2 checklist
+
+- [x] Phase A: protocol §11.4–§11.6 (`feature_state`, `notification_*`, `clipboard_*`), Rust and Kotlin codecs, 58 shared fixtures (20 valid, 38 invalid) (`scripts/gen-m4-fixtures.mjs`), per-device permissions in the PC trust store (default off, M3 stores migrate to off), effective access from both endpoints, gated session sends that revocation cancels, dropped-feature-event counter with resync, engine notification store, icon cache (full PNG decode), clipboard book (acks, replay, retention)
+- [x] Phase B, Android: notification listener, hub and extractor (title, text, app label and icon through `PackageManager` then the `android.appInfo` extra; no `QUERY_ALL_PACKAGES`), visibility rule (the more private of the app's and the user's lock-screen choice; secret never sent; private redacted unless allowed), app filter (all except / only selected), dismissal from the PC, gated sends that revocation cancels, Notifications and Clipboard screens, share target (`ShareActivity`, single instance, new shares through `onNewIntent`), "Text from your PC" notification with a Copy action, optional automatic copy, optional sending of copies while OpenLink is on screen, `:core` feature logic (`PhonePolicy`, `NotificationText`, `ClipboardLedger`)
+- [x] Phase B/C, desktop: Win32 clipboard module `clipboard_win.rs` (the crate's only `unsafe`, D-25), WinRT toasts with privacy defaults (app name only; click opens the Notifications page), feature bridge, 12 IPC commands, toast and clipboard settings, bounded in-memory clipboard history (off by default)
+- [x] Phase C, loop prevention and replay: transfer ids remembered across sessions, sequence reset per session, OpenLink's own clipboard writes not sent back (end-to-end check below)
+- [x] Phase D: desktop Notifications and Clipboard pages, sidebar entries with unseen badge, Overview summaries, Settings (Notifications, Clipboard, per-device permissions), palette actions and Ctrl+1–4 / Ctrl+, shortcuts; documentation (D-25, THREAT_MODEL T22–T26 and M4 review, ARCHITECTURE §13, specification §11.4–§11.6, README); end-to-end runs; installer and APKs
+- [ ] Physical phone (owner): see "M4 checks on the physical phone" below
+
+### M4 security model (review summary)
+
+- Three conditions must agree before any feature traffic: both capabilities negotiated in `hello`, the local per-device permission (off by default on both sides, migrated M3 stores are off), and the peer's `feature_state`. Trust alone grants nothing.
+- Revocation: turning a permission off bumps a per-device epoch; queued gated sends from the old epoch are dropped before writing (Rust `SessionCommand::SendGated`, Kotlin `ClientSession.send(message, gate)`); the PC deletes the mirrored notifications (mirroring revoked) or that phone's clipboard entries of the revoked direction.
+- Sessions never wait for UI consumers: feature events go through bounded channels; a dropped event increments a counter, which triggers a full resync snapshot.
+- Limits from specification §11.4–§11.6 are checked before allocation; icons are decoded in full with memory limits (`png` 0.18) and their size and dimensions checked before they are stored in a bounded per-device cache; clipboard text above 64 KiB is refused, never truncated.
+- Nothing from notifications or the clipboard is logged, written to disk or sent to third parties. Toasts show only the app name unless the user opts into previews.
+
+### Recorded results, 2026-12-24 (M4)
+
+| Command | Exit | Result |
+|---|---|---|
+| `cargo fmt --all --check` | 0 | clean |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | 0 | no warnings |
+| `cargo test --workspace --all-features` | 0 | 158 passed, 0 failed, 1 ignored (core unit 43, control 5, engine 31, features 12, fixtures 7, load 6, server 6, session 24, desktop 3 + 1 ignored, spikes 21) |
+| `cargo test -p openlink-desktop -- --ignored` (real Windows clipboard round trip) | 0 | 1 passed (run once, earlier in the session) |
+| `gradlew :core:test --rerun-tasks :app:assembleDebug :app:assembleRelease :app:installDebug` | 0 | `:core` 40/40; both APKs built |
+| `scripts\interop.ps1 -Android` | 0 | JVM `RustServerInteropTest` 6/6; instrumented `LoopbackInteropTest` 2/2 on the API 37 emulator (end-to-end and spike tests skip themselves without their arguments) |
+| `npx tsc --noEmit` (desktop) | 0 | clean |
+| `scripts\android-screens.ps1` | 0 | screens in dark and light; text shared through the share target reached the PC (`get_features`: incoming, origin `share`, state `waiting`) and the phone showed "On the PC, waiting to be copied" |
+| UI scenario `android` (pairing, final build) | 0 | 6/6 |
+| Release `openlink.exe` idle, two phones connected | n/a | 30.9 MB working set (6.2 MB private), 47 ms CPU over 30 s; WebView2 6 processes, 354.1 MB working set in total |
+
+`interop.ps1 -Android` runs `connectedDebugAndroidTest`, which uninstalls the app and its test APK from the emulator afterwards (AGP behavior), so the emulator's OpenLink data (identity, trust, preferences) is lost and it has to be paired again.
+
+### End-to-end on the API 37 emulator against the installed release app
+
+Scripts: `apps/desktop/scripts/ui-scenarios/android.mjs` (pairing) and `features.mjs` (driven over the WebView2 debugging port), phone side `FeaturesEndToEndTest` (cued through logcat tag `OpenLinkE2E`). All texts are synthetic. The scenario writes to the Windows clipboard.
+
+Checks of the `features` scenario: defaults off on both sides; private notifications redacted by default; a real notification posted on the phone appears on the PC, updates and removals follow; a Windows toast is recorded in the toast history; dismissing on the PC removes it on the phone; phone → PC text arrives byte-identical and is applied; PC → phone text arrives byte-identical and is copied; automatic sending sends exactly once and OpenLink's own write does not loop back; history search and Clear history; revoking mirroring deletes the PC's copies and stops the phone.
+
+| Run | Result |
+|---|---|
+| Installer build before the final UI fixes (earlier on 2026-12-24) | 20/20 checks passed |
+| Final build (device-name disambiguation, share-target and theme fixes) | the first 10 checks (all notification checks, toast 27 → 28) passed. The clipboard checks could not run: every clipboard access on the PC failed (`OpenClipboard` error 5, `CLIPBRD_E_CANT_OPEN`) for every process, also with OpenLink and the emulator stopped. LogonUI.exe was running, so the session was most likely locked; Windows denies clipboard access while the workstation is locked. They passed in the 20/20 run; the clipboard code (`clipboard_win.rs`, bridge, core) has not changed since. Rerun `node scripts/ui-check.mjs ../../target/ui/features-e2e features` (after the `android` scenario) with the session unlocked |
+
+### Limitations and what was not verified
+
+- Physical phone: nothing in M4 has run on the Galaxy A26 yet. Unverified there: notification access with "Allow restricted settings" for the sideloaded APK, Samsung app labels and icons, One UI notification styles, OTP redaction by Android 15+, clipboard confirmation toast, Doze and app sleeping with mirroring on.
+- Toasts: entries were confirmed in Windows' toast history; the banners themselves were not observed on screen (Do not disturb may have been on). Debug builds use the PowerShell AUMID, release builds `io.github.hellcatxyz.openlink`.
+- Tray, close-to-tray, minimum window size and 150%/200% DPI are still verified only through code paths (M3 limitation).
+- Inline replies, notification actions, images and files are not part of M4.1/M4.2.
+- During this work the running desktop app was restarted from the new installer (the previous process was stopped to install it).
+- The PC's trust list now also holds an older identity of the emulator (`MBxMpvZw`, from before the app was reinstalled; same name, so pages show the start of the ID). It can be removed with Forget on the Devices page. The emulator app's own preferences were reset by the reinstall (its theme is back to System).
+
+### M4 checks on the physical phone (owner)
+
+1. Install the new APK on the A26 (`adb install -r apps\android\app\build\outputs\apk\debug\app-debug.apk`) and the new desktop installer.
+2. Phone › Notifications › Manage in Android settings. If Android blocks it, App info › ⋮ › Allow restricted settings, then grant notification access.
+3. Turn on Share notifications on the phone and Receive on the PC (Settings › Notifications). Post a message in any app: it should appear on the PC with the right app name and icon; dismiss it on the PC with "Allow dismissing" on.
+4. Clipboard: turn on both directions; share text from a browser (Share › OpenLink), and send text from the PC Clipboard page; check the Copy action on the phone.
+5. Leave mirroring on with the screen off for an hour; note missed or late notifications.
+
+
+## Previous phase
+
+- **Phase:** combined M2 + M3 on `feat/m2-secure-connectivity`. M1 and M1.1 complete. M2.1 spikes complete; S1 verified on the physical Samsung Galaxy A26 (2026-12-23).
+- **Code:** `openlink-core` now contains the production TLS transport, identity, trust store, pairing, mDNS advertiser and PC engine; `apps/desktop` (Tauri 2) and the Compose app in `apps/android/app` exist (M3 phase A). The engine is not yet wired into either application.
+- **Git:** phase A `3a84bc2`; security corrections in the next checkpoint. No pushes.
+- **Next step:** see "M2 + M3 checklist" below.
+
+## M2 + M3 — Secure connectivity and application foundations (in progress)
+
+### Physical S1 run (owner, Samsung Galaxy A26 SM-A266B, Android 17, API 37)
+
+Report `target/spikes/s1-20261223-180357.log` (local). Run by the owner; the agent read the log.
+
+| Check | Result |
+|---|---|
+| Keystore ECDSA P-256 key security level | `tee` (hardware-backed); `getEncoded()` and `getFormat()` return null (not exportable through the API) |
+| StrongBox | Unavailable (`StrongBoxUnavailableException`) |
+| Key digests `SHA256` only | Client authentication fails |
+| Key digests `NONE` and `SHA256+NONE` | Handshake succeeds, `close_notify` received |
+| Negotiated | TLS 1.3, `TLS_AES_128_GCM_SHA256`, ALPN `openlink/1`; rustls chose secp384r1 after a HelloRetryRequest |
+| Enrollment, then trusted session (hello, close) | Accepted |
+| Unknown client identity | `access_denied` |
+| Wrong server pin | Rejected by the phone |
+| No client certificate | `certificate_required` |
+| Trusted certificate without its key | `decrypt_error` (BadSignature on the PC) |
+| Two-certificate chain | Rejected (ChainTooLong) |
+| Impostor server with the pinned certificate | Rejected (BAD_SIGNATURE on the phone) |
+| TLS 1.2-only client | `protocol_version` |
+| `openlink-pair/1` while the window is open | Accepted |
+| `openlink/1` from an unknown key while the window is open | `access_denied` |
+
+Still unverified on hardware: Wi-Fi discovery (NSD), real Doze with CPU suspend, Samsung app sleeping, Wi-Fi loss and roaming.
+
+### Review findings (independent static review), 2026-12-24
+
+| # | Finding | Verdict | Fix and evidence |
+|---|---|---|---|
+| A1 | `unpair` travelled through the lossy event channel; the supervisor's unbiased `select!` could see `Closed` before the queued `unpair` | Confirmed: explains the intermittent `unpair_from_the_phone_removes_trust` failure (unpair then goodbye) | `unpair` is now a control signal: a `watch` flag plus a hook that revokes in memory inside the session task before the next frame is read. `tests/control.rs` (full unread event channel, unpair+goodbye x20), engine tests for unpair+goodbye x10, reconnect after unpair, unpair during replacement, shutdown right after unpair, removal after restart. Stale `unpair` from an older pairing is ignored (per-device trust generation) |
+| A2 | Async trust writes: an addition in flight could re-insert a device the user removed meanwhile; any successful write cleared "removal not saved"; one task per scheduled save | Confirmed by reading the code (re-pair + forget race) | Every trust mutation bumps a version under the state lock; writes record the version they persisted and clear only flags for that version; additions are dropped (and the store rewritten) if the device was removed during the write; at most one queued background save. Tests `removal_during_a_trust_write_wins_over_the_addition`, `an_older_write_does_not_clear_a_newer_removal_flag` with a blockable, failing persistence |
+| A3 | `decide_pairing(accept)` applied to whatever request was pending; expiry during the trust write showed "Expired" for a pairing that succeeded | Confirmed | Decisions carry the request id from the snapshot and are refused when stale, replaced, expired, past the decision deadline or cancelled; an accepted request whose write is in flight completes; UI deadline and enforced deadline come from the same instant. Tests `stale_expired_cancelled_and_replaced_decisions_are_refused`, `decision_after_the_deadline_is_refused`, `cancelling_while_the_accepted_trust_is_written_completes_the_pairing` |
+| A4 | Snapshots built under the lock and published after it: concurrent publishers could publish out of order | Confirmed by construction | Snapshot `revision` assigned under the lock; `publish_ordered` refuses older revisions. Unit test `older_snapshot_never_replaces_newer` |
+| A5 | Trust store used `std::fs::rename` (no `MOVEFILE_WRITE_THROUGH`), contrary to §9.1 | Confirmed | `atomicwrites` 0.4.4 (MIT): temp file in the same directory, `sync_all`, `MoveFileExW(REPLACE_EXISTING | WRITE_THROUGH)`. Damaged store is moved aside and reported (test); identity errors are returned, never replaced (unit tests) |
+| A6 | Specification still described pairing on `openlink/1` | Confirmed | Spec §2.1, §5 step 6, §6.1, §6.3, §8.5, §9, §9.1, §10 and new §11.2/§11.3 updated with the S1 decisions; fixtures for every new message and a pairing proof/SAS vector computed independently with .NET HMACSHA256/SHA256 |
+
+### M2 + M3 checklist
+
+- [x] Production TLS (`transport/tls.rs`): TLS 1.3 only, separate ALPN verifiers chosen from the ClientHello, single certificate, SPKI pin, `CertificateVerify` checked by rustls, ALPN re-checked, no tickets, no early data, client resumption disabled, bounded handshake
+- [x] Identity type with load-or-create that never regenerates on storage errors (`identity.rs`); Windows Credential Manager store not yet wired
+- [x] Trust store with atomic write-through replace and damaged-store recovery (`trust.rs`)
+- [x] Pairing proof, SAS, QR payload (`pairing/`), Rust phone-side client for tests and CLI
+- [x] PC engine: listener with port fallback, limits (16 total, 8 handshaking, 4 pairing), pairing window, request-bound decisions, registry with re-check, replacement, revocation, unpair, device info and battery, ordered snapshots, mDNS advertiser
+- [x] Protocol messages `pair_*`, `unpair`, `device_info`, `battery`, goodbye `disconnected`, in Rust and Kotlin with shared fixtures
+- [x] Desktop: Credential Manager key store, engine in the Tauri backend, typed IPC (engine view event, pairing, rename, disconnect, forget, network category), pairing dialog with QR and request-bound decisions, devices split pane, connected overview, settings Connection/Devices/Privacy, palette actions, tray status and "Pair a device", graceful Quit
+- [x] Desktop end-to-end with the developer phone (`openlink-cli pair`/`phone`) against the running app, 2026-12-24: QR read from the rendered window and decoded with jsQR; same code on both sides (`827 451`); trust stored; battery 73% shown from the trusted session; Forget closes the phone session with `goodbye unpaired`; the revoked identity cannot reconnect. Script `apps/desktop/scripts/ui-scenarios/pairing.mjs`, screenshots `target/ui/e2e/` (local). Real Android phone: pending
+- [x] Android: Keystore identity (P-256, SHA256+NONE, StrongBox when available, real security level shown), Conscrypt TLS 1.3 client in `:core` (pin, one certificate, ALPN checked, handshake timeout cleared), pairing client, ZXing/CameraX scanner (offline), AtomicFile trust repository, NSD discovery by `id`, last-known and manual addresses, backoff with jitter and network-change wake-up, `connectedDevice` foreground service with state notification, device info and event-driven battery (charging changes at once, level at most every 30 s), Disconnect/Connect, Forget with `unpair`, refusal after 3 `access_denied`
+- [x] Android end-to-end on the API 37 emulator against the running desktop app, 2026-12-24: QR read from the desktop window and given to the app's real pairing path by `PairingEndToEndTest` (only the camera is bypassed); same code on both (`961 834`); PC accepted; phone stored trust and reconnected over `openlink/1` to 10.148.70.222:4716 (the PC's LAN address); desktop showed battery 100% and "Google sdk_gphone64_x86_64, Android 17, API 37" from the phone; session held 20 s. Script `apps/desktop/scripts/ui-scenarios/android.mjs`. Physical phone over Wi-Fi with the camera: pending
+- [x] UI: onboarding and connected Overview (I1, I2), Devices split pane (I3), pairing dialog (I4), sidebar status and inset focus rings (I5), Settings Connection/Devices/Privacy (I6), palette actions (I7); Android Home, scanner, pairing, manual address, settings. Screenshots of the real apps in `target/ui/` (local)
+- [x] Packaging: `target/release/bundle/nsis/OpenLink_0.1.0_x64-setup.exe` (4.12 MiB, unsigned); `apps/android/app/build/outputs/apk/release/app-release-unsigned.apk` (unsigned, R8 off; release manifest has no spike components)
+- [ ] I8 branding pass (icon is the phase A mark), desktop "launch at sign-in" (not implemented, so not offered), persistent window size
+- [ ] Physical phone: camera pairing over Wi-Fi, NSD discovery on a real LAN, Samsung background behavior and Doze over hours, Wi-Fi loss and roaming, hotspot
+- [ ] Windows: tray menu and close-to-tray verified by hand only through code paths exercised in dev runs; minimum-size and 150%/200% DPI screenshots pending
+
+### Recorded results, 2026-12-24
+
+| Command | Exit | Result |
+|---|---|---|
+| `cargo fmt --all --check` | 0 | clean (after `cargo fmt`) |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | 0 | no warnings |
+| `cargo test --workspace --all-features` | 0 | 125 passed, 0 failed (core unit 25, control 3, engine 31, fixtures 7, load 6, server 6, session 24, desktop 2, spikes 21) |
+| `gradlew :core:test --rerun-tasks` | 0 | 35 passed (29 previous + 6 pairing/QR/backoff) |
+| `scripts\interop.ps1 -Android` | 0 | JVM 6/6; instrumented loopback interop on the API 37 emulator passed |
+| `npx tsc --noEmit` (desktop) | 0 | clean |
+| UI scenario `pairing` (CLI phone) | 0 | 6/6 checks, see above |
+| UI scenario `android` (emulator) | 0 | 6/6 checks, see above |
+| `npm run tauri build` | 0 | NSIS installer |
+| `gradlew :app:assembleRelease` | 0 | unsigned APK |
+| Release `openlink.exe` idle | n/a | 29.9 MB working set (5.5 MB private) for `openlink.exe`, 172 ms CPU over 30 s idle; WebView2 6 processes, 373.6 MB working set in total; port open 1.46 s after launch (11.5 s on the very first launch of the new binary) |
+
+### Manual verification on the physical phone (owner)
+
+1. Install: `& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r apps\android\app\build\outputs\apk\debug\app-debug.apk` (or copy the APK to the phone).
+2. Run the installer `target\release\bundle\nsis\OpenLink_0.1.0_x64-setup.exe`, start OpenLink, allow it on Private networks when Windows asks.
+3. Phone and PC on the same Wi-Fi. On the PC: Pair a device. On the phone: allow local network, Pair with a PC, scan, compare codes, confirm on the PC.
+4. Check on the PC: phone name, Samsung SM-A266B, Android 17, battery and charging state; unplug/plug the charger and watch it change.
+5. Quit both apps, reopen: the phone reconnects without pairing.
+6. Lock the phone for 30, 60 and 90+ minutes; note whether the PC shows it connected (heartbeat and Doze behavior).
+7. On the PC: Forget the phone; the phone shows Not paired; pair again with a new code.
+## M2.1 — Feasibility spikes (emulator and PC done; physical phone pending)
+
+Experimental code is isolated: Rust in `spikes/` (workspace members, never shipped), Android in the `:app` **debug** source set and instrumented tests. Production crates and `:core` are unchanged unless noted.
+
+| Spike | Question | Status |
+|---|---|---|
+| S1 | Can a non-exportable Android Keystore ECDSA P-256 key authenticate the phone to a rustls TLS 1.3 server with SPKI pinning in both directions, with `CertificateVerify` really checked, unauthorized/missing/wrong identities rejected, `close_notify` handled, and no plaintext fallback? Which key digests does Conscrypt need? Pairing: separate ALPN or pairing states? | **Emulator verified; physical phone pending.** All checks pass (`docs/spikes/S1-keystore-mutual-tls.md`). Findings: Keystore key needs digest `NONE` (with `SHA256`); Conscrypt `shutdownOutput()` sends FIN without `close_notify`; rustls picks secp384r1 with a HelloRetryRequest for Conscrypt. Recommended: separate pairing ALPN `openlink-pair/1` |
+| S2 | Can `mdns-sd` advertise and browse on Windows next to the Windows mDNS responder (UDP 5353 shared), on the right interfaces, with cleanup on exit, and what do Windows Firewall and missing multicast do to it? | **PC side verified; phone discovery pending.** Coexists with `dnscache` in both directions (`docs/spikes/S2-windows-mdns.md`). Needs interface filtering (loopback and VMware adapters used by default), short TTLs (stale records after a crash), and a timeout-based fallback (no error without multicast). Windows DNS-SD API works but can only advertise the computer name. Keep mdns-sd |
+| S3 | What does Android 17 require for a persistent LAN connection (`connectedDevice` foreground service, `ACCESS_LOCAL_NETWORK`), and what happens to the connection and phone-side heartbeat timers in background, screen lock, Doze, network changes and Samsung battery management? | **Emulator verified; physical phone pending (decides liveness).** Without `ACCESS_LOCAL_NETWORK`, LAN TCP times out silently (loopback is not gated). `connectedDevice` service kept 30 s pings through background, screen off, forced Doze and the restricted bucket; reconnect 49 ms after the network returned. The emulator does not suspend its CPU, so real Doze is untested (`docs/spikes/S3-android-background.md`) |
+
+### M2.1 summary and proposals (awaiting owner approval)
+
+**Unverified hardware requirements (physical Galaxy A26):** Keystore security level (TEE/StrongBox) and the digest result on Samsung's Keystore; NSD discovery of the PC over Wi-Fi (mdns-sd and Windows API advertisers); 30 s timer and socket survival in real deep Doze with the CPU suspended; Samsung app sleeping; real Wi-Fi loss/roaming; the `ACCESS_LOCAL_NETWORK` prompt. Procedure: `docs/spikes/S3-physical-phone-procedure.md`.
+
+**Confirmed platform limitations:** Conscrypt signs `CertificateVerify` with `NONEwithECDSA` (Keystore key needs `DIGEST_NONE`); Conscrypt `shutdownOutput()` sends no `close_notify`; rustls completes handshakes without ALPN and chooses secp384r1 with a HelloRetryRequest for Conscrypt; `ACCESS_LOCAL_NETWORK` denial is a silent timeout, loopback is exempt; mdns-sd reports no error without multicast and uses loopback and virtual adapters by default; Windows DNS-SD only resolves the computer name; Windows Firewall requires the user's consent per executable and profile.
+
+**Proposed specification changes** (not applied yet):
+1. §8.5 and §2.1: replace the pairing states on `openlink/1` with a separate ALPN `openlink-pair/1`, selected from the ClientHello before certificate verification. Remove the rule allowing `pair_request` on a trusted connection. Pairing-only connections keep the §8.5 message rules and deadlines.
+2. §5 step 6: on TLS, "close the write half" becomes: the PC sends `close_notify` and shuts down its write side; the phone does not half-close (Conscrypt cannot), it waits within the 2 s grace for the PC's `close_notify` and then closes, which sends its own `close_notify`. A missing `close_notify` after `goodbye` is a normal end; before `goodbye` it is a truncation.
+3. §7: identity keys are generated with digests `SHA-256` and `NONE` (Android); `CertificateVerify` offers only `ecdsa_secp256r1_sha256`.
+4. §10: advertise only on up, non-loopback, non-virtual interfaces with private IPv4 addresses; host name `openlink-<8 chars>.local`; PTR/SRV/TXT TTL 120 s; discovery timeout then last-known addresses.
+5. §6.3: the TLS handshake timeout is a socket timeout that is cleared after the handshake.
+6. §5.1 liveness: unchanged until the phone run.
+
+**Recommended production approach:** rustls server with the spike's verifier design (pinned trust set, exactly one certificate, `verify_tls13_signature`, post-handshake ALPN check, register-time re-check), lazy acceptor for the pairing ALPN; Conscrypt client with a pinned `X509ExtendedTrustManager` and a Keystore-backed `X509KeyManager` injected into `:core`; mdns-sd with interface filtering; `connectedDevice` service with network-callback-driven reconnection; PC session replacement.
+
+**M2.2 checklist (after approval):**
+- [ ] Apply the specification changes above, with fixtures where the wire format changes (pairing messages, vectors for proof and SAS)
+- [ ] `openlink-core`: `transport/tls` (configs, verifiers, acceptor with pairing ALPN, timeouts), `identity` (Credential Manager key, certificate regeneration), `trust` (atomic store, single owner, registry with revocation re-check, §9.1–9.3); failure-case tests for wrong fingerprint, bad proof, oversize input, timeout
+- [ ] Session: TLS-aware close on both sides; `UnexpectedEof` after `goodbye` treated as a normal end
+- [ ] `:core`: TLS client (`SSLSocket`, TLS 1.3, ALPN, pinned trust manager, injected key manager, `soTimeout` reset), reconnection policy with backoff and network triggers
+- [ ] `:app`: Keystore identity (`SHA256`+`NONE`, StrongBox when available), `ACCESS_LOCAL_NETWORK` check and request flow, `connectedDevice` service
+- [ ] Pairing (§8) on the pairing ALPN; unpairing and revocation (§9)
+- [ ] Discovery: mdns-sd advertiser with interface filtering and TTLs; Android `NsdManager` resolution by `id`; last-known-address fallback
+- [ ] PC session replacement; Windows network-profile detection and explanation
+- [ ] Liveness policy decision from the phone run (§5.1, DECISIONS)
+- [ ] `openlink-cli` pairing and diagnostics commands
+- [ ] Remove `spikes/` and the debug spike code once production equivalents exist
 ## M1.1 — Reliability hardening (complete)
 
 Source review of the issues reported by the independent static review. Each finding was checked against the code before changing it.
@@ -123,6 +513,38 @@ Later, not blocking: Android distribution channels (GitHub releases, F-Droid, Go
 All manual checks are done; see "Owner manual verification" below. The only check still open is the first CI run on GitHub, after the owner pushes.
 
 ## Recorded results
+
+### 2026-12-23 — M2.1 spike S3 (emulator) and regression checks
+
+| Command | Exit | Result |
+|---|---|---|
+| `scripts\spike-s3.ps1 -Automated` on `Medium_Phone_API_37.0` | 0 | `S3LocalNetworkTest` passed; 11-minute service timeline completed. Report `target/spikes/s3-20261223-173827.log` (local). A first run (`…-172713…`) exposed a spike bug (10 s socket timeout left on the session socket), fixed before the rerun |
+| `scripts\spike-s1.ps1` after the S3 changes | 0 | 3/3 |
+| `scripts\interop.ps1 -Android` | 0 | JVM 6/6; instrumented `LoopbackInteropTest` 2/2. Spike tests skip themselves without their server arguments (the first attempt failed because they ran unconfigured) |
+| `gradlew :core:test :app:assembleRelease` | 0 | `:core` 29/29. The release APK contains no spike classes, no `ACCESS_LOCAL_NETWORK` and no foreground-service permission (debug source set only) |
+
+### 2026-12-23 — M2.1 spike S2 (PC only)
+
+| Command | Exit | Result |
+|---|---|---|
+| `scripts\spike-s2.ps1` | 0 | All PC scenarios ran; report `target/spikes/s2-*.log` (local). Results in `docs/spikes/S2-windows-mdns.md` |
+| `spike-s2-mdns win-advertise --host openlink-….local [--ip4 <Wi-Fi IP>]` + `browse` + `Resolve-DnsName` | 0 | Service found, host not resolvable in both variants |
+| `cargo clippy -p spike-s2-mdns -- -D warnings` | 0 | clean |
+
+Observation for the owner: Windows Defender Firewall now has two inbound Allow rules for `target\debug\spike-s2-mdns.exe` on the **Public** profile, created by Windows' firewall prompt during the run. The agent did not create or change firewall rules. Remove them when the spikes are done (Windows Security → Allow an app through firewall).
+
+New Rust dependencies, used only by `spikes/s2-mdns`: mdns-sd 0.23.1 (Apache-2.0/MIT) and windows-sys 0.61 (MIT/Apache-2.0, Windows DNS-SD comparison).
+
+### 2026-12-23 — M2.1 spike S1 (emulator)
+
+| Command | Exit | Result |
+|---|---|---|
+| `cargo test -p spike-s1-tls` | 0 | 21 passed: `tls` 16, `pairing_alpn` 5 |
+| `scripts\spike-s1.ps1` on `Medium_Phone_API_37.0` (API 37) | 0 | `S1KeystoreTlsTest` 3/3. Report: `target/spikes/s1-20261223-170704.log` (local, not committed). Earlier runs on the same day found the digest and key-exchange results recorded in the S1 report |
+| `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings` | 0 | clean |
+| `cargo test --workspace --all-features` | 0 | 74 passed (53 existing + 21 spike) |
+
+New Rust dependencies, used only by `spikes/s1-tls`: rustls 0.23.49, tokio-rustls 0.26.6, rcgen 0.14.12 (aws-lc-rs backend, no `ring`), aws-lc-rs 1.20.0, subtle 2.6.1, and their transitive dependencies (all MIT/Apache-2.0/ISC/BSD-3; aws-lc-sys also OpenSSL). These are the versions from the 2026-12-23 dependency build check. Production crates do not depend on them yet.
 
 ### 2026-12-23 — M1.1 final verification (pinned toolchain)
 

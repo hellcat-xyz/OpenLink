@@ -1,0 +1,20 @@
+{
+  "note": "Unknown notification_access decodes as unknown; unknown fields (future features) are ignored",
+  "state": "established",
+  "payload": "{\"type\":\"feature_state\",\"id\":7,\"body\":{\"notifications_send\":true,\"notifications_receive\":false,\"dismiss_send\":false,\"dismiss_receive\":true,\"clipboard_send\":true,\"clipboard_receive\":true,\"notification_access\":\"restricted_by_oem\",\"screen_send\":true}}",
+  "canonical": {
+    "type": "feature_state",
+    "id": 7,
+    "body": {
+      "notifications_send": true,
+      "notifications_receive": false,
+      "dismiss_send": false,
+      "dismiss_receive": true,
+      "clipboard_send": true,
+      "clipboard_receive": true,
+      "files_send": false,
+      "files_receive": false,
+      "notification_access": "unknown"
+    }
+  }
+}

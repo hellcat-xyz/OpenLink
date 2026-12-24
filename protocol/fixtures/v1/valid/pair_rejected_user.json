@@ -1,0 +1,12 @@
+{
+    "note":  "User rejected.",
+    "state":  "established",
+    "payload":  "{\"type\":\"pair_rejected\",\"id\":3,\"body\":{\"reason\":\"user_rejected\"}}",
+    "canonical":  {
+                      "type":  "pair_rejected",
+                      "id":  3,
+                      "body":  {
+                                   "reason":  "user_rejected"
+                               }
+                  }
+}

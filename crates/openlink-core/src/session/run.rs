@@ -25,9 +25,56 @@ use crate::protocol::{
 pub async fn run_session<S>(
     stream: S,
     config: SessionConfig,
+    commands: mpsc::Receiver<SessionCommand>,
+    events: mpsc::Sender<SessionEvent>,
+    state: watch::Sender<SessionState>,
+    cancel: CancellationToken,
+) -> CloseReason
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    let (unpaired, _) = watch::channel(false);
+    let (dropped, _) = watch::channel(0);
+    run_session_with_control(
+        stream,
+        config,
+        commands,
+        events,
+        state,
+        Control {
+            unpaired,
+            dropped,
+            on_unpair: None,
+        },
+        cancel,
+    )
+    .await
+}
+
+/// Called inside the session task when the peer sends `unpair`. It must not block.
+pub type UnpairHook = std::sync::Arc<dyn Fn() + Send + Sync>;
+
+/// Control outputs of a session that must never be lost under event backpressure.
+pub struct Control {
+    /// Set to `true` when the peer sends `unpair`.
+    pub unpaired: watch::Sender<bool>,
+    /// Counts feature messages dropped because the event channel was full.
+    pub dropped: watch::Sender<u64>,
+    /// Runs inside the session task on `unpair`, before the next frame is read.
+    pub on_unpair: Option<UnpairHook>,
+}
+
+/// [`run_session`] that also reports a received `unpair` on `control.unpaired` and through
+/// `control.on_unpair`. Both happen in the session task before the next frame is read, so an
+/// owner that sees `Closed` also sees the flag, and the peer cannot observe the close before the
+/// hook ran.
+pub async fn run_session_with_control<S>(
+    stream: S,
+    config: SessionConfig,
     mut commands: mpsc::Receiver<SessionCommand>,
     events: mpsc::Sender<SessionEvent>,
     state: watch::Sender<SessionState>,
+    control: Control,
     cancel: CancellationToken,
 ) -> CloseReason
 where
@@ -39,6 +86,9 @@ where
         config,
         events,
         state,
+        unpaired: control.unpaired,
+        dropped: control.dropped,
+        on_unpair: control.on_unpair,
         dropped_events: 0,
         ids: IdAllocator::new(),
         pings: PingTracker::new(MAX_OUTSTANDING_PINGS),
@@ -64,6 +114,9 @@ struct Session<S> {
     config: SessionConfig,
     events: mpsc::Sender<SessionEvent>,
     state: watch::Sender<SessionState>,
+    unpaired: watch::Sender<bool>,
+    dropped: watch::Sender<u64>,
+    on_unpair: Option<UnpairHook>,
     dropped_events: u64,
     ids: IdAllocator,
     pings: PingTracker,
@@ -176,6 +229,29 @@ where
                         .close(None, GoodbyeReason::Shutdown, CloseReason::LocalShutdown)
                         .await;
                 }
+                Input::Command(Some(SessionCommand::CloseWith(reason))) => {
+                    let local = if reason == GoodbyeReason::Shutdown {
+                        CloseReason::LocalShutdown
+                    } else {
+                        CloseReason::LocalGoodbye(reason)
+                    };
+                    return self.close(None, reason, local).await;
+                }
+                Input::Command(Some(SessionCommand::Send(message))) => {
+                    if let Some(reason) = self.send_feature(message).await {
+                        return reason;
+                    }
+                }
+                Input::Command(Some(SessionCommand::SendGated(message, gate))) => {
+                    if !gate.is_open() {
+                        debug!(
+                            r#type = message.type_name(),
+                            "queued message cancelled by its gate"
+                        );
+                    } else if let Some(reason) = self.send_feature(message).await {
+                        return reason;
+                    }
+                }
                 Input::Command(Some(SessionCommand::Ping)) => {
                     if self.conn == ConnState::Established {
                         if let Err(reason) = self.send_ping().await {
@@ -193,8 +269,11 @@ where
     fn notify(&mut self, event: SessionEvent) {
         match self.events.try_send(event) {
             Ok(()) => {}
-            Err(mpsc::error::TrySendError::Full(_)) => {
+            Err(mpsc::error::TrySendError::Full(event)) => {
                 self.dropped_events += 1;
+                if matches!(event, SessionEvent::Received(_)) {
+                    self.dropped.send_modify(|n| *n += 1);
+                }
                 debug!(
                     dropped = self.dropped_events,
                     "event channel full; event dropped"
@@ -276,6 +355,42 @@ where
                 });
                 Flow::Continue
             }
+            // Pairing messages travel only on pairing connections (`openlink-pair/1`), never in
+            // a session (specification §8.5).
+            (ConnState::Established, message) if message.is_pairing() => Flow::Close(
+                self.close(
+                    Some((ErrorCode::InvalidState, Some(envelope.id))),
+                    GoodbyeReason::ProtocolError,
+                    CloseReason::ProtocolError(ErrorCode::InvalidState),
+                )
+                .await,
+            ),
+            (ConnState::Established, Message::Unpair) => {
+                self.unpaired.send_replace(true);
+                if let Some(hook) = &self.on_unpair {
+                    hook();
+                }
+                self.notify(SessionEvent::Received(Message::Unpair));
+                Flow::Continue
+            }
+            (ConnState::Established, message) if message.capability().is_some() => {
+                // Feature messages are allowed only for capabilities this side listed (§5 step 5).
+                let listed = message
+                    .capability()
+                    .is_some_and(|cap| self.config.local_hello.capabilities.contains(cap));
+                if listed {
+                    self.notify(SessionEvent::Received(message));
+                    return Flow::Continue;
+                }
+                let report = Message::Error(ErrorBody {
+                    code: ErrorCode::UnsupportedMessage,
+                    message: None,
+                });
+                match self.send(report, Some(envelope.id)).await {
+                    Ok(_) => Flow::Continue,
+                    Err(reason) => Flow::Close(reason),
+                }
+            }
             // `decode` already rejects every other combination; treat a mismatch as a state error.
             _ => Flow::Close(
                 self.close(
@@ -309,6 +424,30 @@ where
         let id = self.send(Message::Ping, None).await?;
         self.pings.sent(id, Instant::now());
         Ok(())
+    }
+
+    /// Sends a feature or `unpair` message requested by the owner. Returns a close reason if the
+    /// write failed.
+    async fn send_feature(&mut self, message: Message) -> Option<CloseReason> {
+        let allowed = {
+            let state = self.state.borrow();
+            let SessionState::Established { peer } = &*state else {
+                debug!("feature message requested before the session was established; dropped");
+                return None;
+            };
+            match message.capability() {
+                Some(cap) => peer.capabilities.contains(cap),
+                None => matches!(message, Message::Unpair),
+            }
+        };
+        if !allowed {
+            debug!(
+                r#type = message.type_name(),
+                "peer does not accept this message; dropped"
+            );
+            return None;
+        }
+        self.send(message, None).await.err()
     }
 
     /// Writes one message within the write timeout and returns its id.

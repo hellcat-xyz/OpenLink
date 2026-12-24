@@ -1,0 +1,10 @@
+{
+  "note": "Names are 1-255 bytes",
+  "state": "established",
+  "payload": "{\"type\":\"file_offer\",\"id\":7,\"body\":{\"transfer\":\"AAECAwQFBgcICQoLDA0ODw\",\"files\":[{\"name\":\"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\",\"size\":1}]}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

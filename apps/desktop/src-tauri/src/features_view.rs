@@ -1,0 +1,345 @@
+//! IPC view of notifications and clipboard transfers, published as the `features` event.
+//! Clipboard entries carry only a short preview; the full text is fetched on demand
+//! (`get_clipboard_text`), and sensitive entries have no preview at all.
+
+use openlink_core::engine::FeaturesSnapshot;
+use openlink_core::features::DevicePermissions;
+use openlink_core::features::clipboard::{ClipState, Direction};
+use openlink_core::features::notifications::DismissState;
+use openlink_core::protocol::NotificationAccess;
+use serde::{Deserialize, Serialize};
+
+#[allow(clippy::cast_precision_loss)]
+fn ms(value: u64) -> f64 {
+    value as f64
+}
+
+/// Characters of clipboard text included in the view.
+const PREVIEW_CHARS: usize = 280;
+
+/// Feature permissions of one device on this PC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, specta::Type)]
+pub struct PermissionsView {
+    /// Mirror the phone's notifications.
+    pub notifications: bool,
+    /// Allow dismissing them on the phone.
+    pub notification_dismiss: bool,
+    /// Accept clipboard text from the phone.
+    pub clipboard_receive: bool,
+    /// Allow sending clipboard text to the phone.
+    pub clipboard_send: bool,
+    /// Send copies automatically (one device at most).
+    pub clipboard_auto_send: bool,
+    /// Accept file offers from the phone (each one still needs approval).
+    pub files_receive: bool,
+    /// Allow sending files to the phone.
+    pub files_send: bool,
+}
+
+impl From<DevicePermissions> for PermissionsView {
+    fn from(p: DevicePermissions) -> Self {
+        Self {
+            notifications: p.notifications,
+            notification_dismiss: p.notification_dismiss,
+            clipboard_receive: p.clipboard_receive,
+            clipboard_send: p.clipboard_send,
+            clipboard_auto_send: p.clipboard_auto_send,
+            files_receive: p.files_receive,
+            files_send: p.files_send,
+        }
+    }
+}
+
+impl From<PermissionsView> for DevicePermissions {
+    fn from(p: PermissionsView) -> Self {
+        Self {
+            notifications: p.notifications,
+            notification_dismiss: p.notification_dismiss,
+            clipboard_receive: p.clipboard_receive,
+            clipboard_send: p.clipboard_send,
+            clipboard_auto_send: p.clipboard_auto_send,
+            files_receive: p.files_receive,
+            files_send: p.files_send,
+        }
+    }
+}
+
+/// What the phone allows (its `feature_state`).
+#[derive(Debug, Clone, Serialize, specta::Type)]
+pub struct PeerFeaturesView {
+    /// Shares its notifications.
+    pub notifications_send: bool,
+    /// Accepts dismissal requests.
+    pub dismiss_receive: bool,
+    /// Sends clipboard text.
+    pub clipboard_send: bool,
+    /// Accepts clipboard text.
+    pub clipboard_receive: bool,
+    /// Offers files.
+    pub files_send: bool,
+    /// Accepts file offers.
+    pub files_receive: bool,
+    /// `granted`, `not_granted`, `disconnected`, `unknown`, or none.
+    pub notification_access: Option<String>,
+}
+
+/// Access in effect now.
+#[derive(Debug, Clone, Copy, Serialize, specta::Type)]
+pub struct EffectiveView {
+    /// Notifications are mirrored.
+    pub notifications: bool,
+    /// Dismissal works.
+    pub dismiss: bool,
+    /// Text can be sent to the phone.
+    pub clipboard_to_peer: bool,
+    /// Text from the phone is accepted.
+    pub clipboard_from_peer: bool,
+    /// Files can be offered to the phone.
+    pub files_to_peer: bool,
+    /// File offers from the phone are accepted.
+    pub files_from_peer: bool,
+}
+
+/// Remote dismissal state.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum DismissView {
+    /// Not requested.
+    None,
+    /// Waiting for the phone.
+    Pending,
+    /// The phone dismissed it.
+    Dismissed,
+    /// The phone could not.
+    Failed {
+        /// `not_found`, `not_dismissible`, `not_permitted`, `failed`.
+        reason: String,
+    },
+}
+
+/// One mirrored notification.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+pub struct NotificationView {
+    /// Opaque key.
+    pub key: String,
+    /// Android package.
+    pub package: String,
+    /// App name.
+    pub app_name: String,
+    /// Title.
+    pub title: String,
+    /// Text.
+    pub text: String,
+    /// Expanded text.
+    pub big_text: Option<String>,
+    /// Posted at (phone clock).
+    #[specta(type = u32)]
+    pub posted_ms: f64,
+    /// Received at (PC clock).
+    #[specta(type = u32)]
+    pub received_ms: f64,
+    /// Android category.
+    pub category: Option<String>,
+    /// Group key.
+    pub group: Option<String>,
+    /// Can be dismissed.
+    pub dismissible: bool,
+    /// Content withheld by the phone.
+    pub redacted: bool,
+    /// Icon id.
+    pub icon: Option<String>,
+    /// From the current session (false: stale copy while disconnected).
+    pub current: bool,
+    /// Seen on this PC.
+    pub seen: bool,
+    /// Hidden on this PC.
+    pub hidden: bool,
+    /// Remote dismissal.
+    pub dismiss: DismissView,
+}
+
+/// Feature state of one device.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+pub struct DeviceFeaturesView {
+    /// Device ID.
+    pub id: String,
+    /// Session established.
+    pub connected: bool,
+    /// The phone's app supports notifications.
+    pub supports_notifications: bool,
+    /// The phone's app supports clipboard sharing.
+    pub supports_clipboard: bool,
+    /// The phone's app supports file transfer.
+    pub supports_files: bool,
+    /// The phone's policy, once received.
+    pub peer: Option<PeerFeaturesView>,
+    /// In effect now.
+    pub effective: EffectiveView,
+    /// A full notification snapshot of this session arrived.
+    pub synced: bool,
+    /// Current, unseen, not hidden notifications.
+    pub unseen: u32,
+    /// Changes when an icon arrives.
+    #[specta(type = u32)]
+    pub icon_revision: f64,
+    /// Notifications, newest first.
+    pub notifications: Vec<NotificationView>,
+}
+
+/// One clipboard transfer.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+pub struct ClipItemView {
+    /// Transfer id.
+    pub transfer: String,
+    /// The phone's device ID.
+    pub device: String,
+    /// `incoming` or `outgoing`.
+    pub direction: String,
+    /// First characters, as text; none for sensitive entries or when the text was dropped.
+    pub preview: Option<String>,
+    /// The full text is still in memory.
+    pub has_text: bool,
+    /// Characters.
+    pub chars: u32,
+    /// UTF-8 bytes.
+    pub bytes: u32,
+    /// Marked sensitive.
+    pub sensitive: bool,
+    /// `manual`, `automatic`, `share`.
+    pub origin: String,
+    /// `sending`, `delivered`, `applied`, `rejected`, `no_answer`, `cancelled`, `waiting`, `copied`.
+    pub state: String,
+    /// Rejection reason.
+    pub reason: Option<String>,
+    /// When, ms since the epoch.
+    #[specta(type = u32)]
+    pub at_ms: f64,
+}
+
+/// Everything the Notifications and Clipboard pages show.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+pub struct FeaturesView {
+    /// Revision.
+    #[specta(type = u32)]
+    pub revision: f64,
+    /// Per device.
+    pub devices: Vec<DeviceFeaturesView>,
+    /// Clipboard transfers, newest first.
+    pub clipboard: Vec<ClipItemView>,
+}
+
+fn access(a: NotificationAccess) -> String {
+    a.as_str().to_owned()
+}
+
+/// Converts the engine's feature snapshot.
+pub fn from_snapshot(s: &FeaturesSnapshot) -> FeaturesView {
+    FeaturesView {
+        revision: ms(s.revision),
+        devices: s
+            .devices
+            .iter()
+            .map(|d| DeviceFeaturesView {
+                id: d.id.clone(),
+                connected: d.connected,
+                supports_notifications: d.support.notifications,
+                supports_clipboard: d.support.clipboard,
+                supports_files: d.support.files,
+                peer: d.peer.map(|p| PeerFeaturesView {
+                    notifications_send: p.notifications_send,
+                    dismiss_receive: p.dismiss_receive,
+                    clipboard_send: p.clipboard_send,
+                    clipboard_receive: p.clipboard_receive,
+                    files_send: p.files_send,
+                    files_receive: p.files_receive,
+                    notification_access: p.notification_access.map(access),
+                }),
+                effective: EffectiveView {
+                    notifications: d.effective.notifications,
+                    dismiss: d.effective.dismiss,
+                    clipboard_to_peer: d.effective.clipboard_to_peer,
+                    clipboard_from_peer: d.effective.clipboard_from_peer,
+                    files_to_peer: d.effective.files_to_peer,
+                    files_from_peer: d.effective.files_from_peer,
+                },
+                synced: d.synced,
+                unseen: d.unseen,
+                icon_revision: ms(d.icon_revision),
+                notifications: d
+                    .notifications
+                    .iter()
+                    .map(|n| {
+                        let e = &n.entry;
+                        let i = &e.item;
+                        NotificationView {
+                            key: i.key.to_string(),
+                            package: i.package.to_string(),
+                            app_name: i.app_name.to_string(),
+                            title: i.title.to_string(),
+                            text: i.text.to_string(),
+                            big_text: i.big_text.as_ref().map(ToString::to_string),
+                            posted_ms: ms(i.posted_ms),
+                            received_ms: ms(e.received_ms),
+                            category: i.category.as_ref().map(ToString::to_string),
+                            group: i.group.as_ref().map(ToString::to_string),
+                            dismissible: i.dismissible,
+                            redacted: i.redacted,
+                            icon: i.icon.as_ref().map(ToString::to_string),
+                            current: n.current,
+                            seen: e.seen,
+                            hidden: e.hidden,
+                            dismiss: match e.dismiss {
+                                DismissState::None => DismissView::None,
+                                DismissState::Pending => DismissView::Pending,
+                                DismissState::Dismissed => DismissView::Dismissed,
+                                DismissState::Failed(r) => DismissView::Failed {
+                                    reason: r.as_str().to_owned(),
+                                },
+                            },
+                        }
+                    })
+                    .collect(),
+            })
+            .collect(),
+        clipboard: s
+            .clipboard
+            .iter()
+            .map(|c| {
+                let (state, reason) = match c.state {
+                    ClipState::Sending => ("sending", None),
+                    ClipState::Delivered => ("delivered", None),
+                    ClipState::Applied => ("applied", None),
+                    ClipState::Rejected(r) => ("rejected", Some(r.as_str().to_owned())),
+                    ClipState::NoAnswer => ("no_answer", None),
+                    ClipState::Cancelled => ("cancelled", None),
+                    ClipState::Waiting => ("waiting", None),
+                    ClipState::Copied => ("copied", None),
+                };
+                ClipItemView {
+                    transfer: c.transfer.to_string(),
+                    device: c.device.clone(),
+                    direction: match c.direction {
+                        Direction::Incoming => "incoming",
+                        Direction::Outgoing => "outgoing",
+                    }
+                    .to_owned(),
+                    preview: if c.sensitive {
+                        None
+                    } else {
+                        c.text
+                            .as_ref()
+                            .map(|t| t.chars().take(PREVIEW_CHARS).collect())
+                    },
+                    has_text: c.text.is_some(),
+                    chars: c.chars,
+                    bytes: c.bytes,
+                    sensitive: c.sensitive,
+                    origin: c.origin.as_str().to_owned(),
+                    state: state.to_owned(),
+                    reason,
+                    at_ms: ms(c.at_ms),
+                }
+            })
+            .collect(),
+    }
+}

@@ -1,0 +1,61 @@
+package io.github.hellcatxyz.openlink.core.features
+
+import io.github.hellcatxyz.openlink.core.protocol.Capabilities
+import io.github.hellcatxyz.openlink.core.protocol.FeatureState
+import io.github.hellcatxyz.openlink.core.protocol.NotificationAccess
+
+/** What this phone's user allowed for the paired PC. Every permission starts disabled. */
+public data class PhonePermissions(
+    val shareNotifications: Boolean = false,
+    val allowDismiss: Boolean = false,
+    val clipboardSend: Boolean = false,
+    val clipboardReceive: Boolean = false,
+    val filesSend: Boolean = false,
+    val filesReceive: Boolean = false,
+)
+
+/** Access in effect for one session (specification §11.4). */
+public data class PhoneEffective(
+    val notifications: Boolean = false,
+    val dismiss: Boolean = false,
+    val clipboardToPc: Boolean = false,
+    val clipboardFromPc: Boolean = false,
+    val filesToPc: Boolean = false,
+    val filesFromPc: Boolean = false,
+)
+
+/** The phone's `feature_state` for its PC. Notifications are sent only with granted listener access. */
+public fun localFeatureState(permissions: PhonePermissions, access: NotificationAccess): FeatureState {
+    val share = permissions.shareNotifications && access == NotificationAccess.GRANTED
+    return FeatureState(
+        notificationsSend = share,
+        notificationsReceive = false,
+        dismissSend = false,
+        dismissReceive = share && permissions.allowDismiss,
+        clipboardSend = permissions.clipboardSend,
+        clipboardReceive = permissions.clipboardReceive,
+        filesSend = permissions.filesSend,
+        filesReceive = permissions.filesReceive,
+        notificationAccess = access,
+    )
+}
+
+/**
+ * Combines this phone's state, the PC's capabilities and the PC's latest `feature_state`
+ * (`null` before it arrived, which allows nothing).
+ */
+public fun phoneEffective(local: FeatureState, peerCapabilities: List<String>, peer: FeatureState?): PhoneEffective {
+    if (peer == null || Capabilities.FEATURES !in peerCapabilities) return PhoneEffective()
+    val notificationsSupported = Capabilities.NOTIFICATIONS in peerCapabilities
+    val clipboardSupported = Capabilities.CLIPBOARD in peerCapabilities
+    val filesSupported = Capabilities.FILES in peerCapabilities
+    val notifications = notificationsSupported && local.notificationsSend && peer.notificationsReceive
+    return PhoneEffective(
+        notifications = notifications,
+        dismiss = notifications && local.dismissReceive && peer.dismissSend,
+        clipboardToPc = clipboardSupported && local.clipboardSend && peer.clipboardReceive,
+        clipboardFromPc = clipboardSupported && local.clipboardReceive && peer.clipboardSend,
+        filesToPc = filesSupported && local.filesSend && peer.filesReceive,
+        filesFromPc = filesSupported && local.filesReceive && peer.filesSend,
+    )
+}

@@ -1,0 +1,14 @@
+{
+  "note": "Unknown reasons decode as other",
+  "state": "established",
+  "payload": "{\"type\":\"file_response\",\"id\":7,\"body\":{\"transfer\":\"AAECAwQFBgcICQoLDA0ODw\",\"accepted\":false,\"reason\":\"on_vacation\"}}",
+  "canonical": {
+    "type": "file_response",
+    "id": 7,
+    "body": {
+      "transfer": "AAECAwQFBgcICQoLDA0ODw",
+      "accepted": false,
+      "reason": "other"
+    }
+  }
+}

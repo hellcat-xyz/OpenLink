@@ -1,0 +1,10 @@
+{
+    "note":  "Model longer than 64 bytes.",
+    "state":  "established",
+    "payload":  "{\"type\":\"device_info\",\"id\":5,\"body\":{\"model\":\"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm\",\"manufacturer\":\"samsung\",\"os_version\":\"17\"}}",
+    "expect":  {
+                   "code":  "malformed_message",
+                   "fatal":  false,
+                   "reply_to":  5
+               }
+}

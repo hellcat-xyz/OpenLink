@@ -1,0 +1,23 @@
+{
+  "note": "PC offer with the data-connection token",
+  "state": "established",
+  "payload": "{\"type\":\"file_offer\",\"id\":7,\"body\":{\"transfer\":\"AAECAwQFBgcICQoLDA0ODw\",\"files\":[{\"name\":\"Grüße 🎉.pdf\",\"size\":12345},{\"name\":\"empty.txt\",\"size\":0}],\"token\":\"q6urq6urq6urq6urq6urqw\"}}",
+  "canonical": {
+    "type": "file_offer",
+    "id": 7,
+    "body": {
+      "transfer": "AAECAwQFBgcICQoLDA0ODw",
+      "files": [
+        {
+          "name": "Grüße 🎉.pdf",
+          "size": 12345
+        },
+        {
+          "name": "empty.txt",
+          "size": 0
+        }
+      ],
+      "token": "q6urq6urq6urq6urq6urqw"
+    }
+  }
+}

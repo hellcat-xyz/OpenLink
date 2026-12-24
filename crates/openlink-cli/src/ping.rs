@@ -79,6 +79,7 @@ async fn next_rtt(handle: &mut SessionHandle) -> anyhow::Result<Duration> {
         event = handle.events.recv() => match event {
             Some(SessionEvent::PongReceived { rtt }) => Ok(rtt),
             Some(SessionEvent::PeerError { code, .. }) => bail!("server reported {code}"),
+            Some(SessionEvent::Received(message)) => bail!("unexpected {}", message.type_name()),
             None => bail!("session ended"),
         },
         closed = handle.state.wait_for(|state| matches!(state, SessionState::Closed { .. })) => {

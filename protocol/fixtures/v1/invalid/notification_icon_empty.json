@@ -1,0 +1,10 @@
+{
+  "note": "Empty data",
+  "state": "established",
+  "payload": "{\"type\":\"notification_icon\",\"id\":7,\"body\":{\"icon\":\"i\",\"png\":\"\"}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

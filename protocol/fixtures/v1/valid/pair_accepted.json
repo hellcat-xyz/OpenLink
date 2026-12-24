@@ -1,0 +1,9 @@
+{
+    "note":  "Empty body is omitted.",
+    "state":  "established",
+    "payload":  "{\"type\":\"pair_accepted\",\"id\":3,\"body\":{}}",
+    "canonical":  {
+                      "type":  "pair_accepted",
+                      "id":  3
+                  }
+}

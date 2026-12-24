@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  M2.1 spike S3 (debug builds only): permissions, foreground service and launcher for the
+  background-connectivity experiment. Not part of release builds; product code starts in M2.2/M3.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Android 17 (target 37): required for any LAN traffic, including mDNS (NsdManager). -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- A normal permission; satisfies the connectedDevice runtime prerequisite. -->
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application>
+        <service
+            android:name=".spike.SpikeConnectionService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+
+        <activity
+            android:name=".spike.SpikeActivity"
+            android:exported="true"
+            android:label="OpenLink S3 spike" />
+    </application>
+
+</manifest>

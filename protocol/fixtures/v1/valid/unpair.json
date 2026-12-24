@@ -1,0 +1,9 @@
+{
+    "note":  "Unpair has no body.",
+    "state":  "established",
+    "payload":  "{\"type\":\"unpair\",\"id\":9}",
+    "canonical":  {
+                      "type":  "unpair",
+                      "id":  9
+                  }
+}

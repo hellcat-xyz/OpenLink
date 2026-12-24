@@ -1,0 +1,10 @@
+{
+  "note": "At most 128x128 pixels",
+  "state": "established",
+  "payload": "{\"type\":\"notification_icon\",\"id\":7,\"body\":{\"icon\":\"i\",\"png\":\"iVBORw0KGgoAAAANSUhEUgAAAIEAAAABCAYAAAD5EM2IAAAADklEQVR4nGNoGAUjHgAAlkECEJUWcB0AAAAASUVORK5CYII\"}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

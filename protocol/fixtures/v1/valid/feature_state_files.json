@@ -1,0 +1,19 @@
+{
+  "note": "feature_state with file flags",
+  "state": "established",
+  "payload": "{\"type\":\"feature_state\",\"id\":7,\"body\":{\"notifications_send\":true,\"notifications_receive\":false,\"dismiss_send\":false,\"dismiss_receive\":true,\"clipboard_send\":true,\"clipboard_receive\":true,\"files_send\":true,\"files_receive\":false}}",
+  "canonical": {
+    "type": "feature_state",
+    "id": 7,
+    "body": {
+      "notifications_send": true,
+      "notifications_receive": false,
+      "dismiss_send": false,
+      "dismiss_receive": true,
+      "clipboard_send": true,
+      "clipboard_receive": true,
+      "files_send": true,
+      "files_receive": false
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "note": "Package names are [A-Za-z0-9_.]",
+  "state": "established",
+  "payload": "{\"type\":\"notification_posted\",\"id\":7,\"body\":{\"key\":\"k1\",\"seq\":1,\"package\":\"com.example/../x\",\"app_name\":\"A\",\"title\":\"\",\"text\":\"\",\"posted_ms\":0,\"dismissible\":false,\"redacted\":true,\"alert\":false}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

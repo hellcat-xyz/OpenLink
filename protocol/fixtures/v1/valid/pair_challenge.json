@@ -1,0 +1,12 @@
+{
+    "note":  "Challenge nonce, 16 bytes base64url.",
+    "state":  "established",
+    "payload":  "{\"type\":\"pair_challenge\",\"id\":2,\"body\":{\"nonce\":\"BAQEBAQEBAQEBAQEBAQEBA\"}}",
+    "canonical":  {
+                      "type":  "pair_challenge",
+                      "id":  2,
+                      "body":  {
+                                   "nonce":  "BAQEBAQEBAQEBAQEBAQEBA"
+                               }
+                  }
+}

@@ -161,3 +161,46 @@ Every stored format has a `version` field and a migration path from its first re
 | LocalSend | Simple, documented protocol; receiver accepts or rejects transfers from metadata first | Unauthenticated fingerprints in multicast announcements used as identity ([protocol](https://github.com/localsend/protocol)) |
 | Sefirah | Product scope and Android limitations (restricted settings, sensitive-notification redaction) documented for users | Features that depend on ADB or Shizuku in the standard path ([README](https://github.com/shrimqy/Sefirah)) |
 | scrcpy | Separate sockets per stream, minimal framing, for future screen mirroring | Its ADB-based server model as a default requirement |
+
+## 12. Implemented components (M2 + M3, 2026-12-24)
+
+| Component | Location | Notes |
+|---|---|---|
+| TLS transport | `crates/openlink-core/src/transport/tls.rs` | Verifier chosen from the ClientHello ALPN (`openlink/1` trusted, `openlink-pair/1` window only) |
+| Identity | `crates/openlink-core/src/identity.rs`, `apps/desktop/src-tauri/src/keystore.rs`, `apps/android/app/.../identity/` | PC key in Credential Manager; phone key in Keystore |
+| Trust store | `crates/openlink-core/src/trust.rs`, `apps/android/app/.../trust/` | Atomic write-through replace (PC), `AtomicFile` (phone) |
+| Engine | `crates/openlink-core/src/engine/` | `state.rs` (trust set, registry, versions, snapshots), `conn.rs` (accept loop, limits, sessions), `pairing.rs` (window, request-bound decisions) |
+| Discovery | `crates/openlink-core/src/discovery.rs`, `apps/android/app/.../connection/Discovery.kt` | mdns-sd advertiser; NsdManager resolution by TXT `id` |
+| Desktop bridge | `apps/desktop/src-tauri/src/backend.rs`, `view.rs`, `commands.rs` | `engine` event with an `EngineView`; QR sent as a module matrix |
+| Phone connection | `apps/android/app/.../connection/ConnectionManager.kt`, `ConnectionService.kt` | Process-wide manager; `connectedDevice` service observes it |
+| Phone TLS and pairing | `apps/android/core/.../transport/TlsTransport.kt`, `pairing/` | Pure JVM, unit-tested |
+
+Unpair is a control signal: the session sets a `watch` flag (Rust) or `StateFlow` (Kotlin) and the PC revokes inside the session task before the next frame is read.
+
+## 13. Notifications and clipboard (M4.1 + M4.2)
+
+```
+Android                                             Windows
+NotificationListenerService ─► NotificationHub ──┐      ┌─► engine NotificationStore ─► features event ─► Notifications page
+  (privacy filter, app filter, icons, seq)       │ TLS  │      (seq, snapshots, tombstones,       │
+ClipboardShare (focused reads, share target,     ├──────┤       icons, dismissals)                 ├─► toasts (WinRT)
+  received text, Copy action, ledger)            │      └─► engine ClipboardBook ──────────────────┼─► Clipboard page
+FeatureLink (feature_state, effective access)  ──┘           (acks, replay, retention)           └─► clipboard_win (Win32)
+```
+
+- **Authorization** (`openlink-core/src/features/permissions.rs`, Kotlin `core/features/PhonePolicy.kt`): permissions are stored per device (PC trust store, phone `TrustedPc`), exchanged as `feature_state`, and combined with the peer's capabilities into `Effective`. The engine checks `Effective` in the same critical section that checks the connection registration, for every received and every sent feature message.
+- **Engine state** (`engine/state/feature_ops.rs`): one `DeviceFeatureState` per paired device (store, icon cache, gate epoch) and one `ClipboardBook` for all devices, all under the existing state lock. Feature changes are published on a second `watch` channel (`Engine::subscribe_features`), separate from the device snapshot, with `Arc`-shared entries. A 1 s tick handles dismissal and clipboard timeouts and expiry.
+- **Sessions:** `SessionCommand::SendGated` (Rust) and `ClientSession.send(message, gate)` (Kotlin) drop queued messages whose gate closed; a dropped-feature-event counter triggers a resynchronizing snapshot.
+- **Desktop** (`apps/desktop/src-tauri`): `feature_bridge.rs` turns feature snapshots into the `features` event, toasts (`toast.rs`, WinRT on the main thread) and automatic application of received text; `clipboard_win.rs` owns the Win32 clipboard window thread (D-25); `feature_commands.rs` holds the twelve narrow IPC commands. The web view never touches the clipboard or the network.
+- **Android** (`apps/android/app`): `notifications/` (listener, hub actor with a bounded inbox, extractor), `clipboard/` (share coordinator, notifier with Copy action, share activity), `connection/FeatureLink.kt` (per-session routing). Pure logic (policy, text cleaning, snapshot parts, clipboard ledger) is in `:core/features` and tested on the JVM.
+- **Nothing persists** except permissions, the phone's app filter and the list of apps seen in notifications (names only). Notification content, icons and clipboard text live in memory and are deleted on revocation, unpairing, expiry or exit.
+
+## 14. File transfer (M4.3)
+
+Specification §11.7, decisions D-12 and D-26, threat T27.
+
+- **Control** on the session: `file_offer`, `file_response`, `file_cancel` under capability `files` and the `files_send`/`files_receive` flags of `feature_state`.
+- **Data** on one `openlink-file/1` TLS connection per transfer, always opened by the phone. The PC's `ServerTls` picks a third server configuration (trusted fingerprints only) by ALPN; `conn.rs` hands such connections to `engine/state/file_ops.rs`, which claims the transfer under the state lock.
+- **Core modules:** `files/names.rs` (sanitization), `files/stream.rs` (header, pipelined send and receive, finalization), `files/book.rs` (per-device transfer table and state machine). Kotlin: `core/files/FileStream.kt` (same stream and names), app `files/FileTransfers.kt` (MediaStore, SAF, share sheet, notifications).
+- **UI updates** come from a `watch` snapshot published on change and at most four times a second while bytes flow (250 ms tick); the desktop bridge forwards it as the `files` event; Android samples counters every 500 ms. No per-chunk events.
+- **Desktop glue** (`src-tauri/src/files.rs`): native pickers (`tauri-plugin-dialog`, Rust side only), native drag and drop (window `DragDrop` events), Open and Show in folder by transfer id and index.

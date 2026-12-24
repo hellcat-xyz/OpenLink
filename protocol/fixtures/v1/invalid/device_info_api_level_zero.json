@@ -1,0 +1,10 @@
+{
+    "note":  "api_level must be at least 1.",
+    "state":  "established",
+    "payload":  "{\"type\":\"device_info\",\"id\":5,\"body\":{\"model\":\"X\",\"manufacturer\":\"Y\",\"os_version\":\"17\",\"api_level\":0}}",
+    "expect":  {
+                   "code":  "malformed_message",
+                   "fatal":  false,
+                   "reply_to":  5
+               }
+}

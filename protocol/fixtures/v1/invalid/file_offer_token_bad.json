@@ -1,0 +1,10 @@
+{
+  "note": "Tokens are 16 bytes in 22 base64url characters",
+  "state": "established",
+  "payload": "{\"type\":\"file_offer\",\"id\":7,\"body\":{\"transfer\":\"AAECAwQFBgcICQoLDA0ODw\",\"files\":[{\"name\":\"Grüße 🎉.pdf\",\"size\":12345},{\"name\":\"empty.txt\",\"size\":0}],\"token\":\"abc\"}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

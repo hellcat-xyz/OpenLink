@@ -1,0 +1,14 @@
+{
+  "note": "Unknown result decodes as failed",
+  "state": "established",
+  "payload": "{\"type\":\"notification_dismiss_result\",\"id\":7,\"body\":{\"request\":5,\"key\":\"k\",\"result\":\"maybe_later\"}}",
+  "canonical": {
+    "type": "notification_dismiss_result",
+    "id": 7,
+    "body": {
+      "request": 5,
+      "key": "k",
+      "result": "failed"
+    }
+  }
+}

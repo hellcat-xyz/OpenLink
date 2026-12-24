@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-refresh-notifications"
+description = "Enables the refresh_notifications command without any pre-configured scope."
+commands.allow = ["refresh_notifications"]
+
+[[permission]]
+identifier = "deny-refresh-notifications"
+description = "Denies the refresh_notifications command without any pre-configured scope."
+commands.deny = ["refresh_notifications"]

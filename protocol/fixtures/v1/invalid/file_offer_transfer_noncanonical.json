@@ -1,0 +1,10 @@
+{
+  "note": "Non-zero trailing bits are not canonical",
+  "state": "established",
+  "payload": "{\"type\":\"file_offer\",\"id\":7,\"body\":{\"transfer\":\"AAECAwQFBgcICQoLDA0ODx\",\"files\":[{\"name\":\"Grüße 🎉.pdf\",\"size\":12345},{\"name\":\"empty.txt\",\"size\":0}]}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

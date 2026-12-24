@@ -1,0 +1,21 @@
+{
+  "note": "Title of exactly 256 bytes (64 four-byte emoji), seq 2^53-1",
+  "state": "established",
+  "payload": "{\"type\":\"notification_posted\",\"id\":7,\"body\":{\"key\":\"k1\",\"seq\":9007199254740991,\"package\":\"a\",\"app_name\":\"A\",\"title\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\"text\":\"\",\"posted_ms\":9007199254740991,\"dismissible\":false,\"redacted\":true,\"alert\":false}}",
+  "canonical": {
+    "type": "notification_posted",
+    "id": 7,
+    "body": {
+      "key": "k1",
+      "seq": 9007199254740991,
+      "package": "a",
+      "app_name": "A",
+      "title": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+      "text": "",
+      "posted_ms": 9007199254740991,
+      "dismissible": false,
+      "redacted": true,
+      "alert": false
+    }
+  }
+}

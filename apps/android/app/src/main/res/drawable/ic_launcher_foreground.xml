@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The OpenLink mark (a phone and a PC screen that overlap; the shared area is the link) inside
+     the 66dp adaptive-icon safe zone. Same geometry as apps/desktop/src-tauri/icons/source.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#6D9AFF"
+        android:pathData="M45.3,42.3h10.3v24.8h-10.3z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F4F4F5"
+        android:strokeWidth="5.7"
+        android:pathData="M35.4,32h13.8a6.4,6.4 0 0 1 6.4,6.4v31.2a6.4,6.4 0 0 1 -6.4,6.4h-13.8a6.4,6.4 0 0 1 -6.4,-6.4v-31.2a6.4,6.4 0 0 1 6.4,-6.4z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F4F4F5"
+        android:strokeWidth="5.7"
+        android:pathData="M50.6,42.3h23.1a5.3,5.3 0 0 1 5.3,5.3v14.2a5.3,5.3 0 0 1 -5.3,5.3h-23.1a5.3,5.3 0 0 1 -5.3,-5.3v-14.2a5.3,5.3 0 0 1 5.3,-5.3z" />
+</vector>

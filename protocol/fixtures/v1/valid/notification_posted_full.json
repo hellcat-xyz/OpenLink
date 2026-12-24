@@ -1,0 +1,25 @@
+{
+  "note": "All optional fields, Unicode and newlines",
+  "state": "established",
+  "payload": "{\"type\":\"notification_posted\",\"id\":7,\"body\":{\"key\":\"Zk3tq0Vx1yP9aB2cD4eF6g\",\"seq\":41,\"package\":\"org.example.chat\",\"app_name\":\"Example Chat\",\"title\":\"Ana 👋\",\"text\":\"Line one\\nLine two – ünïcödé 漢字\",\"big_text\":\"Line one\\nLine two – ünïcödé 漢字\\n\\nThird line\",\"posted_ms\":1798000000000,\"category\":\"msg\",\"group\":\"g_7Hq2\",\"dismissible\":true,\"redacted\":false,\"icon\":\"icon-Ab12\",\"alert\":true}}",
+  "canonical": {
+    "type": "notification_posted",
+    "id": 7,
+    "body": {
+      "key": "Zk3tq0Vx1yP9aB2cD4eF6g",
+      "seq": 41,
+      "package": "org.example.chat",
+      "app_name": "Example Chat",
+      "title": "Ana 👋",
+      "text": "Line one\nLine two – ünïcödé 漢字",
+      "big_text": "Line one\nLine two – ünïcödé 漢字\n\nThird line",
+      "posted_ms": 1798000000000,
+      "category": "msg",
+      "group": "g_7Hq2",
+      "dismissible": true,
+      "redacted": false,
+      "icon": "icon-Ab12",
+      "alert": true
+    }
+  }
+}

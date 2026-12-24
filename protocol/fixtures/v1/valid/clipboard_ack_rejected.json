@@ -1,0 +1,14 @@
+{
+  "note": "Rejection with reason",
+  "state": "established",
+  "payload": "{\"type\":\"clipboard_ack\",\"id\":7,\"body\":{\"transfer\":\"T0aZ9-_q\",\"status\":\"rejected\",\"reason\":\"too_large\"}}",
+  "canonical": {
+    "type": "clipboard_ack",
+    "id": 7,
+    "body": {
+      "transfer": "T0aZ9-_q",
+      "status": "rejected",
+      "reason": "too_large"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "note": "PNG signature required",
+  "state": "established",
+  "payload": "{\"type\":\"notification_icon\",\"id\":7,\"body\":{\"icon\":\"i\",\"png\":\"R0lGODlhLW5vdC1hLXBuZy1pbWFnZS1kYXRh\"}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

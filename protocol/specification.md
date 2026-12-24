@@ -23,8 +23,9 @@ The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 - TCP. The PC listens; the phone connects. There is no connection in the other direction.
 - TLS 1.3 only. Implementations MUST NOT negotiate TLS 1.2 or lower and MUST NOT fall back to plaintext.
 - Mutual authentication: both sides present a certificate. Section 7 defines verification.
-- ALPN: the client offers exactly `openlink/1`; the server MUST reject a handshake that does not select it. The ALPN value carries the protocol major version.
-- Implementations MUST check the negotiated ALPN value after the handshake and close the connection if it is not `openlink/1` (rustls completes a handshake when the client offers no ALPN at all).
+- ALPN: a trusted connection offers exactly `openlink/1`; a pairing-only connection offers exactly `openlink-pair/1` (§8.5); a file-transfer data connection offers exactly `openlink-file/1` (§11.7.3). The PC selects its certificate verifier from the ClientHello's ALPN list before any certificate is verified. The ALPN value carries the protocol major version. ALPN states intent; it is not authorization: `openlink/1` and `openlink-file/1` admit only fingerprints in the trust set, `openlink-pair/1` only while a pairing window is open.
+- Implementations MUST check the negotiated ALPN value after the handshake and close the connection if it is not the one offered (rustls completes a handshake when the client offers no ALPN at all).
+- `CertificateVerify` uses only `ecdsa_secp256r1_sha256`. Android Keystore identity keys MUST allow digests `SHA-256` and `NONE`: Conscrypt signs with `NONEwithECDSA`, and a `SHA-256`-only key fails client authentication (spike S1, emulator and Samsung Galaxy A26).
 - 0-RTT early data MUST be disabled. The PC MUST NOT issue session tickets and MUST NOT store sessions (rustls: `send_tls13_tickets = 0`, `NoServerSessionStorage`), so every connection performs full certificate authentication. The phone cannot reliably disable client-side resumption on Android, and does not need to, because the server refuses it.
 - Cipher suites and key-exchange groups are the TLS library defaults for TLS 1.3. Hybrid post-quantum key exchange is used when both sides support it.
 
@@ -89,7 +90,7 @@ TCP connect ─► (M2: TLS handshake) ─► hello exchange ─► session ─�
 3. Before the peer's `hello`: a received `goodbye` closes the connection; any other message, including an unknown type, is fatal `invalid_state`.
 4. `hello` is validated in this order: first `body.protocol` alone; if it is missing, not an integer, or differs from the local major version, the side sends `error` (`unsupported_version`), then `goodbye` (`unsupported_version`), and closes. This lets a future version change the rest of `hello`. Then the remaining fields; any violation is **fatal** `malformed_message`, because a session cannot start without a valid `hello`.
 5. After both hellos are exchanged the connection is a session. A second `hello` is fatal `invalid_state`. Feature messages are allowed only for capabilities the **receiver** listed in its hello.
-6. Either side ends a session by sending `goodbye`, then closing its write half (TLS `close_notify` in M2). It waits up to 2 s for the peer to close, then closes the socket. Every write made while closing, including `error` and `goodbye`, shares this 2 s limit instead of the normal write timeout.
+6. Either side ends a session by sending `goodbye`, then closing its write half. Over TLS the PC sends `close_notify` and shuts down its write side; the phone does not half-close (Conscrypt's `shutdownOutput()` sends no `close_notify`), it waits for the PC's `close_notify` and then closes, which sends its own. Each side waits up to 2 s for the peer to close, then closes the socket. Every write made while closing, including `error` and `goodbye`, shares this 2 s limit instead of the normal write timeout. A TCP close without `close_notify` after `goodbye` is a normal end; before `goodbye` it is a possible truncation: anything in flight (for example a partly received message or transfer) MUST NOT be treated as complete.
 7. If a PC receives a new session from a device that already has one, the PC keeps the new session and closes the old one with `goodbye` (`replaced`). This makes reconnection after a silent network drop immediate. (*M2*; in M1 there is no device identity.)
 
 ### 5.1 Liveness
@@ -150,7 +151,9 @@ Reports a non-fatal problem with a received message, or precedes `goodbye` for f
 
 | Body field | Type | Required | Rules |
 |---|---|---|---|
-| `reason` | string | yes | `shutdown`, `idle_timeout`, `protocol_error`, `unsupported_version`, `replaced`, `unpaired`. Unknown values are treated as `shutdown`. |
+| `reason` | string | yes | `shutdown`, `idle_timeout`, `protocol_error`, `unsupported_version`, `replaced`, `unpaired`, `disconnected`. Unknown values are treated as `shutdown`. |
+
+`disconnected` means the user on the sending side ended this device's connection on purpose. A phone that receives it does not reconnect automatically to that PC until its own user asks; a PC that receives it shows the phone as disconnected by its user. `shutdown` (for example the PC app quitting) never stops automatic reconnection.
 
 ### 6.2 Error codes and handling
 
@@ -176,7 +179,7 @@ For a **non-fatal** condition the receiver replies with `error` and continues.
 | Item | Value |
 |---|---|
 | TCP connect, per address (phone) | 5 s |
-| TLS handshake (*M2*) | 10 s |
+| TLS handshake (*M2*) | 10 s; a socket read timeout used for it is cleared once the handshake completes |
 | Peer `hello` after transport established | 10 s |
 | Single frame write | 10 s; on expiry the connection is closed (closing the socket is how a blocked write is interrupted) |
 | Ping interval (phone, provisional, §5.1) | 30 s |
@@ -186,6 +189,7 @@ For a **non-fatal** condition the receiver replies with `error` and continues.
 | Concurrent connections that have not completed `hello` (PC) | 8; further connections are closed immediately |
 | Concurrent connections in total (PC) | 16, including those not yet established; further connections are closed immediately |
 | Concurrent pairing-only connections (PC, *M2*) | 4, counted separately; further pairing-only connections are closed |
+| Concurrent file data connections (PC, *M4*) | 8, counted separately (§11.7.3) |
 | JSON nesting depth | 32 |
 | Outbound queue per connection | 32 messages; when full, the producer waits (back-pressure) |
 
@@ -308,11 +312,13 @@ Phone side: `sent_request` (after sending `hello` and `pair_request`; accepts th
 
 Any other message, in either direction and in any state, is fatal `invalid_state`, including every feature message. Capabilities in a pairing-only `hello` are ignored, and the PC grants a newly paired device no permissions (*M4*: every per-device permission starts disabled).
 
-An interrupted pairing (§8.3) can leave the PC trusting a phone that pairs again. That phone's connection is classified as trusted, so the PC also accepts `pair_request` on a trusted connection, but only while the window is open and only as the phone's first message after its `hello`. The connection then follows the pairing-only rules from `awaiting_request` (the PC has already sent `hello`, so it sends only `pair_challenge`) and closes after the decision. A pairing phone always sends an empty `capabilities` list, so no feature message can be addressed to it on such a connection. In every other case `pair_*` messages are `invalid_state`. (*Provisional*: a separate ALPN value for pairing, selected before certificate verification with rustls' `Acceptor`, would make the intent explicit in the handshake. M2 decides this after spike S1.)
+Pairing always uses ALPN `openlink-pair/1` (decided after spike S1, D-23). The kind of a connection is fixed by the ALPN the PC selected: `openlink-pair/1` connections are pairing-only, also for a fingerprint that is already trusted (re-pairing after an interrupted pairing, §8.3), and `openlink/1` connections never carry `pair_*` messages: any `pair_*` message there is fatal `invalid_state`. A pairing phone sends an empty `capabilities` list.
+
+Every decision the user makes refers to one request: the PC identifies the request awaiting a decision, and a decision for any other request (replaced, expired, timed out or cancelled) is refused. Once the user accepted and the PC is writing its trust store, closing or expiring the window no longer cancels that request; it completes with `pair_accepted`, or with `pair_rejected` (`internal`) if the write fails.
 
 ## 9. Unpairing (*M2*)
 
-- `unpair` (empty body) may be sent by either side in a trusted session. The receiver removes the sender from its trust store, and the sender closes with `goodbye` (`unpaired`).
+- `unpair` (empty body) may be sent by either side in a trusted session. The receiver removes the sender from its trust store and closes the session with `goodbye` (`unpaired`); the sender waits for that close (or closes with `goodbye` `unpaired` itself after the 2 s grace). `unpair` is a control message: an implementation MUST NOT route it through a queue that can drop or reorder it behind the session's close, and the removal MUST be effective before the receiver processes any later frame of that session.
 - Revocation takes effect immediately. When a side removes a device locally, it first removes it from the in-memory trust set that the certificate verifier consults, then closes every active session with that device (`goodbye` `unpaired`), then persists the change. There is no window in which a revoked device can open a new session or keep an existing one.
 - If the devices are not connected, each side removes trust locally.
 - A PC that does not trust the phone's certificate aborts the handshake with the TLS alert `access_denied`. In TLS 1.3 the client may already consider its handshake complete, so the phone sees this alert on its first read, before the PC's `hello`. The alert is sent after the phone has verified the PC's pinned certificate, so it comes from the real PC. The phone treats `access_denied` before `hello` as "this PC no longer trusts this phone". After 3 consecutive such results it stops reconnecting to that PC and offers re-pairing or removal. Other failures (timeouts, resets) are retried with backoff.
@@ -321,6 +327,7 @@ An interrupted pairing (§8.3) can leave the PC trusting a phone that pairs agai
 
 - One owner per side (the engine on the PC, one repository on the phone) serializes every trust change. The in-memory trust set is authoritative for the certificate verifier; the file is its durable copy.
 - Every write replaces the whole store atomically: write a temporary file in the same directory, flush it to disk, then rename it over the old file (Windows `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH`; Android `AtomicFile`). A crash leaves either the old or the new store, never a partial one. The store carries a format version.
+- Trust mutations are totally ordered by a version taken inside the owner's critical section. A write records the version it persisted and clears only state belonging to that version or older. An addition whose device is removed while its write is in flight is dropped and the store is rewritten without it.
 - A store that cannot be read or parsed is not overwritten silently. The app moves it aside, starts with an empty trust set and tells the user that paired devices must be paired again.
 - **Adding trust** (pairing) is persisted before it takes effect: the PC writes before sending `pair_accepted`, the phone before closing. A failed write adds nothing (§8.3).
 - **Removing trust** takes effect before it is persisted (§9 order). If the write fails, the device stays removed from the in-memory set and its sessions stay closed, so it cannot connect while the app runs. The app shows that the removal was not saved, retries on every later trust change and on exit, and never reports the removal as done until a write succeeded. A restart with the removal still unsaved restores the device's trust; the warning says so.
@@ -346,22 +353,202 @@ An interrupted pairing (§8.3) can leave the PC trusting a phone that pairs agai
 
 ## 10. Discovery (*M2*)
 
-- The PC listens on a fixed default port (chosen in M2 after checking the IANA registry, configurable in settings). If that port is busy it uses an OS-assigned port and keeps using it across restarts. The port is part of the QR address list and the mDNS record.
-- The PC advertises a DNS-SD service over mDNS: type `_openlink._tcp.local.`, instance name `openlink-<first 8 characters of the PC device ID>`, the listening port, and TXT records `v=1` and `id=<PC device ID>`. No human-readable name, user name or app version is advertised; the phone shows the PC's name from its trust store. The `id` is a stable identifier visible to every device on the LAN, which can recognize the PC across networks (THREAT_MODEL T15).
+- The PC listens on TCP port 4716 by default (unassigned in the IANA registry, checked 2026-12-23). If that port is busy it uses an OS-assigned port. The port is part of the QR address list and the mDNS record.
+- The PC advertises a DNS-SD service over mDNS: type `_openlink._tcp.local.`, instance and host name `openlink-<first 8 characters of the PC device ID, lower case>` (`.local.`), the listening port, and TXT records `v=1` and `id=<PC device ID>`. PTR, SRV, TXT and address records use a TTL of 120 s so that a PC that crashed disappears quickly. It advertises only on interfaces that are up, not loopback, not virtual or tunnel adapters (Hyper-V, WSL, VMware, VirtualBox, Docker, VPNs), and that have a private IPv4 address (spike S2). No human-readable name, user name or app version is advertised; the phone shows the PC's name from its trust store. The `id` is a stable identifier visible to every device on the LAN, which can recognize the PC across networks (THREAT_MODEL T15).
 - The phone does not advertise.
 - Discovery data is unauthenticated. The phone uses it only to find addresses for PCs already in its trust store (matching `id`), then verifies the PC by its pinned fingerprint during TLS. A spoofed announcement can cause a failed connection attempt and nothing else.
 - When mDNS is unavailable (multicast filtering, client isolation), the phone tries the PC's last known addresses. The user can also enter an address manually.
 
-## 11. Capabilities (*M4 outline*)
+## 11. Capabilities
 
-Capabilities advertise what a side implements, not what the user has allowed. Per-device permissions are local policy enforced by the receiving side, which answers disallowed requests with `not_permitted`.
+Capabilities advertise what a side implements, not what the user has allowed. A feature message for capability X is sent only when the receiver listed X, and a receiver that did not list X answers it with `unsupported_message`. Per-device permissions are local policy enforced by the receiving side, which answers disallowed requests with `not_permitted` (*M4*).
 
-Reserved capability names for the initial release: `battery`, `device_info`, `notifications`, `notification_reply`, `files`, `clipboard`. Each is specified, with its messages, in the Milestone 4 spec.
+Reserved capability names for the initial release: `battery`, `device_info` (§11.2, §11.3), `features`, `notifications`, `clipboard` (§11.4–§11.6), `files` (§11.7), `notification_reply` (later milestones). Feature messages travel only in trusted sessions (`openlink/1`).
 
-### 11.1 Data connections (*M4 outline*)
+### 11.2 `device_info` (phone → PC)
 
-File contents do not travel on the session connection. For each transfer the phone opens an additional TLS connection to the PC with the same identity verification, sends one JSON frame naming the transfer, and then the connection carries the raw file bytes. This keeps control messages responsive during large transfers and uses TCP flow control instead of a custom one. The design is confirmed or revised in the M4 spec.
+Sent once after the session is established and again when a value changes.
 
+| Body field | Type | Required | Rules |
+|---|---|---|---|
+| `model` | string | yes | 1–64 bytes, e.g. `SM-A266B` |
+| `manufacturer` | string | yes | 1–64 bytes, e.g. `samsung` |
+| `os_version` | string | yes | 1–32 bytes, user-visible version, e.g. `17` |
+| `api_level` | integer | no | 1–1000 |
+
+The device's user-visible name is `hello.device_name`.
+
+### 11.3 `battery` (phone → PC)
+
+A full snapshot, sent after the session is established and when the level or charging state changes, at most once every 30 s for level-only changes. Charging-state changes are sent at once.
+
+| Body field | Type | Required | Rules |
+|---|---|---|---|
+| `level` | integer | yes | 0–100 |
+| `charging` | boolean | yes | Charging, or full while plugged in |
+| `plugged` | string | yes | 1–32 bytes: `none`, `ac`, `usb`, `wireless`, `dock`; unknown values are kept as `unknown` |
+
+A PC shows battery data only from the current session. After the session ends it shows none, never the last value as current.
+
+### 11.4 `features`: feature authorization (*M4*)
+
+Capabilities say what a side implements. Whether a feature may be used is decided by the users on both sides, per device, and every permission starts disabled: pairing grants nothing (§8.5), and entries stored before M4 load with every permission off. A side that lists `notifications`, `clipboard` or `files` MUST also list `features`; a receiver treats them without `features` as not listed.
+
+`feature_state` (both directions) carries the sender's own policy for this peer. Each side sends it right after the session is established and again whenever its policy changes. Until the peer's first `feature_state` arrives, every peer flag is `false`.
+
+| Body field | Type | Required | Rules |
+|---|---|---|---|
+| `notifications_send` | boolean | yes | The sender sends its notifications (phone: sharing enabled and notification access granted) |
+| `notifications_receive` | boolean | yes | The sender accepts notifications (PC: mirroring enabled for this phone) |
+| `dismiss_send` | boolean | yes | The sender may ask the peer to dismiss notifications |
+| `dismiss_receive` | boolean | yes | The sender accepts dismissal requests |
+| `clipboard_send` | boolean | yes | The sender may send clipboard text |
+| `clipboard_receive` | boolean | yes | The sender accepts clipboard text |
+| `files_send` | boolean | no | The sender may offer files (§11.7). Absent means `false`; encoders always emit it |
+| `files_receive` | boolean | no | The sender accepts file offers. Absent means `false`; encoders always emit it |
+| `notification_access` | string | no | Phone only, 1–32 bytes: `granted`, `not_granted`, `disconnected` (granted but the listener is not bound); unknown values decode as `unknown` |
+
+Effective access, recomputed on every change:
+
+- notifications flow phone → PC iff phone `notifications_send` ∧ PC `notifications_receive`;
+- dismissal requests flow PC → phone iff that holds ∧ PC `dismiss_send` ∧ phone `dismiss_receive`;
+- clipboard text flows A → B iff A `clipboard_send` ∧ B `clipboard_receive`;
+- files flow A → B iff A `files_send` ∧ B `files_receive`.
+
+Enforcement is local and immediate on both sides. A sender MUST NOT send what the peer's latest `feature_state` does not accept; a receiver MUST discard what its own policy does not allow, even if the peer believes otherwise. Requests that expect an answer are answered with a typed refusal (`notification_dismiss_result` `not_permitted`, `clipboard_ack` `rejected`/`not_permitted`); for discarded notification events the receiver repeats its `feature_state`, at most every 5 s. A revocation takes effect before anything else: feature messages already queued for the session are cancelled, mirrored notifications are deleted when mirroring stops, pending clipboard text is deleted when receiving stops, and transfers in flight are cancelled. Unpairing (§9) deletes all feature data of that device. Messages sent in the wrong direction (for example `notification_dismiss` from a phone) are ignored.
+
+### 11.5 `notifications`: notification mirroring (*M4*)
+
+The phone mirrors its active notifications that its user selected (§11.5.6). The PC never asks for anything the phone did not decide to share, and never stores notification content on disk.
+
+**Notification object** (used in `notification_snapshot.items` and as the body of `notification_posted`):
+
+| Field | Type | Required | Rules |
+|---|---|---|---|
+| `key` | string | yes | Opaque id (below), stable for the notification's lifetime on the phone. The phone derives it from its own key (hash); it is meaningless to the PC |
+| `seq` | integer | yes | 1–2^53−1. The phone's event sequence number for this version (below) |
+| `package` | string | yes | 1–255 characters from `[A-Za-z0-9_.]` |
+| `app_name` | string | yes | 1–64 bytes |
+| `title` | string | yes | 0–256 bytes |
+| `text` | string | yes | 0–1024 bytes |
+| `big_text` | string | no | 0–4096 bytes, the expanded text when it differs from `text` |
+| `posted_ms` | integer | yes | 0–2^53−1, phone clock |
+| `category` | string | no | 1–32 bytes, Android category, kept verbatim |
+| `group` | string | no | Opaque id of the group |
+| `dismissible` | boolean | yes | Neither ongoing nor marked not clearable |
+| `redacted` | boolean | yes | The phone withheld the content under its privacy policy; `title`/`text` are generic |
+| `icon` | string | no | Opaque id of the app icon (§11.5.4) |
+
+An **opaque id** is 1–64 characters from `[A-Za-z0-9_-]`. All strings are inert text: receivers render them as text, never as markup. Senders remove control characters other than line feed and tab and cut text at a character boundary to fit the limits.
+
+**Ordering.** The phone numbers every notification event (post, update, removal) with one increasing `seq` per app process. Within a session the PC applies an event for a key only if its `seq` is greater than the newest `seq` it knows for that key, including removals, which it remembers (bounded, at least 256). Duplicates and delayed older events therefore change nothing. Entries from earlier sessions are stale: they are shown as such, not compared by `seq` (a restarted phone starts again at 1), and replaced by the first snapshot of the new session.
+
+#### 11.5.1 `notification_snapshot_request` (PC → phone)
+
+Empty body. The PC sends it when notifications become effective in a session (§11.4), when a snapshot part arrives out of order, and when it lost feature messages under backpressure. The phone answers with a complete snapshot.
+
+#### 11.5.2 `notification_snapshot` (phone → PC)
+
+A full set of the active mirrored notifications, in parts.
+
+| Body field | Type | Required | Rules |
+|---|---|---|---|
+| `snapshot` | integer | yes | 1–4294967295, increases per snapshot |
+| `part` | integer | yes | 0–15, consecutive from 0 |
+| `last` | boolean | yes | Final part |
+| `as_of` | integer | yes | 0–2^53−1, the phone's `seq` when the snapshot was taken |
+| `items` | array | yes | 0–32 notification objects |
+
+A phone mirrors at most 200 notifications and keeps every encoded part below 512 KiB. The PC assembles parts of one `snapshot` in order; a part that does not continue the current assembly discards it and the PC requests a new snapshot. The previous set stays until the final part arrives; then the snapshot replaces it atomically, except that entries and removals of the current session with `seq` greater than `as_of` win over the snapshot. Snapshot entries never raise desktop alerts, so a reconnect does not replay old notifications. A phone sends an unsolicited snapshot when its selection changes (filter, privacy policy, listener reconnected).
+
+#### 11.5.3 `notification_posted`, `notification_removed` (phone → PC)
+
+`notification_posted`: the notification object plus `alert` (boolean, required): whether the phone alerted its user for this version (`false` for silent and only-alert-once updates). The PC raises a desktop alert only if `alert` is true, a snapshot of the current session was applied, and the notification is new or its title or text changed.
+
+`notification_removed`: `key` (opaque id) and `seq` (1–2^53−1).
+
+#### 11.5.4 `notification_icon` (phone → PC)
+
+| Body field | Type | Required | Rules |
+|---|---|---|---|
+| `icon` | string | yes | Opaque id, referenced by notification objects |
+| `png` | string | yes | base64url without padding of a PNG file of at most 16,384 bytes whose IHDR declares 1–128 × 1–128 pixels |
+
+The decoder checks the size, the PNG signature and the IHDR dimensions. Receivers MUST decode the complete image (with memory limits) before showing it and discard icons that fail. The phone sends an icon at most once per session, before the first notification that references it. Receivers keep at most 64 icons per device. Remote image URLs are never used.
+
+#### 11.5.5 `notification_dismiss` (PC → phone), `notification_dismiss_result` (phone → PC)
+
+`notification_dismiss`: `request` (1–4294967295, correlates the result) and `key`. The PC sends it only after an explicit user action, only for a current, dismissible notification and only while dismissal is effective; at most 32 requests wait at a time. The phone checks its own policy, that the key is currently mirrored and that the notification is dismissible, then cancels it through the platform API.
+
+`notification_dismiss_result`: `request`, `key` and `result`: `dismissed`, `not_found`, `not_dismissible`, `not_permitted`, `failed` (unknown values decode as `failed`). A result for an unknown request or for another key is ignored. `dismissed` does not remove the entry: the phone's `notification_removed` does. `not_found` removes it. Without a result within 10 s the PC reports the request as failed.
+
+#### 11.5.6 Phone-side selection (informative for the PC)
+
+The phone never mirrors: its own notifications; notifications whose visibility (or the user's lock-screen override) is secret; group summaries; notifications without a title and text; apps excluded by the user's app filter. Private notifications are sent redacted (the app's public version, or a generic text) unless the user chose to show private contents. OS-level redaction of sensitive content (Android 15+) is passed through as received; the phone does not try to reconstruct it.
+
+### 11.6 `clipboard`: text clipboard sharing (*M4*)
+
+Plain text only. Every transfer is explicit or covered by an explicit automatic-sharing setting, goes to exactly one device, and is never forwarded automatically to another device.
+
+#### `clipboard_text` (both directions)
+
+| Body field | Type | Required | Rules |
+|---|---|---|---|
+| `transfer` | string | yes | Opaque id; 16 random bytes in base64url from the sender's CSPRNG |
+| `text` | string | yes | 1–65,536 UTF-8 bytes. MUST NOT contain U+0000. Never truncated: larger text is refused by the sender and rejected by the receiver as `malformed_message` |
+| `sensitive` | boolean | yes | The source marked it sensitive (password manager formats, `EXTRA_IS_SENSITIVE`, or the user's choice) |
+| `origin` | string | yes | 1–32 bytes: `manual`, `automatic`, `share`; unknown values decode as `manual` |
+| `seq` | integer | yes | 1–2^53−1, increases per sender for each transfer |
+
+The source device is the TLS-authenticated peer; there is no identity field. Within a session, the receiver refuses a transfer id it has already seen (bounded memory of at least 64 per device, kept across sessions) and a `seq` that is not greater than the last accepted one from that device, as `duplicate`. Only the `seq` memory restarts with every session, because a restarted app numbers from 1 again; a transfer re-delivered after a reconnect is therefore still a duplicate. Automatic sending never carries text marked sensitive. There is no offline queue: a transfer that cannot be written to the current session fails at once, and transfers in flight are cancelled when the session ends.
+
+#### `clipboard_ack` (both directions)
+
+| Body field | Type | Required | Rules |
+|---|---|---|---|
+| `transfer` | string | yes | The transfer |
+| `status` | string | yes | `delivered` (kept for the user), `applied` (written to the receiver's clipboard), `rejected`; unknown values decode as `rejected` |
+| `reason` | string | no | With `rejected`: `not_permitted`, `too_large`, `sensitive`, `duplicate`, `busy`, `other`; unknown values decode as `other` |
+
+A receiver answers every `clipboard_text` with `delivered` or `rejected`, and later with `applied` when the text is written to its clipboard (automatically if its user enabled that, otherwise when the user copies it). Without an answer within 15 s the sender reports the transfer as unanswered. Answers for unknown or finished transfers are ignored.
+
+**Loop prevention.** A side never sends text because it wrote that text itself: the PC ignores clipboard changes whose Windows clipboard sequence number it produced by writing, the phone marks its own writes in the clip description and ignores them. Identical text copied again by the user is a new transfer.
+
+**Retention.** Received text is kept in memory only: until copied or deleted and at most 10 minutes (2 minutes when sensitive), or, with the user's opt-in history, at most 50 items, 1 MiB and the configured age. Sensitive text never enters history. Nothing is written to disk.
+
+### 11.7 `files`: file transfer (*M4*)
+
+Files of any size travel on a dedicated TLS connection per transfer, never on the session and never as JSON or base64. The session carries offers, answers and cancellations. A transfer is one offer of 1–64 files, streamed in order on one data connection. There is no resumption: an interrupted transfer fails, its partial files are deleted, and the user sends it again.
+
+**Transfer ids and tokens** are 16 bytes from the CSPRNG, written as exactly 22 base64url characters without padding in canonical form (zero trailing bits). The sender chooses the transfer id. The token is always chosen by the PC: it binds the phone's data connection to one accepted transfer.
+
+#### 11.7.1 `file_offer`, `file_response` (both directions)
+
+`file_offer`:
+
+| Body field | Type | Required | Rules |
+|---|---|---|---|
+| `transfer` | string | yes | Transfer id |
+| `files` | array | yes | 1–64 objects `{name, size}`: `name` 1–255 bytes, `size` integer 0–2^53−1. The sum of sizes MUST NOT exceed 2^53−1 |
+| `token` | string | PC → phone only | The token the phone presents if it accepts. A phone's offer carries none; the PC refuses one that does |
+
+Names are untrusted. A receiver reduces each to one safe path component before use: the last component after `/` or `\`; control, bidirectional-override and `<>:"/\|?*` characters removed (so no drive letters or alternate data streams); leading and trailing white space and trailing dots removed; Windows device names (`CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9`, superscript variants, `CONIN$`, `CONOUT$`) prefixed with `_`; at most 200 bytes, cut at a character boundary keeping the extension; `file` if nothing remains. An offer whose `transfer` the receiver already knows (finished ones included) is refused without changing the known transfer.
+
+`file_response`: `transfer`; `accepted` (boolean, required); `reason` when not accepted: `declined`, `not_permitted`, `busy`, `too_large`, `no_space`, `timeout`, `other` (unknown values decode as `other`); `token` when the PC accepts a phone's offer.
+
+A receiver answers every offer. Offers are accepted only by an explicit user decision; a receiver whose own policy does not allow receiving answers `not_permitted` at once, and one with 8 unfinished incoming transfers from that device answers `busy`. Without a decision within 120 s the receiver answers `timeout`; a sender without an answer within 150 s fails the transfer with `file_cancel` `timeout`.
+
+#### 11.7.2 `file_cancel` (both directions)
+
+`transfer` and `reason`: `cancelled`, `failed`, `integrity`, `timeout`, `revoked`, `source_changed`, `no_space` (unknown values decode as `failed`). Either side sends it when it stops an unfinished transfer: the user cancelled, a check failed, a deadline passed, or the permission was withdrawn. The receiver of `file_cancel` stops at once and closes the data connection. Revocation of `files_send`/`files_receive`, unpairing and the end of the session cancel every affected transfer immediately and delete partial files.
+
+#### 11.7.3 Data connection (`openlink-file/1`)
+
+After acceptance (the phone's `file_response` for a PC offer, the PC's `file_response` for a phone offer) the phone opens a TLS connection with ALPN `openlink-file/1` and the same identity verification as `openlink/1` (§7), within 30 s. It writes a 36-byte header: ASCII `OLF1`, the 16 transfer-id bytes, the 16 token bytes. The PC accepts it only if, under the same lock as revocation: the TLS-authenticated device owns the transfer, the token matches (constant-time), the transfer is accepted and waiting for its connection, the deadline has not passed and the direction is still allowed. A match is single use. Anything else closes the connection without an answer; the transfer keeps waiting until its deadline.
+
+Then the sender (the PC for PC offers, the phone otherwise) writes, for each offered file in order, exactly `size` bytes followed by the 32-byte SHA-256 of those bytes. Senders hash while reading, so no file is read twice. A source whose size or modification time changed while it was sent fails with `source_changed` instead of sending a digest. The receiver writes each file into a new temporary file in the destination folder (created exclusively, never opening an existing file), hashes while writing, and only when the byte count and digest match does it flush the file to storage and give it its final name without ever replacing an existing file (`name (1).ext`, … when the name is taken). After the last file it writes one byte `00` and closes. The sender reports success only after reading `00`. Every other ending (fewer bytes, a wrong digest, a stall of 30 s without progress, a close) fails the transfer; the receiver deletes the partial file, and the side that detected the failure sends `file_cancel` with the reason. Files finalized before a later file failed are complete and verified and stay.
+
+The data connection carries nothing else, uses TCP flow control instead of its own, and keeps control messages and liveness on the session responsive while it is busy. Content is not compressed.
 ## 12. Versioning
 
 - The major version changes only for incompatible changes. It is carried in ALPN (`openlink/<major>`) and in `hello.protocol`.
@@ -378,5 +565,6 @@ All fixture files are JSON.
 - `invalid/*.json`: `{"note", "state": "awaiting_hello"|"established", "payload": "<payload text>", "expect": {"code", "fatal", "reply_to"?}}`.
 - `frames/*.json`: `{"note", "hex": "<bytes of a connection's inbound stream>", "expect": [...]}`. The expectations are the results of reading frames from the start of the stream, in order: `{"payload": "<text>"}` for a frame whose payload decodes, `{"decode": "<code>"}` for a frame that is read but whose payload fails decoding, or `{"error": "<code>"|"truncated"}` for a framing error, which ends the list. If the list ends without an error, the stream ends cleanly. The first-frame limit applies to the first frame of each fixture.
 - M2 adds pairing vectors: fixed fingerprints, secret and nonce with the expected `proof` and SAS.
+- M4 adds `feature_state`, `notification_*`, `clipboard_*` and `file_*` vectors, generated by `scripts/gen-m4-fixtures.mjs` (synthetic data only), and `files/*.json`: `{"note", "transfer", "token", "header_hex", "files_hex", "stream_hex", "ack_hex"}`, a data-connection header and sender stream (§11.7.3) that a receiver must accept and confirm.
 
 A change to this specification that affects the wire format MUST update the fixtures in the same commit.
