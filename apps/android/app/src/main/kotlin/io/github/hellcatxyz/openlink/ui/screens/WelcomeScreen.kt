@@ -56,8 +56,8 @@ fun WelcomeScreen(onDone: () -> Unit) {
             IconTile(HugeIcons.Link, tint = MaterialTheme.colorScheme.primary, size = 52)
             Text("Connect this phone with your PC", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "OpenLink links your phone and your Windows PC directly over your Wi-Fi network. " +
-                    "There is no account, and nothing passes through a server.",
+                "Connects your phone and your Windows PC directly over Wi-Fi. " +
+                    "No account, no server.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = OpenLinkTheme.colors.textSecondary,
             )

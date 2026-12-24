@@ -56,7 +56,7 @@ function DiscoveryRow() {
       description={
         failed
           ? `${discovery.message}. Phones can still connect to addresses they already know or that you enter.`
-          : "Paired phones find this PC through mDNS. Only an anonymous identifier is announced, never names."
+          : "Paired phones find this PC on the network. Only an anonymous identifier is announced."
       }
       control={
         <span className="settings-value settings-status">

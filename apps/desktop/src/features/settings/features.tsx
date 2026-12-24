@@ -81,7 +81,7 @@ function NotificationDevices() {
     <>
       {devices.map((device) => (
         <div key={device.id} className="settings-device">
-          <SettingsRow label={deviceLabel(device, devices)} description="Everything starts off for a new phone. Turning mirroring off deletes what this PC received." />
+          <SettingsRow label={deviceLabel(device, devices)} description="Off for new phones. Turning mirroring off deletes what this PC received." />
           <PermissionToggle
             device={device}
             field="notifications"
@@ -93,7 +93,7 @@ function NotificationDevices() {
             field="notification_dismiss"
             requires="notifications"
             label="Dismiss on the phone"
-            description="Lets you remove a notification from the phone from this PC. The phone must allow it too."
+            description="Remove notifications on the phone from this PC. The phone must allow it too."
           />
         </div>
       ))}
@@ -157,7 +157,7 @@ function MutedApps() {
   }, [view, settings?.toast_muted_apps]);
   if (!settings) return null;
   if (apps.length === 0) {
-    return <SettingsRow label="Apps" description="Apps appear here once their notifications are mirrored. To stop an app from being shared at all, exclude it on the phone." />;
+    return <SettingsRow label="Apps" description="Apps appear here once their notifications are mirrored. To stop sharing an app entirely, exclude it on the phone." />;
   }
   return (
     <>
@@ -223,7 +223,7 @@ function ClipboardDevices() {
     <>
       {devices.map((device) => (
         <div key={device.id} className="settings-device">
-          <SettingsRow label={deviceLabel(device, devices)} description="Everything starts off for a new phone. The phone has its own switches too." />
+          <SettingsRow label={deviceLabel(device, devices)} description="Off for new phones. The phone has its own switches too." />
           <PermissionToggle device={device} field="clipboard_send" label="Send to this phone" description="Allows Send clipboard and Send text." />
           <PermissionToggle
             device={device}
@@ -284,7 +284,7 @@ function FileDevices() {
     <>
       {devices.map((device) => (
         <div key={device.id} className="settings-device">
-          <SettingsRow label={deviceLabel(device, devices)} description="Off for a new phone. The phone has its own switches too." />
+          <SettingsRow label={deviceLabel(device, devices)} description="Off for new phones. The phone has its own switches too." />
           <PermissionToggle device={device} field="files_send" label="Send files to this phone" description="Each transfer still needs approval on the phone." />
           <PermissionToggle
             device={device}

@@ -86,10 +86,10 @@ export function cachedIcon(device: string, icon: string | null): string | undefi
 
 export const CLIP_STATE: Record<string, string> = {
   sending: "Sending",
-  delivered: "On the phone, waiting to be copied",
+  delivered: "Delivered",
   applied: "Copied on the phone",
   rejected: "Refused",
-  no_answer: "No answer from the phone",
+  no_answer: "No answer",
   cancelled: "Cancelled",
   waiting: "Waiting to be copied",
   copied: "Copied",

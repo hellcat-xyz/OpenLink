@@ -43,9 +43,9 @@ export async function sendCurrentClipboard(
     case "empty":
       return "The Windows clipboard is empty.";
     case "unsupported":
-      return "The Windows clipboard holds something other than text. Only text is shared.";
+      return "The clipboard holds something other than text. Only text is shared.";
     case "too_large":
-      return "The copied text is larger than 64 KB. OpenLink never cuts text; copy a shorter part.";
+      return "The copied text is over 64 KB. Copy a shorter part.";
     case "sensitive":
       return "Not sent.";
   }
@@ -240,7 +240,7 @@ function ClipDetails({ item, device, name }: { item: ClipItem; device: DeviceVie
         </Button>
       </div>
       {incoming && item.state === "waiting" ? (
-        <p className="detail-note">Copy writes it to the Windows clipboard and tells the phone. It is deleted from memory after 10 minutes{item.sensitive ? " (2 minutes for sensitive text)" : ""}.</p>
+        <p className="detail-note">Deleted from memory after {item.sensitive ? "2" : "10"} minutes.</p>
       ) : null}
     </article>
   );
@@ -304,7 +304,7 @@ export function ClipboardPage() {
   const header = (
     <PageHeader
       title="Clipboard"
-      subtitle={history ? "History is kept in memory and cleared when OpenLink exits" : undefined}
+      subtitle={history ? "History stays in memory until OpenLink exits" : undefined}
       actions={
         device ? (
           <>
@@ -431,7 +431,7 @@ export function ClipboardPage() {
               {items.length === 0
                 ? history
                   ? "Sent and received text appears here until OpenLink exits."
-                  : "The latest text you send or receive appears here. Turn on history in Settings to keep more."
+                  : "Text you send or receive appears here."
                 : "Nothing matches."}
             </p>
           ) : (
@@ -464,7 +464,7 @@ export function ClipboardPage() {
         open={confirmClear}
         onOpenChange={setConfirmClear}
         title="Clear clipboard history?"
-        description="All sent and received text is deleted from this PC's memory. Transfers in progress continue."
+        description="Deletes all sent and received text from this PC's memory."
         confirmLabel="Clear history"
         destructive
         onConfirm={() => {

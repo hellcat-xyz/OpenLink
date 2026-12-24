@@ -414,7 +414,7 @@ class ConnectionManager(
                         ensureRunning()
                         PairingState.Done(name)
                     } catch (e: IOException) {
-                        PairingState.Failed("Pairing could not be saved", "The PC paired, but this phone could not store it. Pair again; the PC updates its entry.")
+                        PairingState.Failed("Pairing could not be saved", "The PC paired, but this phone could not save it. Pair again.")
                     }
                 }
                 is PairResult.Rejected -> when (result.reason) {

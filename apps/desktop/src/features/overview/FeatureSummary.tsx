@@ -14,22 +14,22 @@ import { navigate } from "../../lib/app";
 import type { DeviceView } from "../../lib/engine";
 import { clipStatus, deviceFeatures, notificationBlocker, useFeatures } from "../../lib/features";
 import { isActive, useFiles } from "../../lib/files";
-import { count, shortTime } from "../../lib/format";
+import { ago, count } from "../../lib/format";
 import { sendCurrentClipboard } from "../clipboard/ClipboardPage";
 import { pickAndSend } from "../files/FilesPage";
 
 const BLOCKED: Record<string, string> = {
   disabled_here: "Off",
   disconnected: "Shown while connected",
-  unsupported: "The phone's app is too old",
+  unsupported: "Update OpenLink on the phone",
   waiting: "Starting",
-  no_access: "Notification access not allowed on the phone",
-  listener_off: "Listener stopped on the phone",
-  disabled_phone: "Sharing is off on the phone",
-  syncing: "Getting the current list",
+  no_access: "Allow notification access on the phone",
+  listener_off: "Stopped on the phone",
+  disabled_phone: "Off on the phone",
+  syncing: "Syncing",
 };
 
-/** "2 active", "3 received today"-style line from the real transfer list of one device. */
+/** "2 in progress", "6 files received 2 min ago"-style line from the real transfer list of one device. */
 function useFilesLine(device: DeviceView, enabled: boolean): string {
   // Recomputed only when the transfer list changes (at most four times a second while bytes flow).
   const transfers = useFiles((s) => s.view?.transfers);
@@ -37,14 +37,14 @@ function useFilesLine(device: DeviceView, enabled: boolean): string {
   const mine = transfers?.filter((t) => t.device === device.id) ?? [];
   const active = mine.filter(isActive);
   const waiting = active.filter((t) => t.status === "awaiting_decision").length;
-  if (waiting) return `${count(waiting, "offer")} waiting for you`;
-  if (active.length) return `${count(active.length, "transfer")} in progress`;
+  if (waiting) return `${count(waiting, "offer")} to accept`;
+  if (active.length) return `${active.length} in progress`;
   const last = mine.find((t) => t.status === "completed");
   if (last) {
     const name = last.files.length === 1 ? last.files[0]?.name : count(last.files.length, "file");
-    return `${last.direction === "incoming" ? "Received" : "Sent"} ${name} ${shortTime(last.finished_ms ?? last.created_ms)}`;
+    return `${name} ${last.direction === "incoming" ? "received" : "sent"} ${ago(last.finished_ms ?? last.created_ms)}`;
   }
-  return "Nothing transferred yet";
+  return "No transfers yet";
 }
 
 /** One line per feature with its real state, plus the actions that work right now. */
@@ -57,14 +57,20 @@ export function FeatureSummary({ device }: { device: DeviceView }) {
   const current = f?.notifications.filter((n) => n.current && !n.hidden).length ?? 0;
   const notifications = blocker
     ? BLOCKED[blocker]
-    : `${count(current, "notification")}${f?.unseen ? `, ${f.unseen} unseen` : ""}`;
+    : f?.unseen && f.unseen >= current
+      ? `${f.unseen} unread`
+      : current
+        ? `${count(current, "notification")}${f?.unseen ? `, ${f.unseen} unread` : ""}`
+        : "No notifications";
   const p = device.permissions;
   const clipboard = !p.clipboard_send && !p.clipboard_receive
     ? "Off"
     : latest
-      ? `${latest.direction === "incoming" ? "Received" : "Sent"} ${shortTime(latest.at_ms)} · ${clipStatus(latest)}`
+      ? latest.state === "waiting"
+        ? `Text received ${ago(latest.at_ms)}, not copied`
+        : `${clipStatus(latest)} ${ago(latest.at_ms)}`
       : p.clipboard_auto_send
-        ? "Sending copies automatically"
+        ? "Sends copies automatically"
         : "Nothing shared yet";
   const filesLine = useFilesLine(device, p.files_send || p.files_receive);
 

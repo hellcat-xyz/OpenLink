@@ -171,9 +171,9 @@ fun FilesScreen(app: OpenLinkApplication, onBack: () -> Unit) {
 
         Section(title = "About file transfer") {
             SectionText(
-                "Files travel directly over your network, encrypted, on their own connection, and are checked byte for byte. " +
-                    "An interrupted transfer is not resumed: incomplete files are removed and you send them again. " +
-                    "Files whose size the providing app does not report cannot be sent.",
+                "Files go directly to the PC, encrypted, and are checked with SHA-256. " +
+                    "Interrupted transfers are not resumed; send the files again. " +
+                    "Files of unknown size cannot be sent.",
             )
         }
     }

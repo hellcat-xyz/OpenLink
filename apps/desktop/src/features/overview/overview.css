@@ -1,8 +1,8 @@
 .page-empty {
   display: flex;
   align-items: flex-start;
+  justify-content: center;
   padding-top: 72px;
-  padding-left: 48px;
 }
 
 .overview {
@@ -91,8 +91,7 @@
 .feature-summary {
   display: flex;
   flex-direction: column;
-  max-width: 760px;
-  margin: 12px 0 0;
+  margin: 0;
   padding: 4px;
 }
 
@@ -135,9 +134,35 @@
   color: var(--text-muted);
 }
 
-/* One column width for the device, the actions and the summary, matching .device-details. */
+/* One column up to ~1000px of content; beyond that the features move beside the device. */
 .overview {
-  max-width: 760px;
+  width: 100%;
+  max-width: var(--content-max);
+  margin: 0 auto;
+}
+
+.overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.overview-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+@container (min-width: 1040px) {
+  .overview-grid {
+    grid-template-columns: minmax(0, 1.55fr) minmax(340px, 1fr);
+    gap: 24px;
+  }
+  .overview-side {
+    padding-top: 8px;
+  }
 }
 
 .overview-section {
@@ -145,7 +170,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 6px;
 }
 
 .overview-section-title {
@@ -161,7 +185,7 @@
   gap: 6px;
 }
 
-.overview-section + .feature-summary {
-  max-width: none;
-  margin-top: -10px;
+.overview > .segmented {
+  align-self: flex-start;
+  max-width: 100%;
 }

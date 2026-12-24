@@ -71,7 +71,7 @@ function Blocked({ device, f }: { device: DeviceView; f: DeviceFeatures | undefi
         <EmptyState
           icon={Notification03Icon}
           title="Notification mirroring is off"
-          description={`Show ${device.display_name}'s notifications here. They come straight from the phone over your network and stay in memory on this PC; nothing is uploaded. The phone also has to allow sharing, in OpenLink › Notifications there.`}
+          description={`Show ${device.display_name}'s notifications here. They stay in memory on this PC and are never uploaded. The phone must also allow sharing in OpenLink › Notifications.`}
           actions={
             <>
               <Button variant="primary" onClick={() => void enable()}>
@@ -89,7 +89,7 @@ function Blocked({ device, f }: { device: DeviceView; f: DeviceFeatures | undefi
         <EmptyState
           icon={Unlink02Icon}
           title={`${device.display_name} is not connected`}
-          description="Notifications appear when the phone connects. Open OpenLink on the phone if it does not reconnect on its own."
+          description="Open OpenLink on the phone if it does not reconnect."
         />
       );
     case "unsupported":
@@ -97,7 +97,7 @@ function Blocked({ device, f }: { device: DeviceView; f: DeviceFeatures | undefi
         <EmptyState
           icon={Alert02Icon}
           title="The phone's OpenLink is too old"
-          description="Update OpenLink on the phone to mirror notifications. Battery and device information keep working."
+          description="Update OpenLink on the phone to mirror notifications."
         />
       );
     case "no_access":
@@ -105,7 +105,7 @@ function Blocked({ device, f }: { device: DeviceView; f: DeviceFeatures | undefi
         <EmptyState
           icon={NotificationOff01Icon}
           title="Notification access is not allowed on the phone"
-          description="On the phone, open OpenLink › Notifications and tap Open notification access settings. Android asks you to allow it there; OpenLink cannot grant it itself."
+          description="On the phone, open OpenLink › Notifications and allow notification access."
         />
       );
     case "listener_off":
@@ -113,7 +113,7 @@ function Blocked({ device, f }: { device: DeviceView; f: DeviceFeatures | undefi
         <EmptyState
           icon={NotificationOff01Icon}
           title="Android has stopped OpenLink's notification listener"
-          description="On the phone, open OpenLink › Notifications and tap Reconnect listener. Some battery savers stop it."
+          description="On the phone, open OpenLink › Notifications and tap Reconnect listener. Battery savers can stop it."
         />
       );
     case "disabled_phone":
@@ -193,10 +193,10 @@ function Details({
   const pending = n.dismiss.state === "pending";
   const problem = dismissProblem(n);
   let dismissNote: string | null = null;
-  if (!n.current) dismissNote = "This is the last copy received before the phone disconnected; it may no longer be on the phone.";
-  else if (!n.dismissible) dismissNote = "The app keeps this notification on the phone (ongoing); it cannot be dismissed.";
-  else if (!device.permissions.notification_dismiss) dismissNote = "Dismissing on the phone is off for this phone in Settings › Notifications.";
-  else if (!f.effective.dismiss) dismissNote = "The phone does not allow dismissing from this PC. Turn it on in OpenLink › Notifications on the phone.";
+  if (!n.current) dismissNote = "Last copy received before the phone disconnected.";
+  else if (!n.dismissible) dismissNote = "Ongoing notification. The app does not allow dismissing it.";
+  else if (!device.permissions.notification_dismiss) dismissNote = "Dismissing is off in Settings › Notifications.";
+  else if (!f.effective.dismiss) dismissNote = "Dismissing is off on the phone, in OpenLink › Notifications.";
   return (
     <article aria-label={`${n.app_name} notification`}>
       <header className="detail-heading">
@@ -212,7 +212,7 @@ function Details({
       {n.title ? <h3 className="detail-title selectable">{n.title}</h3> : null}
       <p className="detail-text selectable">{n.big_text ?? n.text}</p>
       {n.redacted ? (
-        <p className="detail-note">The phone hides the content of this notification. You can allow private previews in OpenLink › Notifications on the phone.</p>
+        <p className="detail-note">Content hidden by the phone. Private previews can be allowed in OpenLink › Notifications on the phone.</p>
       ) : null}
       <div className="detail-actions">
         <Button
@@ -363,7 +363,7 @@ export function NotificationsPage() {
   const header = (
     <PageHeader
       title="Notifications"
-      subtitle={device && all.length ? `${count(all.length, "notification")} from ${device.display_name}` : undefined}
+      subtitle={device && all.length ? count(all.length, "notification") : undefined}
       actions={
         device ? (
           <>

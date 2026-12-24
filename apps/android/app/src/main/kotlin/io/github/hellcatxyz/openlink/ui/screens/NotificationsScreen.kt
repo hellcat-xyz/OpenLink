@@ -80,7 +80,7 @@ fun NotificationsScreen(app: OpenLinkApplication, onBack: () -> Unit) {
 
     ScreenScaffold(title = "Notifications", onBack = onBack) {
         Text(
-            "Show this phone's notifications on your PC. They travel directly to the paired PC over your local network, encrypted. OpenLink has no server and never uploads them.",
+            "Show this phone's notifications on your PC. They go directly to the paired PC, encrypted, and are never uploaded.",
             style = MaterialTheme.typography.bodyMedium,
             color = OpenLinkTheme.colors.textSecondary,
             modifier = Modifier.padding(horizontal = 4.dp),
@@ -96,7 +96,7 @@ fun NotificationsScreen(app: OpenLinkApplication, onBack: () -> Unit) {
             RowDivider()
             SectionText(
                 "Notification access lets OpenLink read the title, text and app of notifications on this phone. " +
-                    "It is a different permission from showing OpenLink's own notifications. Android asks you to grant it in Settings; OpenLink cannot grant it itself.",
+                    "You grant it in Android Settings; OpenLink cannot grant it itself.",
             )
             when (access) {
                 NotificationAccess.GRANTED -> QuietButton("Manage in Android settings", onClick = { openNotificationAccess(context, app) })
@@ -206,7 +206,7 @@ fun NotificationsScreen(app: OpenLinkApplication, onBack: () -> Unit) {
 
         Section(title = "Turning it off") {
             SectionText(
-                "Switch off Share notifications above to stop sharing with this PC. To remove OpenLink's access completely, open notification access settings and turn OpenLink off.",
+                "To stop sharing, switch off Share notifications above. To remove access completely, turn OpenLink off in notification access settings.",
             )
         }
     }

@@ -32,12 +32,12 @@ export async function startEngineSync() {
   await listen<EngineView>("engine", (event) => {
     const current = engine.get().view;
     if (current && event.payload.revision < current.revision && event.payload.status.state === "running") return;
-    engine.set({ view: event.payload });
+    engine.set({ view: present(event.payload) });
   });
   await listen<string>("ui-request", (event) => handleUiRequest(event.payload));
   const view = await commands.getEngine();
   const current = engine.get().view;
-  if (!current || view.revision >= current.revision) engine.set({ view });
+  if (!current || view.revision >= current.revision) engine.set({ view: present(view) });
 }
 
 /**
@@ -92,14 +92,64 @@ export function osLabel(device: DeviceView) {
   return os ? `${platformName(device.platform)} ${os}` : platformName(device.platform);
 }
 
-/** "Samsung SM-A266B" style label from live or stored info. */
+/** Manufacturer names as the companies write them; Android reports e.g. "samsung". */
+const MAKERS: Record<string, string> = {
+  samsung: "Samsung",
+  google: "Google",
+  xiaomi: "Xiaomi",
+  oneplus: "OnePlus",
+  motorola: "Motorola",
+  sony: "Sony",
+  oppo: "OPPO",
+  realme: "realme",
+  vivo: "vivo",
+  huawei: "Huawei",
+  honor: "HONOR",
+  asus: "ASUS",
+  lge: "LG",
+  nothing: "Nothing",
+  fairphone: "Fairphone",
+  "hmd global": "HMD",
+};
+
+/** Retail names for raw model identifiers seen in testing. Unknown models keep their identifier. */
+const MODELS: [RegExp, string][] = [
+  [/^sdk_gphone/i, "Android Emulator"],
+  [/^SM-A266/i, "Galaxy A26 5G"],
+];
+
+function makerName(maker: string) {
+  return MAKERS[maker.toLowerCase()] ?? maker.charAt(0).toUpperCase() + maker.slice(1);
+}
+
+function retailModel(model: string) {
+  return MODELS.find(([pattern]) => pattern.test(model))?.[1] ?? null;
+}
+
+/** A phone that reports only its model identifier as its name gets the retail name instead. */
+function withFriendlyName(device: DeviceView): DeviceView {
+  const model = device.info?.model;
+  if (device.local_name || !model || device.display_name !== model) return device;
+  const retail = retailModel(model);
+  return retail ? { ...device, display_name: retail } : device;
+}
+
+function present(view: EngineView): EngineView {
+  return { ...view, devices: view.devices.map(withFriendlyName) };
+}
+
+/** "Samsung Galaxy A26 5G" style label; the raw model stays in the details list. */
 export function modelLabel(device: DeviceView) {
   if (!device.info) return null;
+  const model = retailModel(device.info.model) ?? device.info.model;
   const maker = device.info.manufacturer;
-  const model = device.info.model;
-  if (!maker) return model;
-  const cap = maker.charAt(0).toUpperCase() + maker.slice(1);
-  return model.toLowerCase().startsWith(maker.toLowerCase()) ? model : `${cap} ${model}`;
+  if (!maker || maker.toLowerCase() === "unknown" || model === "Android Emulator") return model;
+  return model.toLowerCase().startsWith(maker.toLowerCase()) ? model : `${makerName(maker)} ${model}`;
+}
+
+/** Manufacturer as the company writes it. */
+export function manufacturerLabel(maker: string) {
+  return makerName(maker);
 }
 
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });

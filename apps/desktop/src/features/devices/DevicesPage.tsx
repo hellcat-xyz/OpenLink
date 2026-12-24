@@ -43,7 +43,7 @@ export function DevicesPage() {
           <EmptyState
             icon={SmartPhone01Icon}
             title="No paired devices"
-            description="Phones you pair with this PC appear here with their connection status. Pairing takes a QR scan and a code check."
+            description="Pair a phone by scanning a QR code."
             actions={
               <Button variant="primary" icon={Add01Icon} onClick={() => void openPairing()}>
                 Pair a device

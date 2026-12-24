@@ -43,6 +43,12 @@ const TYPE_ICONS: [RegExp, IconSvgElement][] = [
   [/\.(txt|md|csv|log|json|docx?|odt|rtf|xlsx?|pptx?)$/i, DocumentAttachmentIcon],
 ];
 
+/** "Downloads\OpenLink" from a full Windows path; the full path stays in the tooltip. */
+function shortPath(path: string) {
+  const parts = path.split(/[\\/]+/).filter(Boolean);
+  return parts.length > 2 ? parts.slice(-2).join("\\") : path;
+}
+
 /** An icon chosen from the file name only; contents are never inspected. */
 function fileTypeIcon(name: string): IconSvgElement {
   return TYPE_ICONS.find(([pattern]) => pattern.test(name))?.[1] ?? File01Icon;
@@ -204,7 +210,7 @@ function DropDialog({ devices, selected }: { devices: DeviceView[]; selected: De
               onValueChange={setTarget}
             />
           ) : null}
-          {ready.length === 0 ? <p className="detail-note">No connected phone accepts files right now. Turn on file transfer for the phone here and on the phone.</p> : null}
+          {ready.length === 0 ? <p className="detail-note">No connected phone accepts files. Turn on file transfer in Settings › Files and on the phone.</p> : null}
         </div>
       ) : null}
     </Dialog>
@@ -259,7 +265,7 @@ export function FilesPage() {
   const header = (
     <PageHeader
       title="Files"
-      subtitle={view?.download_dir ? `Received files go to ${view.download_dir}` : undefined}
+      subtitle={view?.download_dir ? <span title={view.download_dir}>Saving to {shortPath(view.download_dir)}</span> : undefined}
       actions={
         <>
           {device ? <DeviceSwitcher device={device} /> : null}
@@ -370,7 +376,7 @@ export function FilesPage() {
           <span>{dragging ? "Release to choose where to send" : canSend ? `Drop files here, or choose files to send to ${device.display_name}` : "Sending is not available right now"}</span>
         </button>
         {transfers.length === 0 ? (
-          <p className="files-empty">No transfers yet. Files you send or receive appear here with their progress.</p>
+          <p className="files-empty">No transfers yet.</p>
         ) : (
           <div className="transfer-list" ref={listRef} onKeyDown={onListKey}>
             {waiting.length > 0 ? (

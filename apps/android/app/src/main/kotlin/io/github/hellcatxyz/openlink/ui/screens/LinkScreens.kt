@@ -113,8 +113,8 @@ fun ManualAddressScreen(onBack: () -> Unit, onSubmit: (String) -> Boolean) {
     var invalid by remember { mutableStateOf(false) }
     ScreenScaffold(title = "Enter PC address", onBack = onBack) {
         Text(
-            "Use this when your PC is not found automatically, for example on networks that block discovery. " +
-                "The PC shows its address in OpenLink under Settings, Connection.",
+            "Use this if your PC is not found automatically. " +
+                "The PC shows its address in OpenLink › Settings › Connection.",
             style = MaterialTheme.typography.bodyLarge,
             color = OpenLinkTheme.colors.textSecondary,
             modifier = Modifier.padding(horizontal = 4.dp),

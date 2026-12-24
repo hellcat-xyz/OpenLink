@@ -746,7 +746,7 @@
 
 .split {
   display: grid;
-  grid-template-columns: minmax(280px, 380px) minmax(0, 1fr);
+  grid-template-columns: clamp(280px, 34%, 480px) minmax(0, 1fr);
   flex: 1;
   min-height: 0;
 }
@@ -758,10 +758,11 @@
   border-right: 1px solid var(--separator);
 }
 
+/* Detail content keeps a readable measure and centers in wide windows. */
 .split-detail {
   min-height: 0;
   overflow: auto;
-  padding: 18px 22px;
+  padding: 18px max(22px, calc((100% - var(--reading-max)) / 2));
 }
 
 .list-group-header {
@@ -944,6 +945,7 @@
   display: flex;
   flex: 1;
   align-items: flex-start;
+  justify-content: center;
   min-height: 0;
   overflow: auto;
   padding: 40px 32px;
@@ -951,6 +953,6 @@
 
 @media (max-width: 920px) {
   .split {
-    grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+    grid-template-columns: minmax(240px, 40%) minmax(0, 1fr);
   }
 }

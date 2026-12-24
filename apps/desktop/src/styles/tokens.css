@@ -30,6 +30,10 @@
   --radius-lg: 10px;
 
   --sidebar-width: 216px;
+  --sidebar-collapsed-width: 60px;
+  /* Readable measure for text-heavy panes; wide layouts never stretch prose past it. */
+  --content-max: 1360px;
+  --reading-max: 760px;
   --header-height: 52px;
   --control-height: 30px;
   --control-height-sm: 26px;

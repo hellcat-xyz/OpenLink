@@ -30,6 +30,8 @@ export interface AppState {
   focusNotification: string | null;
   /** Opens the clipboard compose dialog. */
   composeOpen: boolean;
+  /** Sidebar shows icons only. */
+  sidebarCollapsed: boolean;
 }
 
 const VIEWS: readonly View[] = ["overview", "devices", "notifications", "clipboard", "files", "settings"];
@@ -39,8 +41,13 @@ const SESSION_KEY = "openlink.session";
  * The page, settings section and selected device survive the window being closed to the tray
  * (which destroys the web view). Only these non-sensitive identifiers are stored.
  */
-function loadSession(): Pick<AppState, "view" | "settingsSection" | "selectedDevice"> {
-  const fallback = { view: "overview" as View, settingsSection: "general" as SettingsSection, selectedDevice: null };
+function loadSession(): Pick<AppState, "view" | "settingsSection" | "selectedDevice" | "sidebarCollapsed"> {
+  const fallback = {
+    view: "overview" as View,
+    settingsSection: "general" as SettingsSection,
+    selectedDevice: null,
+    sidebarCollapsed: false,
+  };
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(SESSION_KEY) ?? "null");
     if (!raw || typeof raw !== "object") return fallback;
@@ -49,6 +56,7 @@ function loadSession(): Pick<AppState, "view" | "settingsSection" | "selectedDev
       view: VIEWS.includes(s.view as View) ? (s.view as View) : fallback.view,
       settingsSection: typeof s.settingsSection === "string" ? (s.settingsSection as SettingsSection) : fallback.settingsSection,
       selectedDevice: typeof s.selectedDevice === "string" && s.selectedDevice.length <= 128 ? s.selectedDevice : null,
+      sidebarCollapsed: s.sidebarCollapsed === true,
     };
   } catch {
     return fallback;
@@ -67,8 +75,8 @@ export const app = createStore<AppState>({
 
 let saved = "";
 app.subscribe(() => {
-  const { view, settingsSection, selectedDevice } = app.get();
-  const next = JSON.stringify({ view, settingsSection, selectedDevice });
+  const { view, settingsSection, selectedDevice, sidebarCollapsed } = app.get();
+  const next = JSON.stringify({ view, settingsSection, selectedDevice, sidebarCollapsed });
   if (next === saved) return;
   saved = next;
   try {
@@ -82,6 +90,10 @@ export const useApp = app.useStore;
 
 export function navigate(view: View, settingsSection?: SettingsSection) {
   app.set(settingsSection ? { view, settingsSection } : { view });
+}
+
+export function toggleSidebar() {
+  app.set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed }));
 }
 
 export function setPaletteOpen(open: boolean) {

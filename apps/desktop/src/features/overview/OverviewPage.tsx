@@ -44,8 +44,7 @@ function Onboarding() {
       <LinkIllustration />
       <h2 className="onboarding-title">Connect your phone</h2>
       <p className="onboarding-text">
-        Pair your Android phone once with a QR code. After that, OpenLink connects the two whenever they share a
-        network and shows the phone’s battery and status here. Notifications and clipboard sharing can be turned on per phone.
+        Pair your Android phone once with a QR code. It reconnects whenever both devices share a network.
       </p>
       {status?.state === "failed" ? (
         <Notice tone="danger" icon={HelpCircleIcon} title={status.title}>
@@ -53,7 +52,7 @@ function Onboarding() {
         </Notice>
       ) : listenerFailed ? (
         <Notice tone="danger" icon={HelpCircleIcon} title="This PC is not accepting connections">
-          OpenLink could not open its network port. See Settings, Connection.
+          OpenLink could not open its network port. Open Settings › Connection for details.
         </Notice>
       ) : null}
       <div className="onboarding-actions">
@@ -67,11 +66,11 @@ function Onboarding() {
       <ul className="onboarding-facts">
         <li>
           <Icon icon={NoInternetIcon} size={14} />
-          Works on your local network, without internet
+          Local network only
         </li>
         <li>
           <Icon icon={LockIcon} size={14} />
-          Encrypted with TLS 1.3, both devices verified
+          TLS 1.3, both devices verified
         </li>
         <li>
           <Icon icon={UserBlock01Icon} size={14} />
@@ -110,8 +109,12 @@ export function OverviewPage() {
                 onValueChange={(id) => app.set({ selectedDevice: id })}
               />
             ) : null}
-            <DeviceDetails device={device} />
-            <FeatureSummary device={device} />
+            <div className="overview-grid">
+              <DeviceDetails device={device} />
+              <div className="overview-side">
+                <FeatureSummary device={device} />
+              </div>
+            </div>
           </div>
         ) : (
           <Onboarding />

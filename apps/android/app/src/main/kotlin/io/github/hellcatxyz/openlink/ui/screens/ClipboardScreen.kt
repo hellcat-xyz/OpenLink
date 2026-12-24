@@ -51,7 +51,7 @@ import kotlinx.coroutines.launch
 
 fun clipProblem(reason: ClipReason?): String = when (reason) {
     ClipReason.NOT_PERMITTED -> "Not allowed. Turn on sending here, and receiving on the PC."
-    ClipReason.TOO_LARGE -> "The text is larger than 64 KB. OpenLink never cuts text, so send a shorter part."
+    ClipReason.TOO_LARGE -> "The text is over 64 KB. Send a shorter part."
     ClipReason.SENSITIVE -> "Marked sensitive; not sent automatically."
     ClipReason.DUPLICATE -> "Already received."
     ClipReason.BUSY -> "Too many transfers are waiting. Try again in a moment."
@@ -223,8 +223,8 @@ fun ClipboardScreen(app: OpenLinkApplication, onBack: () -> Unit) {
 
         Section(title = "About Android's clipboard") {
             SectionText(
-                "Android lets only the app on screen (or the keyboard) read the clipboard. OpenLink therefore cannot send what you copy in other apps by itself, " +
-                    "also not while it stays connected in the background. To send text from another app, use Share › OpenLink, or open OpenLink and tap Paste from clipboard.",
+                "Android lets only the app on screen or the keyboard read the clipboard, so OpenLink cannot send what you copy in other apps on its own, " +
+                    "even while connected. Use Share › OpenLink, or open OpenLink and tap Paste from clipboard.",
             )
         }
     }

@@ -7,10 +7,12 @@ import {
   Notification03Icon,
   Search01Icon,
   Settings02Icon,
+  SidebarLeft01Icon,
+  SidebarLeftIcon,
   SmartPhone01Icon,
 } from "@hugeicons/core-free-icons";
-import { Icon, Kbd } from "../../components/primitives";
-import { navigate, setPaletteOpen, useApp, type View } from "../../lib/app";
+import { Icon, IconButton, Kbd, Tooltip } from "../../components/primitives";
+import { navigate, setPaletteOpen, toggleSidebar, useApp, type View } from "../../lib/app";
 import { openPairing } from "../../lib/engine";
 import { useFeatures } from "../../lib/features";
 import { useFiles } from "../../lib/files";
@@ -53,6 +55,7 @@ function NavItem({
   shortcut,
   active,
   badge,
+  collapsed,
 }: {
   view: View;
   label: string;
@@ -60,27 +63,36 @@ function NavItem({
   shortcut: string[];
   active: boolean;
   badge?: number;
+  collapsed: boolean;
 }) {
-  return (
+  const button = (
     <button
       type="button"
       className="nav-item"
       aria-current={active ? "page" : undefined}
+      aria-label={collapsed ? label : undefined}
       onClick={() => navigate(view)}
-      title={`${label} (${shortcut.join("+")})`}
+      title={collapsed ? undefined : `${label} (${shortcut.join("+")})`}
     >
       <Icon icon={icon} size={16} />
-      <span>{label}</span>
+      <span className="nav-label">{label}</span>
       {badge ? (
-        <span className="nav-badge tabular" aria-label={`${badge} unseen`}>
+        <span className="nav-badge tabular" aria-label={`${badge} unread`}>
           {badge > 99 ? "99+" : badge}
         </span>
       ) : null}
     </button>
   );
+  return collapsed ? (
+    <Tooltip label={label} shortcut={shortcut} side="right">
+      {button}
+    </Tooltip>
+  ) : (
+    button
+  );
 }
 
-/** Ctrl+1 to Ctrl+5 switch views, Ctrl+, opens settings, Ctrl+K opens the palette. */
+/** Ctrl+1 to Ctrl+5 switch views, Ctrl+, opens settings, Ctrl+K the palette, Ctrl+B the sidebar. */
 function useGlobalShortcuts() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -89,6 +101,12 @@ function useGlobalShortcuts() {
       if (key === "k" && !event.shiftKey) {
         event.preventDefault();
         setPaletteOpen(true);
+      } else if (key === "b" && !event.shiftKey) {
+        // Text fields keep Ctrl+B for themselves.
+        const target = event.target as HTMLElement | null;
+        if (target?.closest("input, textarea, [contenteditable='true']")) return;
+        event.preventDefault();
+        toggleSidebar();
       } else if (key === "1") {
         event.preventDefault();
         navigate("overview");
@@ -119,26 +137,51 @@ function useGlobalShortcuts() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const view = useApp((state) => state.view);
+  const collapsed = useApp((state) => state.sidebarCollapsed);
   const unseen = useUnseen();
   const waitingFiles = useWaitingFiles();
   useGlobalShortcuts();
+  const search = (
+    <button
+      type="button"
+      className="sidebar-search"
+      aria-label={collapsed ? "Search" : undefined}
+      onClick={() => setPaletteOpen(true)}
+    >
+      <Icon icon={Search01Icon} size={14} />
+      <span className="nav-label">Search</span>
+      <Kbd keys={["Ctrl", "K"]} subtle />
+    </button>
+  );
   return (
-    <div className="shell">
+    <div className="shell" data-sidebar={collapsed ? "collapsed" : "expanded"}>
       <aside className="sidebar" aria-label="Navigation">
         <div className="sidebar-brand">
           <Logo />
-          <span>OpenLink</span>
+          <span className="nav-label">OpenLink</span>
+          <IconButton
+            icon={collapsed ? SidebarLeft01Icon : SidebarLeftIcon}
+            label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            shortcut={["Ctrl", "B"]}
+            size="sm"
+            className="sidebar-toggle"
+            aria-expanded={!collapsed}
+            onClick={toggleSidebar}
+          />
         </div>
-        <button type="button" className="sidebar-search" onClick={() => setPaletteOpen(true)}>
-          <Icon icon={Search01Icon} size={14} />
-          <span>Search</span>
-          <Kbd keys={["Ctrl", "K"]} subtle />
-        </button>
+        {collapsed ? (
+          <Tooltip label="Search" shortcut={["Ctrl", "K"]} side="right">
+            {search}
+          </Tooltip>
+        ) : (
+          search
+        )}
         <nav className="sidebar-nav">
           {NAV.map((item) => (
             <NavItem
               key={item.view}
               {...item}
+              collapsed={collapsed}
               active={view === item.view}
               badge={item.view === "notifications" ? unseen : item.view === "files" ? waitingFiles : undefined}
             />
@@ -152,10 +195,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             icon={Settings02Icon}
             shortcut={["Ctrl", ","]}
             active={view === "settings"}
+            collapsed={collapsed}
           />
         </nav>
         <div className="sidebar-footer">
-          <SidebarStatus />
+          <SidebarStatus collapsed={collapsed} />
         </div>
       </aside>
       <main className="content">

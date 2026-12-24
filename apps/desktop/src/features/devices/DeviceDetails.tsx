@@ -11,7 +11,7 @@ import {
 import { Button, Icon, IconButton, StatusDot, type StatusTone } from "../../components/primitives";
 import { ConfirmDialog, Dialog, Menu, TextField, useToast } from "../../components/overlays";
 import { commands } from "../../lib/bindings";
-import { CONNECTION_LABEL, modelLabel, osLabel, timeAgo, type DeviceView } from "../../lib/engine";
+import { CONNECTION_LABEL, manufacturerLabel, modelLabel, osLabel, timeAgo, type DeviceView } from "../../lib/engine";
 import "./devices.css";
 
 export function connectionTone(device: DeviceView): StatusTone {
@@ -87,7 +87,7 @@ function RenameDialog({ device, open, onOpenChange }: { device: DeviceView; open
       open={open}
       onOpenChange={onOpenChange}
       title="Rename device"
-      description={`The name is used only on this PC. The phone reports itself as “${device.reported_name}”.`}
+      description={`Shown only on this PC. The phone calls itself “${device.reported_name}”.`}
       width={400}
       footer={
         <>
@@ -139,7 +139,7 @@ export function DeviceDetails({ device, compact = false }: { device: DeviceView;
   let status = CONNECTION_LABEL[device.connection];
   if (connected && device.connected_since_ms) status = `Connected ${timeAgo(device.connected_since_ms)}`;
   else if (!device.connected_once) status = "Waiting for the first connection";
-  else if (device.last_seen_ms) status = `${status} · last seen ${timeAgo(device.last_seen_ms)}`;
+  else if (device.last_seen_ms && device.connection === "disconnected") status = `Last seen ${timeAgo(device.last_seen_ms)}`;
 
   return (
     <section className={`device-details${compact ? " compact" : ""}`} aria-label={device.display_name}>
@@ -150,7 +150,7 @@ export function DeviceDetails({ device, compact = false }: { device: DeviceView;
         <div className="device-heading">
           <h2>{device.display_name}</h2>
           <p>
-            {[model, osLabel(device)].filter(Boolean).join(" · ")}
+            {[model === device.display_name ? null : model, osLabel(device)].filter(Boolean).join(" · ")}
             {device.info && !device.info.live ? <span className="stale-tag">Last known</span> : null}
           </p>
           <p className="device-status">
@@ -177,11 +177,11 @@ export function DeviceDetails({ device, compact = false }: { device: DeviceView;
 
       {device.connection === "disconnected_by_user" ? (
         <p className="device-explain">
-          You disconnected this phone. To connect again, open OpenLink on the phone and tap <strong>Connect</strong>.
+          Disconnected from this PC. To reconnect, tap <strong>Connect</strong> in OpenLink on the phone.
         </p>
       ) : !connected ? (
         <p className="device-explain">
-          It reconnects automatically when OpenLink runs on the phone and both devices share a network.
+          Reconnects automatically when OpenLink runs on the phone and both devices share a network.
         </p>
       ) : null}
 
@@ -197,12 +197,12 @@ export function DeviceDetails({ device, compact = false }: { device: DeviceView;
               <span className="panel-caption">{batteryText(device)}</span>
             </>
           ) : (
-            <span className="panel-empty">{connected ? "Waiting for the phone to report it" : "Shown while connected"}</span>
+            <span className="panel-empty">{connected ? "Waiting for the phone" : "Shown while connected"}</span>
           )}
         </div>
         <dl className="panel detail-list">
-          {device.info?.manufacturer ? <Row label="Manufacturer">{device.info.manufacturer}</Row> : null}
-          {device.info ? <Row label="Model">{device.info.model}</Row> : null}
+          {device.info?.manufacturer ? <Row label="Manufacturer">{manufacturerLabel(device.info.manufacturer)}</Row> : null}
+          {device.info ? <Row label="Model"><span className="selectable">{device.info.model}</span></Row> : null}
           {device.info?.os_version ? (
             <Row label="Android">
               {device.info.os_version}

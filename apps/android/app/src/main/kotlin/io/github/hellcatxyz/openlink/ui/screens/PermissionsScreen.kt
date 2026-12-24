@@ -106,7 +106,7 @@ fun PermissionsScreen(onBack: () -> Unit) {
     val current = remember(states, refresh) { AppPermission.entries.associateWith { it.isGranted(context) } }
     ScreenScaffold(title = "Permissions", onBack = onBack) {
         Text(
-            "OpenLink asks only for what its current features use. You can change these at any time in Android Settings.",
+            "Change these at any time in Android Settings.",
             style = MaterialTheme.typography.bodyMedium,
             color = OpenLinkTheme.colors.textSecondary,
             modifier = Modifier.padding(horizontal = 4.dp),
