@@ -40,6 +40,9 @@
     "allow-open-transferred-file",
     "allow-reveal-transferred-file",
     "allow-open-download-folder",
-    "allow-choose-download-folder"
+    "allow-choose-download-folder",
+    "allow-window-ready",
+    "allow-get-launch-at-login",
+    "allow-set-launch-at-login"
   ]
 }

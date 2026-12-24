@@ -88,6 +88,15 @@ export const commands = {
 	 * none when cancelled.
 	 */
 	chooseDownloadFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("choose_download_folder", undefined, options),
+	/**
+	 * Called by the content once it has rendered: shows the window if it was requested and returns
+	 * the view requested while it loaded.
+	 */
+	windowReady: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("window_ready", undefined, options),
+	/** Whether OpenLink starts at sign-in. */
+	getLaunchAtLogin: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("get_launch_at_login", undefined, options),
+	/** Turns launch at sign-in on or off and returns the resulting state. */
+	setLaunchAtLogin: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("set_launch_at_login", { enabled }, options),
 };
 
 /** Built-in Tauri events */
@@ -828,6 +837,8 @@ export type Settings_Deserialize = {
 	close_to_tray?: boolean,
 	/**  Start hidden in the tray. */
 	start_minimized?: boolean,
+	/**  In the tray, close the window and its WebView2 processes instead of hiding it. */
+	background_memory_saver?: boolean,
 	/**  Show a Windows notification for new phone notifications. */
 	notification_toasts?: boolean,
 	/**  Include the title and text in those notifications (off: only the app name). */
@@ -860,6 +871,8 @@ export type Settings_Serialize = {
 	close_to_tray: boolean,
 	/**  Start hidden in the tray. */
 	start_minimized: boolean,
+	/**  In the tray, close the window and its WebView2 processes instead of hiding it. */
+	background_memory_saver: boolean,
 	/**  Show a Windows notification for new phone notifications. */
 	notification_toasts: boolean,
 	/**  Include the title and text in those notifications (off: only the app name). */

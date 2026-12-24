@@ -2,6 +2,7 @@
 //!
 //! The engine publishes on a `watch` channel; one bridge task converts each new snapshot and
 //! emits it as the `engine` event. A slow web view only delays that task, never the engine.
+//! Without a window nothing is serialized or emitted; a new window reads the stored views.
 
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
@@ -52,7 +53,9 @@ impl Backend {
     /// Stores and publishes a file-transfer view.
     pub fn set_files(&self, app: &AppHandle, view: crate::files::FilesView) {
         *self.files.lock().unwrap_or_else(PoisonError::into_inner) = view.clone();
-        let _ = app.emit(crate::files::FILES_EVENT, view);
+        if crate::window::exists(app) {
+            let _ = app.emit(crate::files::FILES_EVENT, view);
+        }
     }
 
     /// The latest feature view.
@@ -66,7 +69,9 @@ impl Backend {
     /// Stores and publishes a feature view.
     pub fn set_features(&self, app: &AppHandle, view: crate::features_view::FeaturesView) {
         *self.features.lock().unwrap_or_else(PoisonError::into_inner) = view.clone();
-        let _ = app.emit(crate::feature_bridge::FEATURES_EVENT, view);
+        if crate::window::exists(app) {
+            let _ = app.emit(crate::feature_bridge::FEATURES_EVENT, view);
+        }
     }
 
     /// The Windows clipboard bridge, once the engine runs.
@@ -100,7 +105,9 @@ impl Backend {
     fn set_view(&self, app: &AppHandle, view: EngineView) {
         *self.view.lock().unwrap_or_else(PoisonError::into_inner) = view.clone();
         crate::tray::update(app, &view);
-        let _ = app.emit(ENGINE_EVENT, view);
+        if crate::window::exists(app) {
+            let _ = app.emit(ENGINE_EVENT, view);
+        }
     }
 
     /// Runs `f` with the engine, or fails if it is not running.

@@ -39,6 +39,9 @@ fn main() {
             "reveal_transferred_file",
             "open_download_folder",
             "choose_download_folder",
+            "window_ready",
+            "get_launch_at_login",
+            "set_launch_at_login",
         ]));
     if let Err(error) = tauri_build::try_build(attributes) {
         println!("cargo::error={error}");

@@ -2,7 +2,7 @@
 //! `capabilities/main.json`; the TypeScript bindings are generated from these signatures.
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 
 use crate::AppState;
 use crate::settings::Settings;
@@ -70,13 +70,9 @@ pub fn quit_app(app: AppHandle) {
     crate::quit(&app);
 }
 
-/// Shows and focuses the main window.
+/// Shows and focuses the main window, creating it if it was released to save memory.
 pub fn show_main_window(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
+    crate::window::show(app);
 }
 
 /// The latest engine state. Later changes arrive as the `engine` event.

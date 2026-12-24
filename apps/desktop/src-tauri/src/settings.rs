@@ -30,6 +30,8 @@ pub struct Settings {
     pub close_to_tray: bool,
     /// Start hidden in the tray.
     pub start_minimized: bool,
+    /// In the tray, close the window and its WebView2 processes instead of hiding it.
+    pub background_memory_saver: bool,
     /// Show a Windows notification for new phone notifications.
     pub notification_toasts: bool,
     /// Include the title and text in those notifications (off: only the app name).
@@ -56,6 +58,7 @@ impl Default for Settings {
             theme: ThemePreference::System,
             close_to_tray: true,
             start_minimized: false,
+            background_memory_saver: true,
             notification_toasts: true,
             toast_previews: false,
             toasts_muted_until_ms: None,

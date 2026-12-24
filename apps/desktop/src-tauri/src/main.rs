@@ -2,6 +2,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod autostart;
 mod backend;
 mod clipboard_win;
 mod commands;
@@ -14,11 +15,12 @@ mod settings;
 mod toast;
 mod tray;
 mod view;
+mod window;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 
 use settings::{Settings, SettingsFile, ThemePreference};
 
@@ -86,6 +88,9 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             files::reveal_transferred_file,
             files::open_download_folder,
             files::choose_download_folder,
+            window::window_ready,
+            autostart::get_launch_at_login,
+            autostart::set_launch_at_login,
         ])
         .typ::<view::EngineView>()
         .typ::<features_view::FeaturesView>()
@@ -114,7 +119,8 @@ pub fn quit(app: &AppHandle) {
     {
         return;
     }
-    if let Some(window) = app.get_webview_window("main") {
+    window::save_bounds(app);
+    if let Some(window) = app.get_webview_window(window::MAIN) {
         let _ = window.hide();
     }
     let app = app.clone();
@@ -134,8 +140,7 @@ pub fn request_pairing(app: &AppHandle) {
 /// Shows the window and asks the UI to open a view: `pair`, `clipboard`, `notifications` or
 /// `notifications:<device>:<key>` (a clicked toast).
 pub fn open_view(app: &AppHandle, view: &str) {
-    commands::show_main_window(app);
-    let _ = app.emit(UI_REQUEST_EVENT, view.to_owned());
+    window::open_view(app, view);
 }
 
 fn main() {
@@ -164,7 +169,8 @@ fn main() {
             let file = SettingsFile::new(&dir);
             let settings = file.load();
             let start_hidden = start_hidden_flag || settings.start_minimized;
-            let theme = settings.theme;
+            let keep_window = !settings.background_memory_saver;
+            app.manage(window::WindowState::new(&dir));
             app.manage(AppState {
                 settings: Mutex::new(settings),
                 file,
@@ -173,20 +179,21 @@ fn main() {
             app.manage(backend::Backend::new(commands::computer_name()));
             app.manage(files::DropStore::default());
             let handle = app.handle().clone();
-            apply_theme(&handle, theme);
             tray::create(&handle)?;
             backend::start(handle.clone());
+            // In the tray with the memory saver on, no window (and no WebView2) exists until
+            // the user opens OpenLink.
             if !start_hidden {
-                commands::show_main_window(&handle);
+                window::show(&handle);
+            } else if keep_window {
+                window::create_hidden(&handle);
             }
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::DragDrop(drop) = event {
-                files::on_drag_drop(window.app_handle(), drop);
-                return;
-            }
-            if let WindowEvent::CloseRequested { api, .. } = event {
+        .on_window_event(|window, event| match event {
+            WindowEvent::DragDrop(drop) => files::on_drag_drop(window.app_handle(), drop),
+            WindowEvent::Destroyed => window::on_destroyed(window.app_handle()),
+            WindowEvent::CloseRequested { api, .. } => {
                 let app = window.app_handle();
                 let Some(state) = app.try_state::<AppState>() else {
                     return;
@@ -194,19 +201,42 @@ fn main() {
                 if state.quitting.load(Ordering::SeqCst) {
                     return;
                 }
-                api.prevent_close();
-                if state.settings().close_to_tray {
-                    let _ = window.hide();
-                } else {
+                let settings = state.settings();
+                window::save_bounds(app);
+                if !settings.close_to_tray {
+                    api.prevent_close();
                     quit(app);
+                } else if !settings.background_memory_saver {
+                    api.prevent_close();
+                    let _ = window.hide();
                 }
+                // Otherwise the window closes and is destroyed; the process keeps running.
             }
+            _ => {}
         })
-        .run(tauri::generate_context!());
-    if let Err(error) = result {
-        tracing::error!(%error, "OpenLink failed to start");
-        std::process::exit(1);
-    }
+        .build(tauri::generate_context!());
+    let app = match result {
+        Ok(app) => app,
+        Err(error) => {
+            tracing::error!(%error, "OpenLink failed to start");
+            std::process::exit(1);
+        }
+    };
+    app.run(|app, event| {
+        // Closing the last window must not end the process: the engine and tray keep running.
+        // `quit` exits with an explicit code, which is allowed.
+        if let RunEvent::ExitRequested {
+            code: None, api, ..
+        } = event
+        {
+            let quitting = app
+                .try_state::<AppState>()
+                .is_some_and(|s| s.quitting.load(Ordering::SeqCst));
+            if !quitting {
+                api.prevent_exit();
+            }
+        }
+    });
 }
 
 #[cfg(test)]

@@ -1,10 +1,10 @@
-import { useId, useState, type ComponentType } from "react";
+import { useEffect, useId, useState, type ComponentType } from "react";
 import { ComputerIcon, Moon02Icon, Sun03Icon } from "@hugeicons/core-free-icons";
 import { SegmentedControl, SettingsRow, Switch } from "../../components/controls";
 import { Button } from "../../components/primitives";
 import { Dialog, useToast } from "../../components/overlays";
 import { updateSettings, useApp, type SettingsSection } from "../../lib/app";
-import type { Settings_Serialize, ThemePreference } from "../../lib/bindings";
+import { commands, type Settings_Serialize, type ThemePreference } from "../../lib/bindings";
 
 /** One searchable setting. `Render` draws the row; `keywords` widen search matches. */
 export interface SettingsItem {
@@ -32,7 +32,7 @@ function ToggleRow({
 }: {
   label: string;
   description: string;
-  setting: "close_to_tray" | "start_minimized";
+  setting: "close_to_tray" | "start_minimized" | "background_memory_saver";
 }) {
   const value = useApp((state) => state.settings?.[setting] ?? false);
   const save = useSave();
@@ -49,6 +49,44 @@ function ToggleRow({
           aria-describedby={`${id}-d`}
           checked={value}
           onCheckedChange={(checked) => void save({ [setting]: checked })}
+        />
+      }
+    />
+  );
+}
+
+function LaunchAtLoginRow() {
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const id = useId();
+  useEffect(() => {
+    let live = true;
+    void commands.getLaunchAtLogin().then((value) => live && setEnabled(value));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const change = async (next: boolean) => {
+    setError(null);
+    try {
+      setEnabled(await commands.setLaunchAtLogin(next));
+    } catch (failure) {
+      setError(String(failure));
+    }
+  };
+  return (
+    <SettingsRow
+      label="Start with Windows"
+      description={error ?? "Open OpenLink in the tray when you sign in."}
+      htmlFor={id}
+      descriptionId={`${id}-d`}
+      control={
+        <Switch
+          id={id}
+          aria-describedby={`${id}-d`}
+          checked={enabled ?? false}
+          disabled={enabled === null}
+          onCheckedChange={(checked) => void change(checked)}
         />
       }
     />
@@ -180,6 +218,30 @@ export const settingsItems: SettingsItem[] = [
         description="Open without showing the window."
       />
     ),
+  },
+  {
+    id: "memory-saver",
+    section: "general",
+    group: "Window",
+    label: "Release the window in the tray",
+    description: "Frees the window’s memory while OpenLink runs in the tray. Reopening takes a moment longer.",
+    keywords: "memory ram background performance webview resources",
+    Render: () => (
+      <ToggleRow
+        setting="background_memory_saver"
+        label="Release the window in the tray"
+        description="Frees the window’s memory while OpenLink runs in the tray. Reopening takes a moment longer."
+      />
+    ),
+  },
+  {
+    id: "launch-at-login",
+    section: "general",
+    group: "Startup",
+    label: "Start with Windows",
+    description: "Open OpenLink in the tray when you sign in.",
+    keywords: "startup login sign in boot autostart launch",
+    Render: LaunchAtLoginRow,
   },
   {
     id: "theme",

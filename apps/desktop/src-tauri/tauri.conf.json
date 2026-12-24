@@ -14,6 +14,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "OpenLink",
         "width": 1040,
         "height": 680,

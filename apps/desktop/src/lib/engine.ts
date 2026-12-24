@@ -40,6 +40,15 @@ export async function startEngineSync() {
   if (!current || view.revision >= current.revision) engine.set({ view });
 }
 
+/**
+ * Tells the backend the page has rendered: it shows the (re)created window and hands over a
+ * view requested while the page loaded, e.g. from a clicked toast.
+ */
+export async function reportWindowReady() {
+  const pending = await commands.windowReady();
+  if (pending) handleUiRequest(pending);
+}
+
 /** Views the backend asks to open: from the tray, a clicked toast or a notification. */
 function handleUiRequest(request: string) {
   if (request === "pair") {
