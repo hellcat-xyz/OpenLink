@@ -1,12 +1,42 @@
+import java.io.File
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
 
+// Release signing (docs/RELEASING.md). Nothing secret is in the repository: the keystore and a
+// properties file naming it live outside it (OPENLINK_SIGNING_PROPERTIES), and the password comes
+// from OPENLINK_KEYSTORE_PASSWORD for one build. Without them the release APK stays unsigned.
+val releaseSigning: Properties? = providers.environmentVariable("OPENLINK_SIGNING_PROPERTIES").orNull
+    ?.let { File(it) }
+    ?.also { require(it.isFile) { "OPENLINK_SIGNING_PROPERTIES does not point to a file" } }
+    ?.let { f -> Properties().apply { f.inputStream().use { load(it) } } }
+
 android {
     namespace = "io.github.hellcatxyz.openlink"
     compileSdk = 37
+
+    signingConfigs {
+        if (releaseSigning != null) {
+            create("release") {
+                val password = providers.environmentVariable("OPENLINK_KEYSTORE_PASSWORD").orNull
+                    ?: error("OPENLINK_KEYSTORE_PASSWORD is not set")
+                storeFile = File(requireNotNull(releaseSigning.getProperty("storeFile")) { "storeFile missing" })
+                keyAlias = requireNotNull(releaseSigning.getProperty("keyAlias")) { "keyAlias missing" }
+                // PKCS12 keystores use one password for the store and the key.
+                storePassword = password
+                keyPassword = password
+                storeType = "PKCS12"
+                // minSdk 29: APK Signature Scheme v2 and v3 cover every supported device.
+                enableV1Signing = false
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
 
     defaultConfig {
         applicationId = "io.github.hellcatxyz.openlink"
@@ -14,7 +44,7 @@ android {
         minSdk = 29
         targetSdk = 37
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "0.1.0-alpha.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -24,6 +54,7 @@ android {
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             // R8 code and resource shrinking (D-28). Libraries ship their own keep rules
             // (kotlinx-serialization, CameraX, Compose); manifest components are kept by AAPT.
             isMinifyEnabled = true

@@ -2619,7 +2619,7 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
 name = "openlink-cli"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -2633,7 +2633,7 @@ dependencies = [
 
 [[package]]
 name = "openlink-core"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "atomicwrites",
  "aws-lc-rs",
@@ -2659,7 +2659,7 @@ dependencies = [
 
 [[package]]
 name = "openlink-desktop"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "base64 0.23.1",
  "keyring-core",
@@ -3608,7 +3608,7 @@ dependencies = [
 
 [[package]]
 name = "spike-s1-tls"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -3629,7 +3629,7 @@ dependencies = [
 
 [[package]]
 name = "spike-s2-mdns"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "anyhow",
  "clap",

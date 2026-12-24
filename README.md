@@ -27,6 +27,13 @@ The two devices talk to each other directly, encrypted with TLS 1.3, after you p
 with a QR code. There is no account to create, no cloud service in between and no telemetry.
 Everything works on a local network without an internet connection.
 
+<p align="center">
+  <b>Download v0.1.0-alpha.1 (public alpha):</b>
+  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.1.0-alpha.1/OpenLink-windows-x64-setup.exe">Windows installer</a> ·
+  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.1.0-alpha.1/OpenLink-android.apk">Android APK</a> ·
+  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.1.0-alpha.1/SHA256SUMS.txt">SHA-256 checksums</a>
+</p>
+
 ## Features
 
 - **Secure pairing.** Scan a QR code on the PC with the phone, then compare a six-digit code on
@@ -39,7 +46,7 @@ Everything works on a local network without an internet connection.
   the phone.
 - **Text sharing in both directions.** Send the Windows clipboard or typed text to the phone,
   and share text from the phone to the PC. Optionally, every copy on Windows is sent to one phone
-  automatically.
+  automatically, and copies on the phone are sent while OpenLink is open on it.
 - **File transfer in both directions.** Each transfer uses its own encrypted connection and a
   fixed amount of memory regardless of file size; free space and the destination file system
   (for example FAT32's 4 GiB per-file limit) set the practical limit. The largest file tested
@@ -57,9 +64,10 @@ Everything works on a local network without an internet connection.
 
 ## Status
 
-OpenLink is at version 0.1.0 and is not production-ready. There are no prebuilt releases yet;
-build it from source as described below. What was tested, on which devices, and what is still
-open is recorded in [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md).
+OpenLink 0.1.0-alpha.1 is the first public alpha. It is usable for everyday testing but not
+production-ready: expect rough edges, and keep your own backups of files you transfer. What was
+tested, on which devices, and what is still open is recorded in
+[docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md).
 
 | Platform | Minimum supported | Tested on |
 |---|---|---|
@@ -68,9 +76,29 @@ open is recorded in [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md).
 
 Versions between the minimum and the tested ones are expected to work but have not been tested.
 
+## Installation
+
+1. Download `OpenLink-windows-x64-setup.exe` and `OpenLink-android.apk` from the
+   [release page](https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.1.0-alpha.1). You can
+   check both against `SHA256SUMS.txt` (`Get-FileHash <file>` in PowerShell).
+2. **Windows:** run the installer. It is not code-signed yet, so SmartScreen shows "Windows
+   protected your PC" with an unknown publisher: select **More info › Run anyway**.
+3. **Android:** open the APK on the phone. Android asks you to allow installs from the app you
+   opened it with (browser or Files); allow it, install, then you can turn that permission off
+   again. The APK is signed with the project's release key.
+4. Connect the PC and the phone to the same local network (Wi-Fi or the PC's Ethernet on the same
+   router). Mark the network as **Private** on Windows.
+5. On the PC, select **Pair a device**. On the phone, open OpenLink, allow local network access,
+   tap **Pair with a PC**, scan the QR code and confirm the six-digit code on the PC.
+
+**Notification access on sideloaded apps:** Android blocks it with "Restricted setting" at first.
+Open Settings › Apps › OpenLink, tap ⋮ › **Allow restricted settings**, then turn on notification
+access in OpenLink.
+
 ## Getting started
 
-1. Build and install the desktop app and the Android app (see [Building from source](#building-from-source)).
+1. Install the desktop app and the Android app ([Installation](#installation), or
+   [Building from source](#building-from-source)).
 2. On the PC, select **Pair a device**. A QR code valid for five minutes appears.
 3. On the phone, allow local network access, tap **Pair with a PC** and scan the code.
 4. Check that the six digits match on both screens, then confirm on the PC.
@@ -107,14 +135,15 @@ Measured on one test PC (Windows 11, Intel Core 5 210H, WebView2 159); details a
 |---|---|
 | In the tray, phone connected | about 5 MB private working set (`openlink.exe`; the window's WebView2 processes are closed). Including shared pages, the working set is about 33 MB. |
 | Window open, idle | about 83 MB private working set, most of it WebView2 |
-| Android release APK | about 4.1 MB (R8-shrunk, unsigned) |
+| Android release APK | about 4.1 MB (R8-shrunk) |
 | File transfer | TLS 1.3 stream per transfer. On loopback, 1 GiB took about 3 s; this shows protocol overhead only, not Wi-Fi speed. |
 
 ## Known limitations
 
-- **Phone-to-PC clipboard is always explicit.** Android lets only the app on screen or the
-  keyboard read the clipboard, so OpenLink cannot send what you copy in other apps on its own.
-  Use Share › OpenLink, paste in OpenLink, or turn on sending while OpenLink is open.
+- **Phone-to-PC clipboard needs OpenLink in the foreground.** Android lets only the app on
+  screen or the keyboard read the clipboard, so OpenLink cannot read what you copy while it is
+  in the background. Automatic sending works while OpenLink is open and focused (if you turn it
+  on); otherwise use Share › OpenLink or paste into OpenLink.
 - **PC-to-phone text arrives in the background**, but it reaches the phone's clipboard only
   when you tap Copy in OpenLink's notification or turn on automatic copying for the PC. If
   Android refuses an automatic write, the notification with the Copy action appears instead.
@@ -157,14 +186,14 @@ cd apps\desktop
 npm ci
 npm run typecheck
 npm run tauri dev      # development window
-npm run tauri build    # installer: ..\..\target\release\bundle\nsis\OpenLink_0.1.0_x64-setup.exe
+npm run tauri build    # installer: ..\..\target\release\bundle\nsis\OpenLink_<version>_x64-setup.exe
 cd ..\..
 
 # Android app (set JAVA_HOME to your Android Studio's jbr folder)
 cd apps\android
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 .\gradlew.bat :core:test :app:assembleDebug
-.\gradlew.bat :app:assembleRelease   # unsigned: app\build\outputs\apk\release\
+.\gradlew.bat :app:assembleRelease   # unsigned unless signing is configured, see docs/RELEASING.md
 cd ..\..
 
 # Kotlin client against the Rust development server (needs JAVA_HOME as above)

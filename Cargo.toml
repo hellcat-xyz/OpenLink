@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/openlink-core", "crates/openlink-cli", "apps/desktop/src-tauri", "spikes/s1-tls", "spikes/s2-mdns"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"

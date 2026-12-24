@@ -1,14 +1,26 @@
 # Changelog
 
-All notable changes are listed here. The project has not published a release yet.
+All notable changes are listed here. Versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.1.0-alpha.1] - 2026-12-24
+
+First public alpha. Release notes: [docs/release-notes/v0.1.0-alpha.1.md](docs/release-notes/v0.1.0-alpha.1.md).
+
+### Added
+
+- QR pairing with a six-digit confirmation code; TLS 1.3 with pinned device identities;
+  automatic reconnection; per-device permissions and revocation.
+- Battery and device information; notification mirroring with optional Windows notifications
+  and dismissal; clipboard sharing in both directions; bidirectional file transfer with SHA-256
+  verification; tray mode that releases the window.
+- Android release signing configured from outside the repository (`docs/RELEASING.md`).
 
 ### Fixed
 
 - Received files are finalized with a single atomic no-replace move; an existing file,
-  directory or link is never overwritten, also under concurrent finalization. There is no
-  check-then-rename fallback.
+  directory or link is never overwritten, also under concurrent finalization.
 - Cancelling a transfer stops the storage worker on both platforms: chunks still queued are
   discarded and no file is finalized after the cancellation. Files committed before it are kept.
 - Android: a storage or source failure always ends the transfer instead of hanging on a full
@@ -24,9 +36,3 @@ All notable changes are listed here. The project has not published a release yet
 - Windows: only photos, videos, audio, PDF and plain text open directly from OpenLink; other
   types are available through Show in folder. Received files carry Mark of the Web
   (`Zone.Identifier`, zone 3) on NTFS.
-
-## 0.1.0 (in development)
-
-Initial feature set: QR pairing with SAS confirmation, TLS 1.3 with pinned identities,
-automatic reconnection, battery and device information, notification mirroring, clipboard
-sharing, bidirectional file transfer, tray mode that releases the window.
