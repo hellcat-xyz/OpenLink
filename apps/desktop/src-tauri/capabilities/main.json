@@ -17,6 +17,18 @@
     "allow-rename-device",
     "allow-disconnect-device",
     "allow-forget-device",
-    "allow-network-profiles"
+    "allow-network-profiles",
+    "allow-get-features",
+    "allow-set-device-permissions",
+    "allow-dismiss-notification",
+    "allow-mark-notifications-seen",
+    "allow-hide-notification",
+    "allow-refresh-notifications",
+    "allow-get-notification-icon",
+    "allow-send-clipboard-text",
+    "allow-send-current-clipboard",
+    "allow-get-clipboard-text",
+    "allow-copy-clipboard-item",
+    "allow-delete-clipboard-items"
   ]
 }

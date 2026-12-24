@@ -31,6 +31,21 @@ keyring-core = "1.1.0"
 windows-native-keyring-store = "1.1.0"
 qrcode = { version = "0.15.0", default-features = false }
 zeroize = "1.9"
+base64 = "0.23"
 
-[lints]
-workspace = true
+# Windows APIs already in the dependency tree through Tauri (same versions): WinRT toasts and
+# the Win32 clipboard listener. Used only by toast.rs and clipboard_win.rs (D-25).
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = ["Data_Xml_Dom", "Foundation", "UI_Notifications"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_UI_WindowsAndMessaging"] }
+
+# The workspace forbids unsafe; this crate only denies it, so that the single FFI module
+# clipboard_win.rs can allow it (D-25). Every other lint matches the workspace.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

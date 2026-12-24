@@ -16,6 +16,18 @@ fn main() {
             "disconnect_device",
             "forget_device",
             "network_profiles",
+            "get_features",
+            "set_device_permissions",
+            "dismiss_notification",
+            "mark_notifications_seen",
+            "hide_notification",
+            "refresh_notifications",
+            "get_notification_icon",
+            "send_clipboard_text",
+            "send_current_clipboard",
+            "get_clipboard_text",
+            "copy_clipboard_item",
+            "delete_clipboard_items",
         ]));
     if let Err(error) = tauri_build::try_build(attributes) {
         println!("cargo::error={error}");

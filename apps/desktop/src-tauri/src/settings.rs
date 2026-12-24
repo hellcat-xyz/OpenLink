@@ -30,6 +30,21 @@ pub struct Settings {
     pub close_to_tray: bool,
     /// Start hidden in the tray.
     pub start_minimized: bool,
+    /// Show a Windows notification for new phone notifications.
+    pub notification_toasts: bool,
+    /// Include the title and text in those notifications (off: only the app name).
+    pub toast_previews: bool,
+    /// No toasts until this time, ms since the epoch.
+    #[specta(type = Option<u32>)]
+    pub toasts_muted_until_ms: Option<u64>,
+    /// Apps (package names) whose notifications never raise a toast.
+    pub toast_muted_apps: Vec<String>,
+    /// Keep received and sent clipboard text in memory (cleared when OpenLink exits).
+    pub clipboard_history: bool,
+    /// History size, 1 to 50.
+    pub clipboard_history_limit: u32,
+    /// Write text from the phone to the Windows clipboard without asking.
+    pub clipboard_auto_apply: bool,
 }
 
 impl Default for Settings {
@@ -38,7 +53,30 @@ impl Default for Settings {
             theme: ThemePreference::System,
             close_to_tray: true,
             start_minimized: false,
+            notification_toasts: true,
+            toast_previews: false,
+            toasts_muted_until_ms: None,
+            toast_muted_apps: Vec::new(),
+            clipboard_history: false,
+            clipboard_history_limit: 20,
+            clipboard_auto_apply: false,
         }
+    }
+}
+
+impl Settings {
+    /// Bounds every field; values from the UI or a hand-edited file cannot grow without limit.
+    pub fn normalized(mut self) -> Self {
+        self.clipboard_history_limit = self.clipboard_history_limit.clamp(1, 50);
+        self.toast_muted_apps.retain(|p| {
+            (1..=255).contains(&p.len())
+                && p.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.')
+        });
+        self.toast_muted_apps.sort();
+        self.toast_muted_apps.dedup();
+        self.toast_muted_apps.truncate(256);
+        self
     }
 }
 
@@ -100,12 +138,26 @@ mod tests {
             theme: ThemePreference::Dark,
             close_to_tray: false,
             start_minimized: true,
+            ..Settings::default()
         };
         assert!(file.save(&settings).is_ok());
         assert_eq!(file.load(), settings);
         assert!(fs::write(dir.join("settings.json"), b"{\"theme\":\"light\",\"x\":1}").is_ok());
         assert_eq!(file.load().theme, ThemePreference::Light);
         assert!(file.load().close_to_tray);
+        // M3 files without the M4 fields: privacy-preserving defaults.
+        let loaded = file.load();
+        assert!(
+            !loaded.toast_previews && !loaded.clipboard_history && !loaded.clipboard_auto_apply
+        );
+        let bounded = Settings {
+            clipboard_history_limit: 500,
+            toast_muted_apps: vec!["ok.app".into(), "bad app".into(), "ok.app".into()],
+            ..Settings::default()
+        }
+        .normalized();
+        assert_eq!(bounded.clipboard_history_limit, 50);
+        assert_eq!(bounded.toast_muted_apps, vec!["ok.app".to_owned()]);
         let _ = fs::remove_dir_all(dir);
     }
 }

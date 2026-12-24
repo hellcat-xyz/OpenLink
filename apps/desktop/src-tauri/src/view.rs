@@ -175,6 +175,8 @@ pub struct DeviceView {
     pub battery: Option<BatteryView>,
     /// Remote address.
     pub address: Option<String>,
+    /// Feature permissions granted on this PC.
+    pub permissions: crate::features_view::PermissionsView,
 }
 
 /// QR module matrix, row-major, `1` dark.
@@ -382,6 +384,7 @@ pub fn from_snapshot(snapshot: &Snapshot) -> EngineView {
                     updated_ms: ms(b.updated_ms),
                 }),
                 address: d.address.map(|a| a.ip().to_string()),
+                permissions: d.permissions.into(),
             })
             .collect(),
         pairing,

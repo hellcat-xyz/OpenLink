@@ -107,6 +107,7 @@ pub(super) fn reset_session(device: &mut Device, clipboard: &mut ClipboardBook) 
     device.feat.notifications.reset_session();
     device.feat.epoch.fetch_add(1, Ordering::SeqCst);
     clipboard.drop_device(&device.stored.id, false, false);
+    clipboard.reset_peer(&device.stored.id);
 }
 
 /// The hello exchange completed: record capabilities and send our `feature_state`.

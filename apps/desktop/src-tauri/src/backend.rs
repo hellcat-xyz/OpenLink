@@ -16,10 +16,12 @@ use crate::view::{self, EngineStatus, EngineView};
 /// Event carrying an [`EngineView`] after every engine change.
 pub const ENGINE_EVENT: &str = "engine";
 
-/// The engine and the latest view.
+/// The engine and the latest views.
 pub struct Backend {
     engine: tokio::sync::RwLock<Option<Engine>>,
     view: Mutex<EngineView>,
+    features: Mutex<crate::features_view::FeaturesView>,
+    bridge: std::sync::OnceLock<std::sync::Arc<crate::feature_bridge::Bridge>>,
 }
 
 impl Backend {
@@ -28,7 +30,47 @@ impl Backend {
         Self {
             engine: tokio::sync::RwLock::new(None),
             view: Mutex::new(view::placeholder(EngineStatus::Starting, name)),
+            features: Mutex::new(crate::features_view::FeaturesView {
+                revision: 0.0,
+                devices: Vec::new(),
+                clipboard: Vec::new(),
+            }),
+            bridge: std::sync::OnceLock::new(),
         }
+    }
+
+    /// The latest feature view.
+    pub fn features(&self) -> crate::features_view::FeaturesView {
+        self.features
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Stores and publishes a feature view.
+    pub fn set_features(&self, app: &AppHandle, view: crate::features_view::FeaturesView) {
+        *self.features.lock().unwrap_or_else(PoisonError::into_inner) = view.clone();
+        let _ = app.emit(crate::feature_bridge::FEATURES_EVENT, view);
+    }
+
+    /// The Windows clipboard bridge, once the engine runs.
+    pub fn bridge(&self) -> Option<std::sync::Arc<crate::feature_bridge::Bridge>> {
+        self.bridge.get().cloned()
+    }
+
+    /// Applies the clipboard history preferences to the engine.
+    pub async fn configure_history(&self, settings: &crate::settings::Settings) {
+        let config = openlink_core::features::clipboard::HistoryConfig {
+            enabled: settings.clipboard_history,
+            limit: settings.clipboard_history_limit as usize,
+            ..openlink_core::features::clipboard::HistoryConfig::default()
+        };
+        let _ = self
+            .with_engine(async |engine| {
+                engine.configure_clipboard_history(config);
+                Ok(())
+            })
+            .await;
     }
 
     /// The latest view.
@@ -149,9 +191,24 @@ pub fn start(app: AppHandle) {
             }
         };
         let mut snapshots = engine.subscribe();
+        let features = engine.subscribe_features();
         *backend.engine.write().await = Some(engine);
+        if let Some(state) = app.try_state::<crate::AppState>() {
+            backend.configure_history(&state.settings()).await;
+        }
+        let bridge = crate::feature_bridge::start(&app, &backend, features);
+        let _ = backend.bridge.set(std::sync::Arc::clone(&bridge));
+        let mut listening = false;
         loop {
             let current = view::from_snapshot(&snapshots.borrow_and_update());
+            // The clipboard listener is registered only while automatic sharing is on.
+            let wanted = crate::feature_bridge::wants_listener(&current);
+            if wanted != listening {
+                if let Some(clipboard) = &bridge.clipboard {
+                    clipboard.set_listening(wanted);
+                }
+                listening = wanted;
+            }
             backend.set_view(&app, current);
             if snapshots.changed().await.is_err() {
                 break;

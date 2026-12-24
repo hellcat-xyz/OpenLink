@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-hide-notification"
+description = "Enables the hide_notification command without any pre-configured scope."
+commands.allow = ["hide_notification"]
+
+[[permission]]
+identifier = "deny-hide-notification"
+description = "Denies the hide_notification command without any pre-configured scope."
+commands.deny = ["hide_notification"]

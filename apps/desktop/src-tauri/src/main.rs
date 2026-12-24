@@ -3,9 +3,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod backend;
+mod clipboard_win;
 mod commands;
+mod feature_bridge;
+mod feature_commands;
+mod features_view;
 mod keystore;
 mod settings;
+mod toast;
 mod tray;
 mod view;
 
@@ -57,8 +62,21 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::disconnect_device,
             commands::forget_device,
             commands::network_profiles,
+            feature_commands::get_features,
+            feature_commands::set_device_permissions,
+            feature_commands::dismiss_notification,
+            feature_commands::mark_notifications_seen,
+            feature_commands::hide_notification,
+            feature_commands::refresh_notifications,
+            feature_commands::get_notification_icon,
+            feature_commands::send_clipboard_text,
+            feature_commands::send_current_clipboard,
+            feature_commands::get_clipboard_text,
+            feature_commands::copy_clipboard_item,
+            feature_commands::delete_clipboard_items,
         ])
         .typ::<view::EngineView>()
+        .typ::<features_view::FeaturesView>()
 }
 
 /// Applies a theme preference to the native window frame. The web content follows through
@@ -96,8 +114,14 @@ pub fn quit(app: &AppHandle) {
 
 /// Shows the window and asks the UI to open the pairing dialog.
 pub fn request_pairing(app: &AppHandle) {
+    open_view(app, "pair");
+}
+
+/// Shows the window and asks the UI to open a view: `pair`, `clipboard`, `notifications` or
+/// `notifications:<device>:<key>` (a clicked toast).
+pub fn open_view(app: &AppHandle, view: &str) {
     commands::show_main_window(app);
-    let _ = app.emit(UI_REQUEST_EVENT, "pair");
+    let _ = app.emit(UI_REQUEST_EVENT, view.to_owned());
 }
 
 fn main() {

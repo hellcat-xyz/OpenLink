@@ -984,3 +984,144 @@ async fn notification_burst_does_not_starve_heartbeats_or_lose_final_state() -> 
     }
     Ok(())
 }
+
+#[tokio::test]
+async fn clipboard_redelivered_after_reconnect_is_refused_and_never_applied_twice() -> R {
+    let (mut pc, phone, mut h, dev_id) = setup().await?;
+    pc.engine.set_permissions(&dev_id, ALL).await?;
+    send(&h, phone_state(false, false, true, true)).await?;
+    wait(&mut pc.features, |s| {
+        dev(s, &phone)?.effective.clipboard_from_peer.then_some(())
+    })
+    .await?;
+    send(&h, clip("once", 5, "synthetic")).await?;
+    recv(&mut h, |m| {
+        matches!(
+            m,
+            Message::ClipboardAck {
+                status: ClipStatus::Delivered,
+                ..
+            }
+        )
+        .then_some(())
+    })
+    .await?;
+    pc.engine.clipboard_copied("once")?;
+    // Reconnect (connection replacement), then the same transfer arrives again with seq 1.
+    let mut h2 = connect_phone(&mut pc, &phone, M4).await?;
+    send(&h2, phone_state(false, false, true, true)).await?;
+    wait(&mut pc.features, |s| {
+        dev(s, &phone)?.effective.clipboard_from_peer.then_some(())
+    })
+    .await?;
+    send(&h2, clip("once", 1, "synthetic")).await?;
+    let ack = recv(&mut h2, |m| match m {
+        Message::ClipboardAck {
+            transfer,
+            status,
+            reason,
+        } if transfer.as_str() == "once" => Some((*status, *reason)),
+        _ => None,
+    })
+    .await?;
+    assert_eq!(ack, (ClipStatus::Rejected, Some(ClipReason::Duplicate)));
+    let waiting = pc
+        .features
+        .borrow()
+        .clipboard
+        .iter()
+        .filter(|e| e.transfer.as_str() == "once" && e.state == ClipState::Waiting)
+        .count();
+    assert_eq!(waiting, 0, "nothing new waits to be applied");
+    // A new transfer after the reconnect, numbered from 1 again, is accepted.
+    send(&h2, clip("fresh", 1, "synthetic")).await?;
+    let fresh = recv(&mut h2, |m| match m {
+        Message::ClipboardAck {
+            transfer, status, ..
+        } if transfer.as_str() == "fresh" => Some(*status),
+        _ => None,
+    })
+    .await?;
+    assert_eq!(fresh, ClipStatus::Delivered);
+    drop(h);
+    Ok(())
+}
+
+#[tokio::test]
+async fn data_of_one_phone_is_isolated_from_another() -> R {
+    let mut pc = start_pc().await?;
+    let a = Identity::generate()?;
+    let b = Identity::generate()?;
+    pair_phone(&mut pc, &a).await?;
+    pair_phone(&mut pc, &b).await?;
+    let mut ha = connect_phone(&mut pc, &a, M4).await?;
+    let mut hb = connect_phone(&mut pc, &b, M4).await?;
+    let (ida, idb) = (a.fingerprint().device_id(), b.fingerprint().device_id());
+    pc.engine.set_permissions(&ida, ALL).await?;
+    pc.engine.set_permissions(&idb, ALL).await?;
+    for h in [&ha, &hb] {
+        send(h, phone_state(true, true, true, true)).await?;
+    }
+    recv(&mut ha, |m| {
+        matches!(m, Message::NotificationSnapshotRequest).then_some(())
+    })
+    .await?;
+    recv(&mut hb, |m| {
+        matches!(m, Message::NotificationSnapshotRequest).then_some(())
+    })
+    .await?;
+    send(
+        &ha,
+        snapshot(1, 1, vec![item("same-key", 1, "from A", true)]),
+    )
+    .await?;
+    send(&hb, snapshot(1, 1, vec![item("other", 1, "from B", true)])).await?;
+    wait(&mut pc.features, |s| {
+        (titles(s, &a) == vec!["from A"] && titles(s, &b) == vec!["from B"]).then_some(())
+    })
+    .await?;
+    // B removing a key that only A has changes nothing for A.
+    send(
+        &hb,
+        Message::NotificationRemoved {
+            key: id("same-key"),
+            seq: 50,
+        },
+    )
+    .await?;
+    // A dismissal for A's key addressed to B is refused: B has no such notification.
+    assert!(pc.engine.dismiss_notification(&idb, "same-key").is_err());
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(titles(&pc.features.borrow(), &a), vec!["from A"]);
+    // A transfer to A cannot be acknowledged by B.
+    let transfer = pc
+        .engine
+        .send_clipboard(&ida, "for A only", ClipOrigin::Manual, false)?;
+    recv(&mut ha, |m| {
+        matches!(m, Message::ClipboardText(_)).then_some(())
+    })
+    .await?;
+    none_within(&mut hb, 200, |m| matches!(m, Message::ClipboardText(_))).await?;
+    send(
+        &hb,
+        Message::ClipboardAck {
+            transfer: id(&transfer),
+            status: ClipStatus::Applied,
+            reason: None,
+        },
+    )
+    .await?;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let state = pc
+        .features
+        .borrow()
+        .clipboard
+        .iter()
+        .find(|e| e.transfer.as_str() == transfer)
+        .map(|e| e.state);
+    assert_eq!(state, Some(ClipState::Sending), "B's answer is ignored");
+    // Forgetting B leaves A's data alone.
+    pc.engine.forget(&idb).await?;
+    assert_eq!(titles(&pc.features.borrow(), &a), vec!["from A"]);
+    Ok(())
+}

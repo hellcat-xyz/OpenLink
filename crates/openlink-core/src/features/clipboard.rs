@@ -301,6 +301,13 @@ impl ClipboardBook {
         self.entries.retain(|e| e.state.in_flight());
     }
 
+    /// A new session with `device` started: its sequence numbers start again. Transfer ids stay
+    /// remembered (they are 128-bit random), so a transfer delivered again after a reconnect is
+    /// still refused as a duplicate and never applied twice. TLS rules out injected replays.
+    pub fn reset_peer(&mut self, device: &str) {
+        self.last_seq.remove(device);
+    }
+
     /// Revocation, disconnect or forget: cancels sends to `device` in flight, and deletes
     /// received entries (`incoming`) and sent entries (`outgoing`) of that device.
     pub fn drop_device(&mut self, device: &str, incoming: bool, outgoing: bool) -> bool {
@@ -467,6 +474,18 @@ mod tests {
         assert_eq!(b.incoming("p", &clip("t3", 2, "a", false), 0), Ok(()));
         // Another device has its own sequence.
         assert_eq!(b.incoming("q", &clip("t1", 1, "a", false), 0), Ok(()));
+        // Reconnect: sequence numbers restart, transfer ids stay remembered.
+        b.reset_peer("p");
+        assert_eq!(
+            b.incoming("p", &clip("t3", 9, "a", false), 0),
+            Err(ClipReason::Duplicate),
+            "re-delivered after reconnect"
+        );
+        assert_eq!(
+            b.incoming("p", &clip("t4", 1, "a", false), 0),
+            Ok(()),
+            "a restarted app numbers from 1"
+        );
     }
 
     #[test]

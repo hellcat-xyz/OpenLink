@@ -47,15 +47,18 @@ pub fn get_settings(state: State<'_, AppState>) -> Settings {
 
 /// Saves preferences and applies them. Returns the stored value.
 #[tauri::command]
-pub fn set_settings(
+pub async fn set_settings(
     app: AppHandle,
     state: State<'_, AppState>,
+    backend: State<'_, crate::backend::Backend>,
     settings: Settings,
 ) -> Result<Settings, String> {
+    let settings = settings.normalized();
     state
         .update_settings(settings.clone())
         .map_err(|error| format!("Preferences could not be saved: {error}"))?;
     crate::apply_theme(&app, settings.theme);
+    backend.configure_history(&settings).await;
     Ok(settings)
 }
 

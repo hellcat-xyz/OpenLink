@@ -2632,6 +2632,7 @@ dependencies = [
 name = "openlink-desktop"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "keyring-core",
  "openlink-core",
  "qrcode",
@@ -2647,7 +2648,9 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "windows",
  "windows-native-keyring-store",
+ "windows-sys 0.61.2",
  "zeroize",
 ]
 
