@@ -43,3 +43,6 @@ tauri.key
 
 # Agent workspace configuration (kept local)
 .kiro/
+
+# Installed agent skills (kept local)
+.agents/

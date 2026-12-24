@@ -28,10 +28,11 @@ with a QR code. There is no account to create, no cloud service in between and n
 Everything works on a local network without an internet connection.
 
 <p align="center">
-  <b>Download v0.1.0-alpha.1 (public alpha):</b>
-  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.1.0-alpha.1/OpenLink-windows-x64-setup.exe">Windows installer</a> ·
-  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.1.0-alpha.1/OpenLink-android.apk">Android APK</a> ·
-  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.1.0-alpha.1/SHA256SUMS.txt">SHA-256 checksums</a>
+  <b>OpenLink v0.1.0-alpha.1 (public alpha)</b><br>
+  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.1.0-alpha.1/OpenLink-windows-x64-setup.exe">Download for Windows</a> ·
+  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.1.0-alpha.1/OpenLink-android.apk">Download for Android</a> ·
+  <a href="https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.1.0-alpha.1">Release notes</a> ·
+  <a href="#building-from-source">Build from source</a>
 </p>
 
 ## Features
@@ -79,13 +80,16 @@ Versions between the minimum and the tested ones are expected to work but have n
 ## Installation
 
 1. Download `OpenLink-windows-x64-setup.exe` and `OpenLink-android.apk` from the
-   [release page](https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.1.0-alpha.1). You can
-   check both against `SHA256SUMS.txt` (`Get-FileHash <file>` in PowerShell).
+   [release page](https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.1.0-alpha.1), or build
+   them yourself ([Building from source](#building-from-source)). You can check both against
+   `SHA256SUMS.txt` (`Get-FileHash <file>` in PowerShell).
 2. **Windows:** run the installer. It is not code-signed yet, so SmartScreen shows "Windows
    protected your PC" with an unknown publisher: select **More info › Run anyway**.
 3. **Android:** open the APK on the phone. Android asks you to allow installs from the app you
    opened it with (browser or Files); allow it, install, then you can turn that permission off
-   again. The APK is signed with the project's release key.
+   again. The APK is signed with OpenLink's permanent release key (certificate SHA-256
+   `958167c050dcb2692ad15c7d866008c9d400628a6fb53ef2c378f73f33268def`); future updates install
+   over it only if they carry the same signature.
 4. Connect the PC and the phone to the same local network (Wi-Fi or the PC's Ethernet on the same
    router). Mark the network as **Private** on Windows.
 5. On the PC, select **Pair a device**. On the phone, open OpenLink, allow local network access,

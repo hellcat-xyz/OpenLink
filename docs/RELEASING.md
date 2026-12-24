@@ -54,8 +54,16 @@ distributed. Verify:
     apps\android\app\build\outputs\apk\release\app-release.apk
 ```
 
-Expect `Verified using v2 scheme (APK Signature Scheme v2): true` and the certificate
-`CN=OpenLink, O=hellcat-xyz`. Publish the certificate's SHA-256 digest in the release notes.
+Expect `Verified using v3 scheme (APK Signature Scheme v3): true` and the release certificate:
+
+| | |
+|---|---|
+| DN | `CN=xyz, OU=OpenLink, O=OpenLink, L=Asia, ST=Asia, C=IN` |
+| Key | RSA 4096 |
+| SHA-256 | `958167c050dcb2692ad15c7d866008c9d400628a6fb53ef2c378f73f33268def` |
+
+With `minSdk 29`, the Android Gradle Plugin signs with scheme v3 only (v2 reports `false`; every
+supported device verifies v3). A different digest means a different key: do not publish it.
 
 ## Windows installer
 

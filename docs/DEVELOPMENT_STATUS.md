@@ -4,8 +4,17 @@ Single source of truth for progress, risks, open questions and recorded results.
 
 ## Current state
 
-- **Phase:** pre-release stabilization after an external static review (A1–A7, below), on top of M5.2. No new features, no protocol change.
-- **Next step:** owner checks the items under "M5.1 checks on the physical phone" and the open items of the stabilization below, then release preparation (signing, version, distribution notes).
+- **Phase:** public alpha v0.1.0-alpha.1: tagged, artifacts below, published as a GitHub pre-release by the owner. No new features, no protocol change.
+- **Next step:** owner checks the items under "M5.1 checks on the physical phone" with the published artifacts; collect alpha feedback.
+
+## Release v0.1.0-alpha.1, 2026-12-24
+
+| Artifact | Bytes | SHA-256 | Signing |
+|---|---|---|---|
+| `OpenLink-windows-x64-setup.exe` | 4,791,909 | `e4412c2e500bf5998a196fc848b5347a4c9b48d00bbe3c371fa194e50c6f24ab` | not code-signed; file and product version 0.1.0-alpha.1 |
+| `OpenLink-android.apk` | 4,117,837 | `4885e37529b6ab91a11205cf7e7a8869672da47d657db04858a786d67163a156` | `apksigner verify` exit 0, scheme v3, RSA 4096, certificate SHA-256 `958167c0…3268def`; `io.github.hellcatxyz.openlink`, versionName 0.1.0-alpha.1, versionCode 1 |
+
+Both built as optimized release builds from commit `52e328a` (later commits change documentation only). Not done for these exact files: installation on a physical phone or a clean Windows machine.
 
 ## Pre-release stabilization, 2026-12-24
 

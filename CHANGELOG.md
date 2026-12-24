@@ -15,7 +15,10 @@ First public alpha. Release notes: [docs/release-notes/v0.1.0-alpha.1.md](docs/r
 - Battery and device information; notification mirroring with optional Windows notifications
   and dismissal; clipboard sharing in both directions; bidirectional file transfer with SHA-256
   verification; tray mode that releases the window.
-- Android release signing configured from outside the repository (`docs/RELEASING.md`).
+- Android release signing configured from outside the repository (`docs/RELEASING.md`). The
+  APK is signed with the permanent release key (scheme v3, RSA 4096, certificate SHA-256
+  `958167c050dcb2692ad15c7d866008c9d400628a6fb53ef2c378f73f33268def`); the Windows installer is
+  not code-signed.
 
 ### Fixed
 
