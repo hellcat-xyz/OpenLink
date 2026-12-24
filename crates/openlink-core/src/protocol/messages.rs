@@ -7,6 +7,7 @@ use super::features::{
     DismissResult, FeatureState, NotificationIcon, NotificationItem, NotificationSnapshot,
     OpaqueId,
 };
+use super::files::{FileCancelReason, FileOffer, FileRejectReason, Key16};
 use super::limits;
 
 /// A string whose UTF-8 length is within `MIN..=MAX` bytes. Invalid values cannot be constructed.
@@ -302,6 +303,26 @@ pub enum Message {
         /// Why it was rejected.
         reason: Option<ClipReason>,
     },
+    /// Both directions: an offer of files (§11.7.1).
+    FileOffer(Box<FileOffer>),
+    /// Both directions: the receiver's answer to an offer (§11.7.1).
+    FileResponse {
+        /// The transfer.
+        transfer: Key16,
+        /// Whether the receiver accepted.
+        accepted: bool,
+        /// Why not, when rejected.
+        reason: Option<FileRejectReason>,
+        /// PC → phone, when the PC accepted a phone's offer: the data-connection token.
+        token: Option<Key16>,
+    },
+    /// Both directions: the transfer stopped (§11.7.2).
+    FileCancel {
+        /// The transfer.
+        transfer: Key16,
+        /// Why.
+        reason: FileCancelReason,
+    },
 }
 
 impl Message {
@@ -330,6 +351,9 @@ impl Message {
             Self::NotificationDismissResult { .. } => "notification_dismiss_result",
             Self::ClipboardText(_) => "clipboard_text",
             Self::ClipboardAck { .. } => "clipboard_ack",
+            Self::FileOffer(_) => "file_offer",
+            Self::FileResponse { .. } => "file_response",
+            Self::FileCancel { .. } => "file_cancel",
         }
     }
 
@@ -347,6 +371,9 @@ impl Message {
             | Self::NotificationDismiss { .. }
             | Self::NotificationDismissResult { .. } => Some(CAP_NOTIFICATIONS),
             Self::ClipboardText(_) | Self::ClipboardAck { .. } => Some(CAP_CLIPBOARD),
+            Self::FileOffer(_) | Self::FileResponse { .. } | Self::FileCancel { .. } => {
+                Some(super::files::CAP_FILES)
+            }
             _ => None,
         }
     }

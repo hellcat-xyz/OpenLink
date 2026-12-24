@@ -23,7 +23,7 @@ The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 - TCP. The PC listens; the phone connects. There is no connection in the other direction.
 - TLS 1.3 only. Implementations MUST NOT negotiate TLS 1.2 or lower and MUST NOT fall back to plaintext.
 - Mutual authentication: both sides present a certificate. Section 7 defines verification.
-- ALPN: a trusted connection offers exactly `openlink/1`; a pairing-only connection offers exactly `openlink-pair/1` (§8.5). The PC selects its certificate verifier from the ClientHello's ALPN list before any certificate is verified. The ALPN value carries the protocol major version. ALPN states intent; it is not authorization: `openlink/1` admits only fingerprints in the trust set, `openlink-pair/1` only while a pairing window is open.
+- ALPN: a trusted connection offers exactly `openlink/1`; a pairing-only connection offers exactly `openlink-pair/1` (§8.5); a file-transfer data connection offers exactly `openlink-file/1` (§11.7.3). The PC selects its certificate verifier from the ClientHello's ALPN list before any certificate is verified. The ALPN value carries the protocol major version. ALPN states intent; it is not authorization: `openlink/1` and `openlink-file/1` admit only fingerprints in the trust set, `openlink-pair/1` only while a pairing window is open.
 - Implementations MUST check the negotiated ALPN value after the handshake and close the connection if it is not the one offered (rustls completes a handshake when the client offers no ALPN at all).
 - `CertificateVerify` uses only `ecdsa_secp256r1_sha256`. Android Keystore identity keys MUST allow digests `SHA-256` and `NONE`: Conscrypt signs with `NONEwithECDSA`, and a `SHA-256`-only key fails client authentication (spike S1, emulator and Samsung Galaxy A26).
 - 0-RTT early data MUST be disabled. The PC MUST NOT issue session tickets and MUST NOT store sessions (rustls: `send_tls13_tickets = 0`, `NoServerSessionStorage`), so every connection performs full certificate authentication. The phone cannot reliably disable client-side resumption on Android, and does not need to, because the server refuses it.
@@ -189,6 +189,7 @@ For a **non-fatal** condition the receiver replies with `error` and continues.
 | Concurrent connections that have not completed `hello` (PC) | 8; further connections are closed immediately |
 | Concurrent connections in total (PC) | 16, including those not yet established; further connections are closed immediately |
 | Concurrent pairing-only connections (PC, *M2*) | 4, counted separately; further pairing-only connections are closed |
+| Concurrent file data connections (PC, *M4*) | 8, counted separately (§11.7.3) |
 | JSON nesting depth | 32 |
 | Outbound queue per connection | 32 messages; when full, the producer waits (back-pressure) |
 
@@ -362,7 +363,7 @@ Every decision the user makes refers to one request: the PC identifies the reque
 
 Capabilities advertise what a side implements, not what the user has allowed. A feature message for capability X is sent only when the receiver listed X, and a receiver that did not list X answers it with `unsupported_message`. Per-device permissions are local policy enforced by the receiving side, which answers disallowed requests with `not_permitted` (*M4*).
 
-Reserved capability names for the initial release: `battery`, `device_info` (§11.2, §11.3), `features`, `notifications`, `clipboard` (§11.4–§11.6), `notification_reply`, `files` (later milestones). Feature messages travel only in trusted sessions (`openlink/1`).
+Reserved capability names for the initial release: `battery`, `device_info` (§11.2, §11.3), `features`, `notifications`, `clipboard` (§11.4–§11.6), `files` (§11.7), `notification_reply` (later milestones). Feature messages travel only in trusted sessions (`openlink/1`).
 
 ### 11.2 `device_info` (phone → PC)
 
@@ -391,7 +392,7 @@ A PC shows battery data only from the current session. After the session ends it
 
 ### 11.4 `features`: feature authorization (*M4*)
 
-Capabilities say what a side implements. Whether a feature may be used is decided by the users on both sides, per device, and every permission starts disabled: pairing grants nothing (§8.5), and entries stored before M4 load with every permission off. A side that lists `notifications` or `clipboard` MUST also list `features`; a receiver treats `notifications` or `clipboard` without `features` as not listed.
+Capabilities say what a side implements. Whether a feature may be used is decided by the users on both sides, per device, and every permission starts disabled: pairing grants nothing (§8.5), and entries stored before M4 load with every permission off. A side that lists `notifications`, `clipboard` or `files` MUST also list `features`; a receiver treats them without `features` as not listed.
 
 `feature_state` (both directions) carries the sender's own policy for this peer. Each side sends it right after the session is established and again whenever its policy changes. Until the peer's first `feature_state` arrives, every peer flag is `false`.
 
@@ -403,13 +404,16 @@ Capabilities say what a side implements. Whether a feature may be used is decide
 | `dismiss_receive` | boolean | yes | The sender accepts dismissal requests |
 | `clipboard_send` | boolean | yes | The sender may send clipboard text |
 | `clipboard_receive` | boolean | yes | The sender accepts clipboard text |
+| `files_send` | boolean | no | The sender may offer files (§11.7). Absent means `false`; encoders always emit it |
+| `files_receive` | boolean | no | The sender accepts file offers. Absent means `false`; encoders always emit it |
 | `notification_access` | string | no | Phone only, 1–32 bytes: `granted`, `not_granted`, `disconnected` (granted but the listener is not bound); unknown values decode as `unknown` |
 
 Effective access, recomputed on every change:
 
 - notifications flow phone → PC iff phone `notifications_send` ∧ PC `notifications_receive`;
 - dismissal requests flow PC → phone iff that holds ∧ PC `dismiss_send` ∧ phone `dismiss_receive`;
-- clipboard text flows A → B iff A `clipboard_send` ∧ B `clipboard_receive`.
+- clipboard text flows A → B iff A `clipboard_send` ∧ B `clipboard_receive`;
+- files flow A → B iff A `files_send` ∧ B `files_receive`.
 
 Enforcement is local and immediate on both sides. A sender MUST NOT send what the peer's latest `feature_state` does not accept; a receiver MUST discard what its own policy does not allow, even if the peer believes otherwise. Requests that expect an answer are answered with a typed refusal (`notification_dismiss_result` `not_permitted`, `clipboard_ack` `rejected`/`not_permitted`); for discarded notification events the receiver repeats its `feature_state`, at most every 5 s. A revocation takes effect before anything else: feature messages already queued for the session are cancelled, mirrored notifications are deleted when mirroring stops, pending clipboard text is deleted when receiving stops, and transfers in flight are cancelled. Unpairing (§9) deletes all feature data of that device. Messages sent in the wrong direction (for example `notification_dismiss` from a phone) are ignored.
 
@@ -512,10 +516,39 @@ A receiver answers every `clipboard_text` with `delivered` or `rejected`, and la
 
 **Retention.** Received text is kept in memory only: until copied or deleted and at most 10 minutes (2 minutes when sensitive), or, with the user's opt-in history, at most 50 items, 1 MiB and the configured age. Sensitive text never enters history. Nothing is written to disk.
 
-### 11.1 Data connections (*M4 outline*)
+### 11.7 `files`: file transfer (*M4*)
 
-File contents do not travel on the session connection. For each transfer the phone opens an additional TLS connection to the PC with the same identity verification, sends one JSON frame naming the transfer, and then the connection carries the raw file bytes. This keeps control messages responsive during large transfers and uses TCP flow control instead of a custom one. The design is confirmed or revised in the M4 spec.
+Files of any size travel on a dedicated TLS connection per transfer, never on the session and never as JSON or base64. The session carries offers, answers and cancellations. A transfer is one offer of 1–64 files, streamed in order on one data connection. There is no resumption: an interrupted transfer fails, its partial files are deleted, and the user sends it again.
 
+**Transfer ids and tokens** are 16 bytes from the CSPRNG, written as exactly 22 base64url characters without padding in canonical form (zero trailing bits). The sender chooses the transfer id. The token is always chosen by the PC: it binds the phone's data connection to one accepted transfer.
+
+#### 11.7.1 `file_offer`, `file_response` (both directions)
+
+`file_offer`:
+
+| Body field | Type | Required | Rules |
+|---|---|---|---|
+| `transfer` | string | yes | Transfer id |
+| `files` | array | yes | 1–64 objects `{name, size}`: `name` 1–255 bytes, `size` integer 0–2^53−1. The sum of sizes MUST NOT exceed 2^53−1 |
+| `token` | string | PC → phone only | The token the phone presents if it accepts. A phone's offer carries none; the PC refuses one that does |
+
+Names are untrusted. A receiver reduces each to one safe path component before use: the last component after `/` or `\`; control, bidirectional-override and `<>:"/\|?*` characters removed (so no drive letters or alternate data streams); leading and trailing white space and trailing dots removed; Windows device names (`CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9`, superscript variants, `CONIN$`, `CONOUT$`) prefixed with `_`; at most 200 bytes, cut at a character boundary keeping the extension; `file` if nothing remains. An offer whose `transfer` the receiver already knows (finished ones included) is refused without changing the known transfer.
+
+`file_response`: `transfer`; `accepted` (boolean, required); `reason` when not accepted: `declined`, `not_permitted`, `busy`, `too_large`, `no_space`, `timeout`, `other` (unknown values decode as `other`); `token` when the PC accepts a phone's offer.
+
+A receiver answers every offer. Offers are accepted only by an explicit user decision; a receiver whose own policy does not allow receiving answers `not_permitted` at once, and one with 8 unfinished incoming transfers from that device answers `busy`. Without a decision within 120 s the receiver answers `timeout`; a sender without an answer within 150 s fails the transfer with `file_cancel` `timeout`.
+
+#### 11.7.2 `file_cancel` (both directions)
+
+`transfer` and `reason`: `cancelled`, `failed`, `integrity`, `timeout`, `revoked`, `source_changed`, `no_space` (unknown values decode as `failed`). Either side sends it when it stops an unfinished transfer: the user cancelled, a check failed, a deadline passed, or the permission was withdrawn. The receiver of `file_cancel` stops at once and closes the data connection. Revocation of `files_send`/`files_receive`, unpairing and the end of the session cancel every affected transfer immediately and delete partial files.
+
+#### 11.7.3 Data connection (`openlink-file/1`)
+
+After acceptance (the phone's `file_response` for a PC offer, the PC's `file_response` for a phone offer) the phone opens a TLS connection with ALPN `openlink-file/1` and the same identity verification as `openlink/1` (§7), within 30 s. It writes a 36-byte header: ASCII `OLF1`, the 16 transfer-id bytes, the 16 token bytes. The PC accepts it only if, under the same lock as revocation: the TLS-authenticated device owns the transfer, the token matches (constant-time), the transfer is accepted and waiting for its connection, the deadline has not passed and the direction is still allowed. A match is single use. Anything else closes the connection without an answer; the transfer keeps waiting until its deadline.
+
+Then the sender (the PC for PC offers, the phone otherwise) writes, for each offered file in order, exactly `size` bytes followed by the 32-byte SHA-256 of those bytes. Senders hash while reading, so no file is read twice. A source whose size or modification time changed while it was sent fails with `source_changed` instead of sending a digest. The receiver writes each file into a new temporary file in the destination folder (created exclusively, never opening an existing file), hashes while writing, and only when the byte count and digest match does it flush the file to storage and give it its final name without ever replacing an existing file (`name (1).ext`, … when the name is taken). After the last file it writes one byte `00` and closes. The sender reports success only after reading `00`. Every other ending (fewer bytes, a wrong digest, a stall of 30 s without progress, a close) fails the transfer; the receiver deletes the partial file, and the side that detected the failure sends `file_cancel` with the reason. Files finalized before a later file failed are complete and verified and stay.
+
+The data connection carries nothing else, uses TCP flow control instead of its own, and keeps control messages and liveness on the session responsive while it is busy. Content is not compressed.
 ## 12. Versioning
 
 - The major version changes only for incompatible changes. It is carried in ALPN (`openlink/<major>`) and in `hello.protocol`.
@@ -532,6 +565,6 @@ All fixture files are JSON.
 - `invalid/*.json`: `{"note", "state": "awaiting_hello"|"established", "payload": "<payload text>", "expect": {"code", "fatal", "reply_to"?}}`.
 - `frames/*.json`: `{"note", "hex": "<bytes of a connection's inbound stream>", "expect": [...]}`. The expectations are the results of reading frames from the start of the stream, in order: `{"payload": "<text>"}` for a frame whose payload decodes, `{"decode": "<code>"}` for a frame that is read but whose payload fails decoding, or `{"error": "<code>"|"truncated"}` for a framing error, which ends the list. If the list ends without an error, the stream ends cleanly. The first-frame limit applies to the first frame of each fixture.
 - M2 adds pairing vectors: fixed fingerprints, secret and nonce with the expected `proof` and SAS.
-- M4 adds `feature_state`, `notification_*` and `clipboard_*` vectors, generated by `scripts/gen-m4-fixtures.mjs` (synthetic data only).
+- M4 adds `feature_state`, `notification_*`, `clipboard_*` and `file_*` vectors, generated by `scripts/gen-m4-fixtures.mjs` (synthetic data only), and `files/*.json`: `{"note", "transfer", "token", "header_hex", "files_hex", "stream_hex", "ack_hex"}`, a data-connection header and sender stream (§11.7.3) that a receiver must accept and confirm.
 
 A change to this specification that affects the wire format MUST update the fixtures in the same commit.

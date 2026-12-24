@@ -54,7 +54,9 @@ pub fn encode_value(envelope: &Envelope) -> Value {
             "charging": battery.charging,
             "plugged": battery.plugged.as_str(),
         })),
-        other => super::features_encode::body(other).unwrap_or(None),
+        other => super::features_encode::body(other)
+            .or_else(|()| super::files_codec::body(other))
+            .unwrap_or(None),
     };
     if let Some(body) = body {
         root.insert("body".into(), body);

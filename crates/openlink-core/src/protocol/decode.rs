@@ -133,6 +133,9 @@ pub fn decode(payload: &[u8], state: ConnState) -> Result<Envelope, DecodeError>
             "notification_dismiss_result" => fd::decode_notification_dismiss_result(body),
             "clipboard_text" => fd::decode_clipboard_text(body),
             "clipboard_ack" => fd::decode_clipboard_ack(body),
+            "file_offer" => super::files_codec::decode_file_offer(body),
+            "file_response" => super::files_codec::decode_file_response(body),
+            "file_cancel" => super::files_codec::decode_file_cancel(body),
             _ => {
                 return Err(DecodeError::non_fatal(
                     UnsupportedMessage,

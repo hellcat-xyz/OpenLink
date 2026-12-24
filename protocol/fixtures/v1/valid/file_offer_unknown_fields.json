@@ -1,0 +1,18 @@
+{
+  "note": "Unknown fields in the body and in file objects are ignored",
+  "state": "established",
+  "payload": "{\"type\":\"file_offer\",\"id\":7,\"body\":{\"transfer\":\"AAECAwQFBgcICQoLDA0ODw\",\"files\":[{\"name\":\"a.txt\",\"size\":1,\"mime\":\"text/plain\"}],\"compression\":\"zstd\"}}",
+  "canonical": {
+    "type": "file_offer",
+    "id": 7,
+    "body": {
+      "transfer": "AAECAwQFBgcICQoLDA0ODw",
+      "files": [
+        {
+          "name": "a.txt",
+          "size": 1
+        }
+      ]
+    }
+  }
+}

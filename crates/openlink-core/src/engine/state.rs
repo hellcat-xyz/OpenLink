@@ -103,6 +103,10 @@ pub(super) struct State {
     pub alert_seq: u64,
     /// Revision of the features snapshot.
     pub features_revision: u64,
+    /// Revision of the files snapshot.
+    pub files_revision: u64,
+    /// Folder for received files; `None` until the app configures one.
+    pub download_dir: Option<std::path::PathBuf>,
 }
 
 impl State {
@@ -112,7 +116,12 @@ impl State {
 
     /// Removes a device from the in-memory trust set. Returns its session, if any.
     fn remove(&mut self, fingerprint: &Fingerprint) -> Option<Option<Conn>> {
-        let device = self.devices.remove(fingerprint)?;
+        let mut device = self.devices.remove(fingerprint)?;
+        // Transfers of a revoked device stop at once; partial files are deleted by their tasks.
+        device
+            .feat
+            .files
+            .stop_all(None, crate::protocol::FileCancelReason::Revoked, now_ms());
         // Forgetting a device deletes its notifications (with the entry) and its clipboard data.
         self.clipboard.drop_device(&device.stored.id, true, true);
         self.trust_version += 1;
@@ -167,6 +176,7 @@ pub(super) struct Shared {
     persistence: Arc<dyn TrustPersistence>,
     write_lock: tokio::sync::Mutex<()>,
     pub(super) features_tx: watch::Sender<super::FeaturesSnapshot>,
+    pub(super) files_tx: watch::Sender<super::FilesSnapshot>,
 }
 
 fn hello(config: &EngineConfig, capabilities: &[&str]) -> Result<Hello, EngineError> {
@@ -245,6 +255,8 @@ impl Shared {
             clipboard: crate::features::clipboard::ClipboardBook::default(),
             alert_seq: 0,
             features_revision: 0,
+            files_revision: 0,
+            download_dir: None,
         }));
         let tls = ServerTls::new(&identity, Arc::new(PolicyView(Arc::clone(&state))))?
             .with_handshake_timeout(config.timing.handshake);
@@ -273,6 +285,7 @@ impl Shared {
                     crate::protocol::CAP_FEATURES,
                     crate::protocol::CAP_NOTIFICATIONS,
                     crate::protocol::CAP_CLIPBOARD,
+                    crate::protocol::CAP_FILES,
                 ],
             )?,
             pairing_hello: hello(config, &[])?,
@@ -284,6 +297,7 @@ impl Shared {
             persistence,
             write_lock: tokio::sync::Mutex::new(()),
             features_tx: watch::channel(super::FeaturesSnapshot::default()).0,
+            files_tx: watch::channel(super::FilesSnapshot::default()).0,
         });
         shared.publish();
         Ok((shared, rx))
@@ -829,6 +843,7 @@ fn build_snapshot(shared: &Shared, state: &State) -> Snapshot {
 }
 
 mod feature_ops;
+pub(super) mod file_ops;
 
 #[cfg(test)]
 mod tests {

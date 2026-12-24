@@ -136,6 +136,10 @@ pub struct FeatureState {
     pub clipboard_send: bool,
     /// The sender accepts clipboard text.
     pub clipboard_receive: bool,
+    /// The sender may send files (§11.7). Absent on the wire means `false`.
+    pub files_send: bool,
+    /// The sender accepts file offers (§11.7). Absent on the wire means `false`.
+    pub files_receive: bool,
     /// Phone only: notification-listener access.
     pub notification_access: Option<NotificationAccess>,
 }

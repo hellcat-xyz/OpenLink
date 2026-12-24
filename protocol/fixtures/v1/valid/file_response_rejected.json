@@ -1,0 +1,14 @@
+{
+  "note": "Declined",
+  "state": "established",
+  "payload": "{\"type\":\"file_response\",\"id\":7,\"body\":{\"transfer\":\"AAECAwQFBgcICQoLDA0ODw\",\"accepted\":false,\"reason\":\"declined\"}}",
+  "canonical": {
+    "type": "file_response",
+    "id": 7,
+    "body": {
+      "transfer": "AAECAwQFBgcICQoLDA0ODw",
+      "accepted": false,
+      "reason": "declined"
+    }
+  }
+}

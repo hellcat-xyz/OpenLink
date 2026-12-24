@@ -43,6 +43,8 @@ pub(in crate::engine) struct DeviceFeatureState {
     pub state_unsent: bool,
     pub last_state_ms: u64,
     pub icon_revision: u64,
+    /// File transfers of this device (kept across sessions for the history).
+    pub files: crate::files::book::FileTransfers,
 }
 
 impl Default for DeviceFeatureState {
@@ -56,11 +58,12 @@ impl Default for DeviceFeatureState {
             state_unsent: false,
             last_state_ms: 0,
             icon_revision: 0,
+            files: crate::files::book::FileTransfers::default(),
         }
     }
 }
 
-fn effective(device: &Device) -> Effective {
+pub(super) fn effective(device: &Device) -> Effective {
     Effective::of(
         device.stored.permissions,
         device.feat.support,
@@ -68,7 +71,7 @@ fn effective(device: &Device) -> Effective {
     )
 }
 
-fn established(device: &Device) -> bool {
+pub(super) fn established(device: &Device) -> bool {
     device
         .conn
         .as_ref()
@@ -77,7 +80,7 @@ fn established(device: &Device) -> bool {
 
 /// Queues a message for the device's session. Gated messages are cancelled by a revocation
 /// that happens while they wait in the queue.
-fn send(device: &Device, message: Message, gated: bool) -> bool {
+pub(super) fn send(device: &Device, message: Message, gated: bool) -> bool {
     let Some(conn) = device.conn.as_ref() else {
         return false;
     };
@@ -108,6 +111,11 @@ pub(super) fn reset_session(device: &mut Device, clipboard: &mut ClipboardBook) 
     device.feat.epoch.fetch_add(1, Ordering::SeqCst);
     clipboard.drop_device(&device.stored.id, false, false);
     clipboard.reset_peer(&device.stored.id);
+    // Control messages travel on the session: transfers cannot outlive it. No resumption.
+    device
+        .feat
+        .files
+        .stop_all(None, crate::protocol::FileCancelReason::Failed, now_ms());
 }
 
 /// The hello exchange completed: record capabilities and send our `feature_state`.
@@ -127,7 +135,9 @@ fn transition(
     let revoked = (before.notifications && !after.notifications)
         || (before.dismiss && !after.dismiss)
         || (before.clipboard_to_peer && !after.clipboard_to_peer)
-        || (before.clipboard_from_peer && !after.clipboard_from_peer);
+        || (before.clipboard_from_peer && !after.clipboard_from_peer)
+        || (before.files_to_peer && !after.files_to_peer)
+        || (before.files_from_peer && !after.files_from_peer);
     if revoked {
         device.feat.epoch.fetch_add(1, Ordering::SeqCst);
     }
@@ -146,6 +156,25 @@ fn transition(
     }
     if before.clipboard_to_peer && !after.clipboard_to_peer {
         clipboard.drop_device(&id, false, false);
+    }
+    let now = now_ms();
+    let mut stops = Vec::new();
+    if before.files_to_peer && !after.files_to_peer {
+        stops.extend(device.feat.files.stop_all(
+            Some(crate::files::book::Direction::Outgoing),
+            crate::protocol::FileCancelReason::Revoked,
+            now,
+        ));
+    }
+    if before.files_from_peer && !after.files_from_peer {
+        stops.extend(device.feat.files.stop_all(
+            Some(crate::files::book::Direction::Incoming),
+            crate::protocol::FileCancelReason::Revoked,
+            now,
+        ));
+    }
+    for message in stops {
+        send(device, message, false);
     }
 }
 
@@ -263,6 +292,9 @@ fn handle(
             status,
             reason,
         } => clipboard.ack(&id, &transfer, status, reason, now),
+        message @ (Message::FileOffer(_)
+        | Message::FileResponse { .. }
+        | Message::FileCancel { .. }) => super::file_ops::handle(device, message, now),
         // PC-to-phone messages arriving at the PC, and anything else: ignored.
         _ => false,
     }
@@ -331,6 +363,7 @@ impl Shared {
             *current = next;
             changed
         });
+        self.publish_files();
     }
 
     /// A feature message from the session registered as `conn_id`.
@@ -446,6 +479,8 @@ impl Shared {
                     clipboard_receive: previous.clipboard_receive && next.clipboard_receive,
                     clipboard_send: previous.clipboard_send && next.clipboard_send,
                     clipboard_auto_send: previous.clipboard_auto_send && next.clipboard_auto_send,
+                    files_receive: previous.files_receive && next.files_receive,
+                    files_send: previous.files_send && next.files_send,
                 };
                 {
                     let mut guard = self.lock();

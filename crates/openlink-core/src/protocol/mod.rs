@@ -12,6 +12,8 @@ mod error_code;
 mod features;
 mod features_decode;
 mod features_encode;
+mod files;
+mod files_codec;
 mod frame;
 mod json_check;
 pub mod limits;
@@ -27,6 +29,9 @@ pub use features::{
     NotificationBigText, NotificationCategory, NotificationIcon, NotificationItem,
     NotificationSnapshot, NotificationText, NotificationTitle, OpaqueId, PackageName,
     png_dimensions,
+};
+pub use files::{
+    CAP_FILES, FileCancelReason, FileOffer, FileRejectReason, Key16, OfferedFile, WireFileName,
 };
 pub use frame::{FrameCodec, FrameError};
 pub use messages::{

@@ -77,3 +77,9 @@ pub const MAX_ICON_DIMENSION: u32 = 128;
 
 /// Maximum clipboard text, in UTF-8 bytes (64 KiB).
 pub const MAX_CLIPBOARD_TEXT_LEN: usize = 65_536;
+
+/// Maximum `file_offer` file name length, in UTF-8 bytes.
+pub const MAX_FILE_NAME_LEN: usize = 255;
+
+/// Maximum number of files in one `file_offer`.
+pub const MAX_OFFER_FILES: usize = 64;

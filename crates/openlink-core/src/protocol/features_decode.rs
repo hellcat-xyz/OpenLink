@@ -24,6 +24,13 @@ fn required_bool(obj: &Map<String, Value>, key: &'static str) -> BodyResult<bool
         .ok_or((MALFORMED, key))
 }
 
+fn optional_bool(obj: &Map<String, Value>, key: &'static str) -> BodyResult<bool> {
+    match obj.get(key) {
+        None => Ok(false),
+        Some(v) => v.as_bool().ok_or((MALFORMED, key)),
+    }
+}
+
 /// A JSON integer in `min..=max`.
 fn integer(obj: &Map<String, Value>, key: &'static str, min: u64, max: u64) -> BodyResult<u64> {
     obj.get(key)
@@ -70,6 +77,8 @@ pub(super) fn decode_feature_state(body: Option<&Value>) -> BodyResult<Message> 
         dismiss_receive: required_bool(obj, "dismiss_receive")?,
         clipboard_send: required_bool(obj, "clipboard_send")?,
         clipboard_receive: required_bool(obj, "clipboard_receive")?,
+        files_send: optional_bool(obj, "files_send")?,
+        files_receive: optional_bool(obj, "files_receive")?,
         notification_access,
     }))
 }

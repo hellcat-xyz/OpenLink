@@ -30,6 +30,8 @@ use crate::identity::{Fingerprint, Identity};
 pub const ALPN_TRUSTED: &[u8] = b"openlink/1";
 /// ALPN of pairing-only connections.
 pub const ALPN_PAIRING: &[u8] = b"openlink-pair/1";
+/// ALPN of file-transfer data connections (specification §11.7.3); trusted fingerprints only.
+pub const ALPN_FILE: &[u8] = b"openlink-file/1";
 /// TLS handshake limit (specification §6.3). It bounds only the handshake.
 pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 /// TCP connect limit per address (specification §6.3).
@@ -49,6 +51,8 @@ pub enum ConnKind {
     Trusted,
     /// `openlink-pair/1` while the pairing window is open.
     Pairing,
+    /// `openlink-file/1` and the fingerprint is trusted: one file-transfer data stream.
+    File,
 }
 
 /// The PC's admission policy, consulted by the certificate verifier during every handshake.
@@ -118,7 +122,7 @@ impl ClientCertVerifier for PinnedClientVerifier {
         // Names, validity and extensions are ignored by design (specification §7).
         let fingerprint = single_certificate(end_entity, intermediates)?;
         let admitted = match self.kind {
-            ConnKind::Trusted => self.policy.is_trusted(&fingerprint),
+            ConnKind::Trusted | ConnKind::File => self.policy.is_trusted(&fingerprint),
             ConnKind::Pairing => self.policy.pairing_open(),
         };
         if admitted {
@@ -250,6 +254,7 @@ fn server_config(
     config.alpn_protocols = vec![match kind {
         ConnKind::Trusted => ALPN_TRUSTED.to_vec(),
         ConnKind::Pairing => ALPN_PAIRING.to_vec(),
+        ConnKind::File => ALPN_FILE.to_vec(),
     }];
     // Every connection performs full certificate authentication (specification §2.1).
     config.send_tls13_tickets = 0;
@@ -280,6 +285,7 @@ pub enum AcceptError {
 pub struct ServerTls {
     trusted: Arc<ServerConfig>,
     pairing: Arc<ServerConfig>,
+    file: Arc<ServerConfig>,
     handshake_timeout: Duration,
 }
 
@@ -294,7 +300,8 @@ impl ServerTls {
     pub fn new(identity: &Identity, policy: Arc<dyn TrustPolicy>) -> Result<Self, Error> {
         Ok(Self {
             trusted: server_config(identity, Arc::clone(&policy), ConnKind::Trusted)?,
-            pairing: server_config(identity, policy, ConnKind::Pairing)?,
+            pairing: server_config(identity, Arc::clone(&policy), ConnKind::Pairing)?,
+            file: server_config(identity, policy, ConnKind::File)?,
             handshake_timeout: HANDSHAKE_TIMEOUT,
         })
     }
@@ -317,12 +324,16 @@ impl ServerTls {
                 tokio_rustls::LazyConfigAcceptor::new(rustls::server::Acceptor::default(), tcp)
                     .await
                     .map_err(AcceptError::Handshake)?;
-            let wants_pairing = start
-                .client_hello()
-                .alpn()
-                .is_some_and(|mut offered| offered.any(|p| p == ALPN_PAIRING));
-            let (config, kind, alpn) = if wants_pairing {
+            let offers = |wanted: &[u8]| {
+                start
+                    .client_hello()
+                    .alpn()
+                    .is_some_and(|mut offered| offered.any(|p| p == wanted))
+            };
+            let (config, kind, alpn) = if offers(ALPN_PAIRING) {
                 (Arc::clone(&self.pairing), ConnKind::Pairing, ALPN_PAIRING)
+            } else if offers(ALPN_FILE) {
+                (Arc::clone(&self.file), ConnKind::File, ALPN_FILE)
             } else {
                 (Arc::clone(&self.trusted), ConnKind::Trusted, ALPN_TRUSTED)
             };

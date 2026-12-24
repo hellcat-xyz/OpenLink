@@ -31,6 +31,22 @@ use crate::trust::{TrustFile, TrustPersistence};
 pub use features_view::{DeviceFeatures, FeaturesSnapshot, NotificationView};
 pub use state::Decision;
 
+pub use crate::files::book::{
+    Direction as TransferDirection, FileView, TransferStatus, TransferView,
+};
+
+/// File transfers of every device and the download folder, published on change and at most
+/// four times a second while bytes flow.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct FilesSnapshot {
+    /// Increases with every published change.
+    pub revision: u64,
+    /// Transfers of all devices, newest first.
+    pub transfers: Vec<TransferView>,
+    /// Folder for received files.
+    pub download_dir: Option<PathBuf>,
+}
+
 use crate::features::DevicePermissions;
 use crate::features::clipboard::HistoryConfig;
 use crate::protocol::ClipOrigin;
@@ -521,6 +537,43 @@ impl Engine {
     /// Applies clipboard history preferences; disabling history clears it.
     pub fn configure_clipboard_history(&self, config: HistoryConfig) {
         self.inner.configure_history(config);
+    }
+
+    // ----- Files (specification §11.7) -----
+
+    /// File transfers, published on change.
+    pub fn subscribe_files(&self) -> watch::Receiver<FilesSnapshot> {
+        self.inner.files_tx.subscribe()
+    }
+
+    /// Offers local files to a device. Returns the transfer id.
+    pub fn send_files(&self, id: &str, paths: &[PathBuf]) -> Result<String, CommandError> {
+        self.inner.send_files(id, paths)
+    }
+
+    /// Accepts (into the download folder) or declines an incoming offer.
+    pub fn respond_file_offer(&self, transfer: &str, accept: bool) -> Result<(), CommandError> {
+        self.inner.respond_file_offer(transfer, accept)
+    }
+
+    /// Cancels a transfer.
+    pub fn cancel_file_transfer(&self, transfer: &str) -> Result<(), CommandError> {
+        self.inner.cancel_file_transfer(transfer)
+    }
+
+    /// Removes finished transfers from the list.
+    pub fn clear_file_transfers(&self) {
+        self.inner.clear_file_transfers();
+    }
+
+    /// Sets the folder for received files.
+    pub fn set_download_dir(&self, dir: PathBuf) {
+        self.inner.set_download_dir(dir);
+    }
+
+    /// The local path of file `index` of a transfer: a verified received file or a sent source.
+    pub fn transfer_path(&self, transfer: &str, index: usize) -> Option<PathBuf> {
+        self.inner.transfer_path(transfer, index)
     }
 
     /// Closes every session gracefully, withdraws the mDNS record and retries unsaved trust

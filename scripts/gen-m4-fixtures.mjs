@@ -1,8 +1,9 @@
-// Generates the M4 conformance fixtures (feature_state, notification_*, clipboard_*) in
+// Generates the M4 conformance fixtures (feature_state, notification_*, clipboard_*, file_*) in
 // protocol/fixtures/v1. Run from the repository root:  node scripts/gen-m4-fixtures.mjs
 // The output files are committed; rerun only when the specification changes. Test payloads are
 // synthetic and contain no real notification or clipboard data.
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { deflateSync, crc32 } from "node:zlib";
 
 const root = "protocol/fixtures/v1";
@@ -55,18 +56,23 @@ const state = {
   clipboard_send: true,
   clipboard_receive: true,
 };
-valid("feature_state_phone", "feature_state from a phone with notification access", {
-  type: "feature_state", id: 7, body: { ...state, notification_access: "granted" },
-});
-valid("feature_state_pc", "feature_state from a PC: no notification_access field", {
-  type: "feature_state", id: 7, body: { ...state, notifications_send: false, notifications_receive: true },
-});
+// files_send and files_receive (M4.3) are optional on the wire, absent means false, and
+// encoders always emit them.
+const noFiles = { files_send: false, files_receive: false };
+const fs1 = (body) => ({ type: "feature_state", id: 7, body });
+valid("feature_state_phone", "feature_state from a phone with notification access; no file flags (absent = false)", null,
+  JSON.stringify(fs1({ ...state, notification_access: "granted" })), fs1({ ...state, ...noFiles, notification_access: "granted" }));
+valid("feature_state_pc", "feature_state from a PC: no notification_access field", null,
+  JSON.stringify(fs1({ ...state, notifications_send: false, notifications_receive: true })),
+  fs1({ ...state, ...noFiles, notifications_send: false, notifications_receive: true }));
+valid("feature_state_files", "feature_state with file flags", fs1({ ...state, files_send: true, files_receive: false }));
+invalid("feature_state_files_not_boolean", "File flags are JSON booleans when present", fs1({ ...state, files_send: 1 }));
 valid(
   "feature_state_unknown_access_and_field",
   "Unknown notification_access decodes as unknown; unknown fields (future features) are ignored",
   null,
   JSON.stringify({ type: "feature_state", id: 7, body: { ...state, notification_access: "restricted_by_oem", screen_send: true } }),
-  { type: "feature_state", id: 7, body: { ...state, notification_access: "unknown" } },
+  { type: "feature_state", id: 7, body: { ...state, ...noFiles, notification_access: "unknown" } },
 );
 invalid("feature_state_missing_flag", "Every flag is required", { type: "feature_state", id: 7, body: { ...state, clipboard_receive: undefined } });
 invalid("feature_state_flag_not_boolean", "Flags are JSON booleans", { type: "feature_state", id: 7, body: { ...state, clipboard_send: "true" } });
@@ -200,5 +206,56 @@ invalid("clipboard_text_sensitive_missing", "sensitive is required", clip({ sens
 invalid("clipboard_text_seq_negative", "seq is positive", clip({ seq: -1 }));
 invalid("clipboard_ack_missing_status", "status is required", { type: "clipboard_ack", id: 7, body: { transfer: "x" } });
 invalid("clipboard_text_body_not_object", "Body must be an object", { type: "clipboard_text", id: 7, body: "hello" });
+
+// ---------- files (M4.3) ----------
+const T = Buffer.from([...Array(16).keys()]).toString("base64url"); // AAECAwQFBgcICQoLDA0ODw
+const K = Buffer.alloc(16, 0xab).toString("base64url");
+const offer = (body) => ({ type: "file_offer", id: 7, body: { transfer: T, files: [{ name: "Grüße 🎉.pdf", size: 12345 }, { name: "empty.txt", size: 0 }], ...body } });
+valid("file_offer_phone", "Phone offer: two files, no token", offer({}));
+valid("file_offer_pc_token", "PC offer with the data-connection token", offer({ token: K }));
+valid("file_offer_max_size", "One file of 2^53-1 bytes", offer({ files: [{ name: "big.bin", size: 9007199254740991 }] }));
+valid("file_offer_hostile_name", "Names are untrusted text; receivers sanitize them before use", offer({ files: [{ name: "../..\\CON:evil.exe", size: 1 }] }));
+valid("file_offer_unknown_fields", "Unknown fields in the body and in file objects are ignored", null,
+  JSON.stringify(offer({ files: [{ name: "a.txt", size: 1, mime: "text/plain" }], compression: "zstd" })),
+  offer({ files: [{ name: "a.txt", size: 1 }] }));
+invalid("file_offer_no_files", "At least one file", offer({ files: [] }));
+invalid("file_offer_65_files", "At most 64 files", offer({ files: Array.from({ length: 65 }, (_, i) => ({ name: `f${i}`, size: 1 })) }));
+invalid("file_offer_name_empty", "Names are 1-255 bytes", offer({ files: [{ name: "", size: 1 }] }));
+invalid("file_offer_name_256_bytes", "Names are 1-255 bytes", offer({ files: [{ name: "é".repeat(128), size: 1 }] }));
+invalid("file_offer_size_negative", "Sizes are non-negative integers", offer({ files: [{ name: "a", size: -1 }] }));
+invalid("file_offer_size_fraction", "Sizes are integers", offer({ files: [{ name: "a", size: 1.5 }] }));
+invalid("file_offer_size_2_53", "Sizes are at most 2^53-1", "{\"type\":\"file_offer\",\"id\":7,\"body\":{\"transfer\":\"" + T + "\",\"files\":[{\"name\":\"a\",\"size\":9007199254740992}]}}");
+invalid("file_offer_total_overflow", "The sum of sizes is at most 2^53-1", offer({ files: [{ name: "a", size: 9007199254740991 }, { name: "b", size: 1 }] }));
+invalid("file_offer_transfer_short", "Transfer ids are 16 bytes in 22 base64url characters", offer({ transfer: T.slice(0, 21) }));
+invalid("file_offer_transfer_padded", "No padding", offer({ transfer: T + "==" }));
+invalid("file_offer_transfer_noncanonical", "Non-zero trailing bits are not canonical", offer({ transfer: T.slice(0, 21) + "x" }));
+invalid("file_offer_token_bad", "Tokens are 16 bytes in 22 base64url characters", offer({ token: "abc" }));
+invalid("file_offer_files_not_array", "files is an array", offer({ files: { name: "a", size: 1 } }));
+valid("file_response_accepted", "PC accepts a phone offer and issues the token", { type: "file_response", id: 7, body: { transfer: T, accepted: true, token: K } });
+valid("file_response_rejected", "Declined", { type: "file_response", id: 7, body: { transfer: T, accepted: false, reason: "declined" } });
+valid("file_response_unknown_reason", "Unknown reasons decode as other", null,
+  JSON.stringify({ type: "file_response", id: 7, body: { transfer: T, accepted: false, reason: "on_vacation" } }),
+  { type: "file_response", id: 7, body: { transfer: T, accepted: false, reason: "other" } });
+invalid("file_response_missing_accepted", "accepted is required", { type: "file_response", id: 7, body: { transfer: T } });
+valid("file_cancel", "Integrity failure", { type: "file_cancel", id: 7, body: { transfer: T, reason: "integrity" } });
+valid("file_cancel_unknown_reason", "Unknown reasons decode as failed", null,
+  JSON.stringify({ type: "file_cancel", id: 7, body: { transfer: T, reason: "solar_flare" } }),
+  { type: "file_cancel", id: 7, body: { transfer: T, reason: "failed" } });
+invalid("file_cancel_missing_reason", "reason is required", { type: "file_cancel", id: 7, body: { transfer: T } });
+
+// Data-connection stream (specification §11.7.3): header, then per file the bytes and SHA-256.
+mkdirSync(`${root}/files`, { recursive: true });
+const contents = [Buffer.from("OpenLink synthetic file\n", "utf8"), Buffer.alloc(0), Buffer.from([0, 1, 2, 255])];
+const header = Buffer.concat([Buffer.from("OLF1", "ascii"), Buffer.from(T, "base64url"), Buffer.from(K, "base64url")]);
+const body = Buffer.concat(contents.flatMap((c) => [c, createHash("sha256").update(c).digest()]));
+writeFileSync(`${root}/files/stream_three_files.json`, JSON.stringify({
+  note: "Phone header, then three files (one empty) each followed by its SHA-256; the receiver answers 00 after verifying",
+  transfer: T,
+  token: K,
+  header_hex: header.toString("hex"),
+  files_hex: contents.map((c) => c.toString("hex")),
+  stream_hex: body.toString("hex"),
+  ack_hex: "00",
+}, null, 2) + "\n");
 
 console.log("M4 fixtures written");

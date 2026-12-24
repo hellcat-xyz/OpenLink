@@ -21,6 +21,10 @@ const MAX_HANDSHAKING: usize = 8;
 const MAX_TOTAL: usize = 16;
 /// Pairing-only connections, counted separately.
 const MAX_PAIRING: usize = 4;
+/// File-transfer data connections, counted separately (specification §11.7.3).
+const MAX_FILE: usize = 8;
+/// Interval of file-transfer deadlines and progress publication (4 Hz keeps the UI cheap).
+const FILES_TICK: Duration = Duration::from_millis(250);
 /// How often LAN addresses are re-read for the UI and QR codes.
 const ADDRESS_REFRESH: Duration = Duration::from_secs(30);
 /// Interval of feature timeouts and expiry.
@@ -51,6 +55,7 @@ struct Counters {
     total: Arc<AtomicUsize>,
     handshaking: Arc<AtomicUsize>,
     pairing: Arc<AtomicUsize>,
+    file: Arc<AtomicUsize>,
 }
 
 /// Starts the accept loop and, when listening succeeded, the mDNS advertiser.
@@ -112,11 +117,14 @@ pub(super) fn start(
         // second under the state lock; nothing is sent unless something is due.
         let mut features = tokio::time::interval(FEATURE_TICK);
         features.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut files = tokio::time::interval(FILES_TICK);
+        files.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tokio::select! {
                 () = shared.cancel.cancelled() => break,
                 _ = refresh.tick() => shared.refresh_addresses(),
                 _ = features.tick() => shared.feature_tick(),
+                _ = files.tick() => shared.files_tick(),
                 accepted = listener.accept() => match accepted {
                     Ok((tcp, peer)) => {
                         let Some(total) = Slot::try_take(&counters.total, MAX_TOTAL) else {
@@ -130,8 +138,9 @@ pub(super) fn start(
                         let _ = tcp.set_nodelay(true);
                         let shared = Arc::clone(&shared);
                         let pairing = Arc::clone(&counters.pairing);
+                        let file = Arc::clone(&counters.file);
                         tracker.spawn(async move {
-                            handle(shared, tcp, peer, pairing, handshaking).await;
+                            handle(shared, tcp, peer, pairing, file, handshaking).await;
                             drop(total);
                         });
                     }
@@ -156,6 +165,7 @@ async fn handle(
     tcp: TcpStream,
     peer: SocketAddr,
     pairing: Arc<AtomicUsize>,
+    file: Arc<AtomicUsize>,
     handshaking: Slot,
 ) {
     let accepted = tokio::select! {
@@ -179,6 +189,13 @@ async fn handle(
             super::pairing::serve(shared, stream, fingerprint).await;
         }
         ConnKind::Trusted => serve_trusted(shared, stream, fingerprint, peer, handshaking).await,
+        ConnKind::File => {
+            drop(handshaking);
+            let Some(_file) = Slot::try_take(&file, MAX_FILE) else {
+                return;
+            };
+            super::state::file_ops::serve_data(shared, stream, fingerprint).await;
+        }
     }
 }
 

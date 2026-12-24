@@ -12,6 +12,8 @@
       "dismiss_receive": true,
       "clipboard_send": true,
       "clipboard_receive": true,
+      "files_send": false,
+      "files_receive": false,
       "notification_access": "unknown"
     }
   }

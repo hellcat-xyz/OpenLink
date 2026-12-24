@@ -1,0 +1,13 @@
+{
+  "note": "Phone header, then three files (one empty) each followed by its SHA-256; the receiver answers 00 after verifying",
+  "transfer": "AAECAwQFBgcICQoLDA0ODw",
+  "token": "q6urq6urq6urq6urq6urqw",
+  "header_hex": "4f4c4631000102030405060708090a0b0c0d0e0fabababababababababababababababab",
+  "files_hex": [
+    "4f70656e4c696e6b2073796e7468657469632066696c650a",
+    "",
+    "000102ff"
+  ],
+  "stream_hex": "4f70656e4c696e6b2073796e7468657469632066696c650af4e46940b74f51deda52b4059af4c0112324259089d422d9082008b2c70f89e0e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855000102ff3d1f57c984978ef98a18378c8166c1cb8ede02c03eeb6aee7e2f121dfeee3e56",
+  "ack_hex": "00"
+}

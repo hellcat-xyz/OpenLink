@@ -6,7 +6,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::protocol::{CAP_CLIPBOARD, CAP_FEATURES, CAP_NOTIFICATIONS, Capabilities, FeatureState};
+use crate::protocol::{
+    CAP_CLIPBOARD, CAP_FEATURES, CAP_FILES, CAP_NOTIFICATIONS, Capabilities, FeatureState,
+};
 
 /// What the user allowed for one paired device on this PC. Stored in the trust store; every
 /// field defaults to `false`, so devices paired before M4 (whose entries lack the field) and
@@ -24,6 +26,10 @@ pub struct DevicePermissions {
     pub clipboard_send: bool,
     /// Send local copies to the phone automatically (at most one device).
     pub clipboard_auto_send: bool,
+    /// Accept file offers from the device (each offer still needs the user's approval).
+    pub files_receive: bool,
+    /// Allow sending files to the device.
+    pub files_send: bool,
 }
 
 impl DevicePermissions {
@@ -44,6 +50,8 @@ impl DevicePermissions {
             || (self.clipboard_receive && !next.clipboard_receive)
             || (self.clipboard_send && !next.clipboard_send)
             || (self.clipboard_auto_send && !next.clipboard_auto_send)
+            || (self.files_receive && !next.files_receive)
+            || (self.files_send && !next.files_send)
     }
 
     /// This PC's `feature_state` for the device.
@@ -56,6 +64,8 @@ impl DevicePermissions {
             dismiss_receive: false,
             clipboard_send: p.clipboard_send,
             clipboard_receive: p.clipboard_receive,
+            files_send: p.files_send,
+            files_receive: p.files_receive,
             notification_access: None,
         }
     }
@@ -70,6 +80,8 @@ pub struct PeerSupport {
     pub notifications: bool,
     /// `clipboard`.
     pub clipboard: bool,
+    /// `files`.
+    pub files: bool,
 }
 
 impl PeerSupport {
@@ -81,6 +93,7 @@ impl PeerSupport {
             // Without `features` there is no authorization exchange, so a peer cannot opt in.
             notifications: features && capabilities.contains(CAP_NOTIFICATIONS),
             clipboard: features && capabilities.contains(CAP_CLIPBOARD),
+            files: features && capabilities.contains(CAP_FILES),
         }
     }
 }
@@ -96,6 +109,10 @@ pub struct Effective {
     pub clipboard_to_peer: bool,
     /// The phone may send clipboard text and this PC accepts it.
     pub clipboard_from_peer: bool,
+    /// This PC may offer files and the phone accepts offers.
+    pub files_to_peer: bool,
+    /// The phone may offer files and this PC accepts offers.
+    pub files_from_peer: bool,
 }
 
 impl Effective {
@@ -114,6 +131,8 @@ impl Effective {
             clipboard_from_peer: support.clipboard
                 && local.clipboard_receive
                 && peer.clipboard_send,
+            files_to_peer: support.files && local.files_send && peer.files_receive,
+            files_from_peer: support.files && local.files_receive && peer.files_send,
         }
     }
 }
@@ -142,6 +161,8 @@ mod tests {
             dismiss_receive: true,
             clipboard_send: true,
             clipboard_receive: true,
+            files_send: true,
+            files_receive: true,
             notification_access: None,
         }
     }
@@ -149,7 +170,7 @@ mod tests {
     #[test]
     fn defaults_allow_nothing() {
         let local = DevicePermissions::default();
-        let support = PeerSupport::of(&caps(&["features", "notifications", "clipboard"]));
+        let support = PeerSupport::of(&caps(&["features", "notifications", "clipboard", "files"]));
         assert_eq!(
             Effective::of(local, support, Some(everything())),
             Effective::default()
@@ -165,11 +186,13 @@ mod tests {
             clipboard_receive: true,
             clipboard_send: true,
             clipboard_auto_send: true,
+            files_receive: true,
+            files_send: true,
         };
-        let support = PeerSupport::of(&caps(&["features", "notifications", "clipboard"]));
+        let support = PeerSupport::of(&caps(&["features", "notifications", "clipboard", "files"]));
         let full = Effective::of(all, support, Some(everything()));
         assert!(full.notifications && full.dismiss && full.clipboard_to_peer);
-        assert!(full.clipboard_from_peer);
+        assert!(full.clipboard_from_peer && full.files_to_peer && full.files_from_peer);
         // Peer state not received yet.
         assert_eq!(Effective::of(all, support, None), Effective::default());
         // Peer did not opt in to dismissal.

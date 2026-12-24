@@ -1,0 +1,18 @@
+{
+  "note": "Names are untrusted text; receivers sanitize them before use",
+  "state": "established",
+  "payload": "{\"type\":\"file_offer\",\"id\":7,\"body\":{\"transfer\":\"AAECAwQFBgcICQoLDA0ODw\",\"files\":[{\"name\":\"../..\\\\CON:evil.exe\",\"size\":1}]}}",
+  "canonical": {
+    "type": "file_offer",
+    "id": 7,
+    "body": {
+      "transfer": "AAECAwQFBgcICQoLDA0ODw",
+      "files": [
+        {
+          "name": "../..\\CON:evil.exe",
+          "size": 1
+        }
+      ]
+    }
+  }
+}

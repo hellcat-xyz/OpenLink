@@ -217,6 +217,8 @@ fn phone_state(notifications: bool, dismiss: bool, clip_send: bool, clip_receive
         dismiss_receive: dismiss,
         clipboard_send: clip_send,
         clipboard_receive: clip_receive,
+        files_send: false,
+        files_receive: false,
         notification_access: Some(NotificationAccess::Granted),
     })
 }
@@ -292,6 +294,8 @@ const ALL: DevicePermissions = DevicePermissions {
     clipboard_receive: true,
     clipboard_send: true,
     clipboard_auto_send: false,
+    files_receive: false,
+    files_send: false,
 };
 
 async fn setup() -> R<(Pc, Identity, SessionHandle, String)> {

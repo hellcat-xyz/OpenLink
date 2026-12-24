@@ -1,0 +1,10 @@
+{
+  "note": "accepted is required",
+  "state": "established",
+  "payload": "{\"type\":\"file_response\",\"id\":7,\"body\":{\"transfer\":\"AAECAwQFBgcICQoLDA0ODw\"}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

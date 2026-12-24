@@ -1,0 +1,13 @@
+{
+  "note": "Integrity failure",
+  "state": "established",
+  "payload": "{\"type\":\"file_cancel\",\"id\":7,\"body\":{\"transfer\":\"AAECAwQFBgcICQoLDA0ODw\",\"reason\":\"integrity\"}}",
+  "canonical": {
+    "type": "file_cancel",
+    "id": 7,
+    "body": {
+      "transfer": "AAECAwQFBgcICQoLDA0ODw",
+      "reason": "integrity"
+    }
+  }
+}

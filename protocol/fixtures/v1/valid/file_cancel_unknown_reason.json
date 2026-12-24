@@ -1,0 +1,13 @@
+{
+  "note": "Unknown reasons decode as failed",
+  "state": "established",
+  "payload": "{\"type\":\"file_cancel\",\"id\":7,\"body\":{\"transfer\":\"AAECAwQFBgcICQoLDA0ODw\",\"reason\":\"solar_flare\"}}",
+  "canonical": {
+    "type": "file_cancel",
+    "id": 7,
+    "body": {
+      "transfer": "AAECAwQFBgcICQoLDA0ODw",
+      "reason": "failed"
+    }
+  }
+}

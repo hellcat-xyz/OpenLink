@@ -15,6 +15,7 @@
 pub mod discovery;
 pub mod engine;
 pub mod features;
+pub mod files;
 pub mod identity;
 pub mod pairing;
 pub mod protocol;

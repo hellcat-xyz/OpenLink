@@ -48,6 +48,8 @@ fn feature_state(state: &FeatureState) -> Value {
     body.insert("dismiss_receive".into(), state.dismiss_receive.into());
     body.insert("clipboard_send".into(), state.clipboard_send.into());
     body.insert("clipboard_receive".into(), state.clipboard_receive.into());
+    body.insert("files_send".into(), state.files_send.into());
+    body.insert("files_receive".into(), state.files_receive.into());
     if let Some(access) = state.notification_access {
         body.insert("notification_access".into(), access.as_str().into());
     }
