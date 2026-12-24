@@ -11,11 +11,13 @@ import io.github.hellcatxyz.openlink.core.protocol.isKey16
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
 import java.security.MessageDigest
+import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -25,6 +27,7 @@ import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -159,6 +162,121 @@ class FileStreamTest {
         FileStream.send(ByteArrayInputStream(byteArrayOf(0)), out, files.map(::source), Progress(), { false })
         assertArrayEquals(hex(fixture["stream_hex"]!!.jsonPrimitive.content), out.toByteArray())
         assertArrayEquals(MessageDigest.getInstance("SHA-256").digest(files[0]), out.toByteArray().copyOfRange(files[0].size, files[0].size + 32))
+    }
+
+    private fun liveWorkers() = Thread.getAllStackTraces().keys.filter { it.isAlive && it.name.startsWith("openlink-file-") }
+
+    private fun <T> within(seconds: Long, body: () -> T): T =
+        assertTimeoutPreemptively(Duration.ofSeconds(seconds), org.junit.jupiter.api.function.ThrowingSupplier { body() })
+
+    /** Begin/End for empty files need no buffers, so they can saturate the chunk queue. */
+    private fun emptyFilesStream(n: Int): ByteArray {
+        val digest = MessageDigest.getInstance("SHA-256").digest(ByteArray(0))
+        return ByteArray(0).let { var s = it; repeat(n) { s += digest }; s }
+    }
+
+    @Test
+    fun `storage failure with a saturated queue ends the receive`() {
+        val sink = object : StreamSink {
+            override fun open(index: Int): OutputStream = throw IOException("storage unavailable")
+            override fun commit(index: Int) = error("must not commit")
+            override fun discard(index: Int) = Unit
+        }
+        val ack = ByteArrayOutputStream()
+        val e = within(10) {
+            assertThrows(FileStreamException::class.java) {
+                FileStream.receive(ByteArrayInputStream(emptyFilesStream(200)), ack, List(200) { 0L }, sink, Progress(), { false })
+            }
+        }
+        assertEquals(FileCancelReason.FAILED, e.reason)
+        assertEquals(0, ack.size())
+        assertTrue(liveWorkers().isEmpty())
+    }
+
+    @Test
+    fun `reader failure behind a full queue is reported, not lost`() {
+        val failing = object : StreamSource {
+            override val size = 10L
+            override fun open(): InputStream = throw IOException("provider gone")
+        }
+        // A slow connection keeps the queue full when the reader fails.
+        val slow = object : OutputStream() {
+            override fun write(b: Int) = Thread.sleep(20)
+            override fun write(b: ByteArray, off: Int, len: Int) = Thread.sleep(20)
+        }
+        val sources = List(30) { source(ByteArray(0)) } + failing
+        val e = within(10) {
+            assertThrows(FileStreamException::class.java) {
+                FileStream.send(ByteArrayInputStream(byteArrayOf(0)), slow, sources, Progress(), { false })
+            }
+        }
+        assertEquals(FileCancelReason.FAILED, e.reason)
+        assertTrue(liveWorkers().isEmpty())
+    }
+
+    @Test
+    fun `cancellation after a commit keeps that file and discards the rest`() {
+        val cancelled = AtomicBoolean(false)
+        val files = listOf(pattern(1000, 1), pattern(2000, 2), pattern(3000, 3))
+        val sha = MessageDigest.getInstance("SHA-256")
+        val stream = files.fold(ByteArray(0)) { acc, f -> acc + f + sha.digest(f) }
+        val sink = object : StreamSink {
+            val inner = MemorySink(3)
+            override fun open(index: Int) = inner.open(index)
+            override fun commit(index: Int) {
+                inner.commit(index)
+                // Cancellation arrives right after file 0 was delivered.
+                cancelled.set(true)
+            }
+            override fun discard(index: Int) = inner.discard(index)
+        }
+        val ack = ByteArrayOutputStream()
+        val e = within(10) {
+            assertThrows(FileStreamException::class.java) {
+                FileStream.receive(ByteArrayInputStream(stream), ack, files.map { it.size.toLong() }, sink, Progress(), { cancelled.get() })
+            }
+        }
+        assertEquals(FileCancelReason.CANCELLED, e.reason)
+        assertArrayEquals(files[0], sink.inner.committed[0])
+        assertEquals(null, sink.inner.committed[1])
+        assertEquals(null, sink.inner.committed[2])
+        assertEquals(0, ack.size(), "no confirmation after cancellation")
+        assertTrue(liveWorkers().isEmpty())
+    }
+
+    @Test
+    fun `cancellation during a blocked receive ends promptly and stops the writer`() {
+        val cancelled = AtomicBoolean(false)
+        // The writer blocks in storage until interrupted, so the queue fills behind it.
+        val sink = object : StreamSink {
+            override fun open(index: Int): OutputStream = object : OutputStream() {
+                override fun write(b: Int) = Thread.sleep(60_000)
+                override fun write(b: ByteArray, off: Int, len: Int) = Thread.sleep(60_000)
+            }
+            override fun commit(index: Int) = error("must not commit")
+            override fun discard(index: Int) = Unit
+        }
+        val size = 16L * FileStream.CHUNK
+        val input = ByteArrayInputStream(pattern(size.toInt(), 1))
+        val canceller = Thread { Thread.sleep(300); cancelled.set(true) }.apply { start() }
+        val e = within(10) {
+            assertThrows(FileStreamException::class.java) {
+                FileStream.receive(input, ByteArrayOutputStream(), listOf(size), sink, Progress(), { cancelled.get() })
+            }
+        }
+        canceller.join()
+        assertEquals(FileCancelReason.CANCELLED, e.reason)
+        assertTrue(liveWorkers().isEmpty())
+    }
+
+    @Test
+    fun `many small and empty files stream without stalling`() {
+        val files = List(150) { if (it % 3 == 0) ByteArray(0) else pattern(it * 7, it) }
+        val (sent, received) = within(30) { run(files) }
+        assertEquals(null, sent)
+        assertEquals(null, received.first)
+        files.forEachIndexed { i, f -> assertArrayEquals(f, received.second.committed[i]) }
+        assertTrue(liveWorkers().isEmpty())
     }
 
     @Test

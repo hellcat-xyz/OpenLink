@@ -351,25 +351,25 @@ impl Drop for Partial {
     }
 }
 
-/// Moves `temp` to the first free name in `dir` without ever replacing an existing file.
-/// A hard link fails atomically when the target exists; file systems without hard links
-/// (FAT32, exFAT) fall back to a rename after an existence check.
+/// Moves `temp` to the first free name in `dir` without ever replacing an existing entry.
+///
+/// Each attempt is one atomic no-replace move (`MoveFileExW` without
+/// `MOVEFILE_REPLACE_EXISTING` on Windows, `renameat2(RENAME_NOREPLACE)` on Linux), so a file,
+/// directory, symbolic link or junction occupying a candidate name, including one created
+/// concurrently, is neither replaced nor followed. There is no check-then-rename fallback: if
+/// the file system cannot do the move, finalization fails and the caller deletes the partial file.
 pub fn finalize(dir: &Path, name: &str, temp: &Path) -> std::io::Result<PathBuf> {
     for candidate in names::candidates(name) {
         let target = dir.join(&candidate);
-        match std::fs::hard_link(temp, &target) {
-            Ok(()) => {
-                let _ = std::fs::remove_file(temp);
-                return Ok(target);
-            }
+        match atomicwrites::move_atomic(temp, &target) {
+            Ok(()) => return Ok(target),
             Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
-            Err(_) => {
-                if std::fs::symlink_metadata(&target).is_ok() {
-                    continue;
-                }
-                std::fs::rename(temp, &target)?;
-                return Ok(target);
-            }
+            // Windows reports ACCESS_DENIED when a directory holds the name. The check only
+            // selects the next name; nothing is ever moved over an existing entry.
+            Err(e)
+                if e.kind() == ErrorKind::PermissionDenied
+                    && std::fs::symlink_metadata(&target).is_ok() => {}
+            Err(e) => return Err(e),
         }
     }
     Err(std::io::Error::new(
@@ -404,11 +404,15 @@ fn begin(dir: &Path, tag: &str, index: usize, size: u64) -> Result<Partial, Stre
     Ok(partial)
 }
 
+/// Verifies and commits one file. Completion boundary: a file counts as delivered once it passes
+/// the cancellation check below and its no-replace move succeeds. Cancellation before that
+/// point deletes the partial file; a file committed before cancellation is kept and reported.
 fn finish(
     mut partial: Partial,
     expected: &[u8; DIGEST_LEN],
     dir: &Path,
     name: &str,
+    cancel: &CancellationToken,
 ) -> Result<PathBuf, StreamError> {
     let index = partial.index;
     let ctx = std::mem::replace(&mut partial.ctx, digest::Context::new(&digest::SHA256));
@@ -418,6 +422,9 @@ fn finish(
     }
     if let Some(file) = partial.file.take() {
         file.sync_all().map_err(|e| storage(index, e))?;
+    }
+    if cancel.is_cancelled() {
+        return Err(StreamError::Cancelled);
     }
     let path = finalize(dir, name, &partial.path).map_err(|e| storage(index, e))?;
     // Finalized: nothing to delete.
@@ -432,9 +439,14 @@ fn write_files(
     data: &mut mpsc::Receiver<WriteChunk>,
     free: &mpsc::Sender<Vec<u8>>,
     results: &mpsc::Sender<Result<PathBuf, StreamError>>,
+    cancel: &CancellationToken,
 ) -> Result<(), StreamError> {
     let mut current: Option<Partial> = None;
     while let Some(chunk) = data.blocking_recv() {
+        // Chunks still buffered when the transfer is cancelled are discarded, not written.
+        if cancel.is_cancelled() {
+            return Err(StreamError::Cancelled);
+        }
         match chunk {
             WriteChunk::Begin(index) => {
                 let size = targets.get(index).map_or(0, |t| t.size);
@@ -456,7 +468,8 @@ fn write_files(
                     .get(partial.index)
                     .map_or("file", |t| t.name.as_str())
                     .to_owned();
-                let path = finish(partial, &expected, dir, &name)?;
+                let path = finish(partial, &expected, dir, &name, cancel)?;
+                // Committed: always reported, even if cancellation arrives now.
                 if results.blocking_send(Ok(path)).is_err() {
                     return Err(StreamError::Cancelled);
                 }
@@ -487,6 +500,7 @@ where
     let (free_tx, mut free_rx) = buffers();
     let (result_tx, mut result_rx) = mpsc::channel(super::MAX_FILES_PER_TRANSFER + 1);
     let worker_targets = Arc::clone(&targets);
+    let worker_cancel = cancel.clone();
     let worker = tokio::task::spawn_blocking(move || {
         if let Err(error) = write_files(
             &dir,
@@ -495,6 +509,7 @@ where
             &mut data_rx,
             &free_tx,
             &result_tx,
+            &worker_cancel,
         ) {
             let _ = result_tx.blocking_send(Err(error));
         }
@@ -557,3 +572,7 @@ where
         Err(_) => Err(StreamError::Stalled),
     }
 }
+
+#[cfg(test)]
+#[path = "stream_tests.rs"]
+mod tests;

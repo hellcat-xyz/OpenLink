@@ -396,3 +396,53 @@ fn header_round_trip_and_bad_magic() {
     bad[0] = b'X';
     assert_eq!(stream::parse_header(&bad), None);
 }
+
+#[test]
+fn finalize_skips_names_held_by_files_and_directories() {
+    let dir = temp_dir("finalize-collide");
+    std::fs::write(dir.join("a.txt"), b"original").unwrap();
+    std::fs::create_dir(dir.join("a (1).txt")).unwrap();
+    let temp = dir.join(".openlink-t-0.part");
+    std::fs::write(&temp, b"new").unwrap();
+    let path = stream::finalize(&dir, "a.txt", &temp).unwrap();
+    assert_eq!(path, dir.join("a (2).txt"));
+    assert_eq!(std::fs::read(&path).unwrap(), b"new");
+    assert_eq!(std::fs::read(dir.join("a.txt")).unwrap(), b"original");
+    assert!(dir.join("a (1).txt").is_dir());
+    assert!(!temp.exists());
+}
+
+#[test]
+fn concurrent_finalization_never_overwrites() {
+    // Many workers finalize the same name at once; each must get its own file and the
+    // pre-existing file must survive. A check-then-rename would lose files here.
+    const N: usize = 16;
+    let dir = temp_dir("finalize-race");
+    std::fs::write(dir.join("same.bin"), b"original").unwrap();
+    let barrier = Arc::new(std::sync::Barrier::new(N));
+    let handles: Vec<_> = (0..N)
+        .map(|i| {
+            let (dir, barrier) = (dir.clone(), Arc::clone(&barrier));
+            std::thread::spawn(move || {
+                let temp = dir.join(format!(".openlink-r{i}-0.part"));
+                std::fs::write(&temp, format!("writer {i}")).unwrap();
+                barrier.wait();
+                stream::finalize(&dir, "same.bin", &temp).unwrap()
+            })
+        })
+        .collect();
+    let mut paths: Vec<PathBuf> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+    paths.sort();
+    paths.dedup();
+    assert_eq!(paths.len(), N);
+    assert_eq!(std::fs::read(dir.join("same.bin")).unwrap(), b"original");
+    let mut contents: Vec<String> = paths
+        .iter()
+        .map(|p| std::fs::read_to_string(p).unwrap())
+        .collect();
+    contents.sort();
+    let mut expected: Vec<String> = (0..N).map(|i| format!("writer {i}")).collect();
+    expected.sort();
+    assert_eq!(contents, expected);
+    assert!(partials(&dir).is_empty());
+}

@@ -379,7 +379,7 @@ class FileTransfers(private val context: Context) {
             synchronized(lock) {
                 if (!e.ui.phase.finished) {
                     if (failure == null) {
-                        val files = received?.let { sink -> e.ui.files.mapIndexed { i, f -> f.copy(uri = sink.uris[i]) } } ?: e.ui.files
+                        val files = received?.let { sink -> e.ui.files.mapIndexed { i, f -> f.copy(uri = sink.publishedUri(i)) } } ?: e.ui.files
                         e.ui = e.ui.copy(phase = Phase.COMPLETED, files = files, bytes = e.progress.bytes.get(), filesDone = e.ui.files.size, speedBps = 0, message = null)
                         releaseGrants(e.ui)
                     } else {
@@ -390,7 +390,7 @@ class FileTransfers(private val context: Context) {
                     }
                 } else {
                     // Already stopped: keep the files that were verified before the stop.
-                    received?.let { sink -> e.ui = e.ui.copy(files = e.ui.files.mapIndexed { i, f -> f.copy(uri = sink.uris[i]) }) }
+                    received?.let { sink -> e.ui = e.ui.copy(files = e.ui.files.mapIndexed { i, f -> f.copy(uri = sink.publishedUri(i)) }) }
                 }
             }
             publish()
@@ -416,12 +416,23 @@ class FileTransfers(private val context: Context) {
             return resolver.openOutputStream(uri, "w") ?: throw IOException("Downloads is not writable")
         }
 
+        /** Set only after MediaStore confirmed publication; read from the transfer job afterwards. */
+        private val published = java.util.concurrent.atomic.AtomicIntegerArray(files.size)
+
+        /** The URI of file [index] if it was verified and published, else null. */
+        fun publishedUri(index: Int): Uri? = if (published.get(index) == 1) uris[index] else null
+
         override fun commit(index: Int) {
-            val uri = uris[index] ?: return
-            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            val uri = uris[index] ?: throw IOException("file $index has no pending destination")
+            // update() returns the number of rows changed; anything but 1 means the file is still
+            // pending (invisible) or gone, so it is not delivered. The stream then discards it.
+            val rows = resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            if (rows != 1) throw IOException("Downloads did not publish file $index")
+            published.set(index, 1)
         }
 
         override fun discard(index: Int) {
+            if (published.get(index) == 1) return
             val uri = uris[index] ?: return
             runCatching { resolver.delete(uri, null, null) }
             uris[index] = null

@@ -65,9 +65,14 @@ public object FileStream {
         class Begin(val index: Int) : Chunk
         class Data(val buf: ByteArray, val len: Int) : Chunk
         class End(val digest: ByteArray) : Chunk
-        class Failed(val error: IOException) : Chunk
         data object Finish : Chunk
     }
+
+    /** Queue wait slice: every blocking queue operation re-checks cancellation and the peer thread. */
+    private const val POLL_MS = 200L
+
+    /** Longest wait for a worker thread to exit after it was interrupted. */
+    internal const val JOIN_MS: Long = 2_000L
 
     private fun buffers() = ArrayBlockingQueue<ByteArray>(BUFFERS).apply { repeat(BUFFERS) { add(ByteArray(CHUNK)) } }
 
@@ -89,6 +94,37 @@ public object FileStream {
         }
     }
 
+    private fun worker(name: String, body: () -> Unit): Thread = Thread(body, name).apply {
+        // A worker stuck in a non-interruptible provider call must not keep the process alive.
+        isDaemon = true
+        start()
+    }
+
+    /**
+     * Throws the terminal state of a transfer: cancellation, a failure recorded by the worker, or
+     * a worker that stopped without recording one. The failure is read after the liveness check,
+     * so a worker's last write is always visible (thread termination happens-before isAlive).
+     */
+    private fun ensureLive(isCancelled: () -> Boolean, failure: AtomicReference<IOException?>, peer: Thread) {
+        if (isCancelled()) throw cancelled()
+        failure.get()?.let { throw it }
+        if (!peer.isAlive) {
+            failure.get()?.let { throw it }
+            throw FileStreamException(FileCancelReason.FAILED, "the file worker stopped unexpectedly")
+        }
+    }
+
+    /** Interrupts [thread] and waits a bounded time; a stuck worker is abandoned (it is a daemon). */
+    private fun stopWorker(thread: Thread) {
+        thread.interrupt()
+        thread.join(JOIN_MS)
+    }
+
+    /** Records the first failure only; later ones are consequences. */
+    private fun fail(failure: AtomicReference<IOException?>, e: IOException) {
+        failure.compareAndSet(null, e)
+    }
+
     /**
      * Streams [sources] with their digests and waits for the receiver's confirmation. [beforeAck]
      * lets the caller lengthen the socket timeout while the receiver finalizes. Throws
@@ -104,13 +140,20 @@ public object FileStream {
     ) {
         val free = buffers()
         val data = ArrayBlockingQueue<Chunk>(BUFFERS + 2)
-        val reader = Thread({ readSources(sources, free, data) }, "openlink-file-read")
-        reader.start()
+        val failure = AtomicReference<IOException?>(null)
+        val reader = worker("openlink-file-read") { readSources(sources, free, data, failure, isCancelled) }
         try {
             var left = sources.size
             while (left > 0) {
                 if (isCancelled()) throw cancelled()
-                when (val chunk = data.poll(200, TimeUnit.MILLISECONDS) ?: continue) {
+                failure.get()?.let { throw it }
+                val chunk = data.poll(POLL_MS, TimeUnit.MILLISECONDS)
+                if (chunk == null) {
+                    // Nothing queued: either the reader is slow or it has ended.
+                    if (!reader.isAlive && data.isEmpty()) ensureLive(isCancelled, failure, reader)
+                    continue
+                }
+                when (chunk) {
                     is Chunk.Data -> {
                         output.write(chunk.buf, 0, chunk.len)
                         progress.bytes.addAndGet(chunk.len.toLong())
@@ -121,7 +164,6 @@ public object FileStream {
                         progress.filesDone.incrementAndGet()
                         left--
                     }
-                    is Chunk.Failed -> throw chunk.error
                     else -> Unit
                 }
             }
@@ -129,15 +171,23 @@ public object FileStream {
             beforeAck()
             val ack = input.read()
             if (ack != 0) throw FileStreamException(FileCancelReason.FAILED, "the receiver did not confirm the transfer")
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw cancelled()
         } catch (e: IOException) {
             throw mapIo(e)
         } finally {
-            reader.interrupt()
-            reader.join()
+            stopWorker(reader)
         }
     }
 
-    private fun readSources(sources: List<StreamSource>, free: ArrayBlockingQueue<ByteArray>, data: ArrayBlockingQueue<Chunk>) {
+    private fun readSources(
+        sources: List<StreamSource>,
+        free: ArrayBlockingQueue<ByteArray>,
+        data: ArrayBlockingQueue<Chunk>,
+        failure: AtomicReference<IOException?>,
+        isCancelled: () -> Boolean,
+    ) {
         try {
             sources.forEachIndexed { index, source ->
                 val digest = MessageDigest.getInstance("SHA-256")
@@ -145,6 +195,7 @@ public object FileStream {
                     source.open().use { stream ->
                         var remaining = source.size
                         while (remaining > 0) {
+                            if (isCancelled()) return
                             val buf = free.take()
                             val want = minOf(remaining, CHUNK.toLong()).toInt()
                             var filled = 0
@@ -170,15 +221,22 @@ public object FileStream {
                 data.put(Chunk.End(digest.digest()))
             }
         } catch (e: InterruptedException) {
-            // The transfer ended.
+            // The sender stopped; it owns the outcome.
         } catch (e: IOException) {
-            data.offer(Chunk.Failed(e))
+            // Recorded, never queued: a full queue cannot lose it.
+            fail(failure, e)
+        } catch (e: RuntimeException) {
+            fail(failure, FileStreamException(FileCancelReason.FAILED, "a file cannot be read", IOException(e)))
         }
     }
 
     /**
      * Receives files of [sizes] into [sink], verifying each file's length and SHA-256 before
      * [StreamSink.commit], then writes the confirmation byte. Unverified files are discarded.
+     *
+     * Completion boundary: a file is delivered once the writer has verified it, found the transfer
+     * not cancelled, and [StreamSink.commit] returned. Files committed before a later cancellation
+     * or failure stay committed; anything after that point is discarded.
      */
     public fun receive(
         input: InputStream,
@@ -191,41 +249,47 @@ public object FileStream {
         val free = buffers()
         val data = ArrayBlockingQueue<Chunk>(BUFFERS + 2)
         val failure = AtomicReference<IOException?>(null)
-        val writer = Thread({ writeFiles(sizes, sink, free, data, failure, progress) }, "openlink-file-write")
-        writer.start()
+        val writer = worker("openlink-file-write") { writeFiles(sizes, sink, free, data, failure, progress, isCancelled) }
+        // Never blocks indefinitely: a stopped writer or a cancellation ends the wait.
+        fun put(chunk: Chunk) {
+            while (!data.offer(chunk, POLL_MS, TimeUnit.MILLISECONDS)) ensureLive(isCancelled, failure, writer)
+        }
         var finished = false
         try {
             val digest = ByteArray(DIGEST_LEN)
             sizes.forEachIndexed { index, size ->
-                data.put(Chunk.Begin(index))
+                ensureLive(isCancelled, failure, writer)
+                put(Chunk.Begin(index))
                 var remaining = size
                 while (remaining > 0) {
-                    if (isCancelled()) throw cancelled()
-                    failure.get()?.let { throw it }
-                    val buf = free.poll(200, TimeUnit.MILLISECONDS) ?: continue
+                    ensureLive(isCancelled, failure, writer)
+                    val buf = free.poll(POLL_MS, TimeUnit.MILLISECONDS) ?: continue
                     val want = minOf(remaining, CHUNK.toLong()).toInt()
                     readFully(input, buf, want)
                     remaining -= want
                     progress.bytes.addAndGet(want.toLong())
-                    data.put(Chunk.Data(buf, want))
+                    put(Chunk.Data(buf, want))
                 }
                 readFully(input, digest, DIGEST_LEN)
-                data.put(Chunk.End(digest.copyOf()))
+                put(Chunk.End(digest.copyOf()))
             }
-            data.put(Chunk.Finish)
-            writer.join()
+            put(Chunk.Finish)
+            while (writer.isAlive) {
+                if (isCancelled()) throw cancelled()
+                writer.join(POLL_MS)
+            }
             finished = true
             failure.get()?.let { throw it }
             if (isCancelled()) throw cancelled()
             output.write(0)
             output.flush()
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw cancelled()
         } catch (e: IOException) {
             throw mapIo(e)
         } finally {
-            if (!finished) {
-                writer.interrupt()
-                writer.join()
-            }
+            if (!finished) stopWorker(writer)
         }
     }
 
@@ -236,6 +300,7 @@ public object FileStream {
         data: ArrayBlockingQueue<Chunk>,
         failure: AtomicReference<IOException?>,
         progress: Progress,
+        isCancelled: () -> Boolean,
     ) {
         var current = -1
         var out: OutputStream? = null
@@ -243,7 +308,10 @@ public object FileStream {
         var written = 0L
         try {
             while (true) {
-                when (val chunk = data.take()) {
+                val chunk = data.take()
+                // Chunks still queued when the transfer is cancelled are discarded, not written.
+                if (isCancelled()) throw cancelled()
+                when (chunk) {
                     is Chunk.Begin -> {
                         current = chunk.index
                         out = sink.open(chunk.index)
@@ -264,24 +332,28 @@ public object FileStream {
                         out = null
                         val ok = written == sizes[current] && MessageDigest.isEqual(md.digest(), chunk.digest)
                         if (!ok) throw FileStreamException(FileCancelReason.INTEGRITY, "file $current failed the SHA-256 check")
+                        if (isCancelled()) throw cancelled()
                         sink.commit(current)
                         progress.filesDone.incrementAndGet()
                         current = -1
                     }
                     Chunk.Finish -> return
-                    is Chunk.Failed -> return
                 }
             }
         } catch (e: InterruptedException) {
-            // Cancelled or failed on the network side.
+            fail(failure, cancelled())
         } catch (e: FileStreamException) {
-            failure.set(e)
+            fail(failure, e)
         } catch (e: IOException) {
             val noSpace = e.message?.contains("ENOSPC") == true || e.message?.contains("No space") == true
-            failure.set(
+            fail(
+                failure,
                 if (noSpace) FileStreamException(FileCancelReason.NO_SPACE, "not enough free space", e)
                 else FileStreamException(FileCancelReason.FAILED, "file $current cannot be written", e),
             )
+        } catch (e: RuntimeException) {
+            // Provider errors (SecurityException, IllegalStateException) end the transfer visibly.
+            fail(failure, FileStreamException(FileCancelReason.FAILED, "file $current cannot be written", IOException(e)))
         } finally {
             runCatching { out?.close() }
             if (current >= 0) runCatching { sink.discard(current) }
