@@ -45,6 +45,15 @@ Everything works on a local network without an internet connection.
 - **Notifications.** The phone's notifications appear on the PC with app icons, search and
   filters, and optionally as Windows notifications. Dismissing one on the PC can remove it from
   the phone.
+- **Notification replies** *(v0.2, in development)*. Answer a notification from the PC when the
+  app offers a plain-text reply action on the notification (Android's `RemoteInput`). The PC
+  shows "Reply submitted" when the app accepted the text; it cannot confirm delivery.
+- **Media controls** *(v0.2, in development)*. See what is playing on the phone (title, artist,
+  artwork, progress) and play, pause, skip or seek when the player supports it. Audio stays on
+  the phone.
+- **Ring phone** *(v0.2, in development)*. Ring the connected phone for up to 30 seconds from
+  Overview or Devices. Silent mode, Do Not Disturb and the ring volume are respected, so the
+  phone may stay quiet; the PC then says why.
 - **Text sharing in both directions.** Send the Windows clipboard or typed text to the phone,
   and share text from the phone to the PC. Optionally, every copy on Windows is sent to one phone
   automatically, and copies on the phone are sent while OpenLink is open on it.
@@ -53,8 +62,8 @@ Everything works on a local network without an internet connection.
   (for example FAT32's 4 GiB per-file limit) set the practical limit. The largest file tested
   so far is 1 GiB. Every incoming transfer needs your approval, and each file is kept only if
   its SHA-256 hash matches.
-- **Per-device permissions.** Notifications, clipboard and files start off for each new phone
-  and are allowed per direction, on the PC and on the phone.
+- **Per-device permissions.** Notifications, replies, media controls, ringing, clipboard and
+  files start off for each new phone and are allowed per device, on the PC and on the phone.
 - **Tray app.** Runs in the Windows notification area and releases its window while in the tray.
   Dark, light and system themes, a command palette (Ctrl+K) and keyboard shortcuts.
 
@@ -156,7 +165,11 @@ Measured on one test PC (Windows 11, Intel Core 5 210H, WebView2 159); details a
   Settings › Apps › OpenLink, tap ⋮ › Allow restricted settings, then turn on notification access.
 - Android hides one-time codes and similar sensitive notification content from apps like
   OpenLink. OpenLink does not try to work around this.
-- Replies to notifications are not implemented.
+- Replies work only for notifications that expose a plain-text reply action, and not for
+  private notifications while private previews are off, nor for actions that need the phone
+  unlocked. No app-specific integrations; compatibility with particular messaging apps is not
+  yet tested on real devices. Media controls need notification access. These v0.2 features are
+  not in the published 0.1.0-alpha.1 downloads.
 - Long-running background behavior on physical phones (Doze, OEM battery managers) is not fully
   verified yet.
 

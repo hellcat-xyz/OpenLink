@@ -74,6 +74,8 @@ class ExtFeaturesDeviceTest {
         }
         ContextCompat.registerReceiver(context, receiver, IntentFilter(ACTION_REPLY), ContextCompat.RECEIVER_NOT_EXPORTED)
         val pi = PendingIntent.getBroadcast(context, 1, Intent(ACTION_REPLY).setPackage(context.packageName), PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        // Defaults: private notifications are redacted.
+        app.preferences.setNotificationFilter(io.github.hellcatxyz.openlink.settings.NotificationFilter())
         val hub = NotificationHub(context, app.preferences)
         val out = Channel<Message>(Channel.UNLIMITED)
         try {
@@ -126,8 +128,9 @@ class ExtFeaturesDeviceTest {
 
     @Test
     fun mediaSessionsAreDiscoveredControlledAndReleased(): Unit = runBlocking {
-        app.notifications.refreshAccess()
-        assumeTrue("needs notification access (cmd notification allow_listener)", app.notifications.access.value == NotificationAccess.GRANTED)
+        // MediaSessionManager needs the listener to be enabled (not necessarily bound).
+        val enabled = androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+        assumeTrue("needs notification access (cmd notification allow_listener)", enabled)
         val paused = Channel<Unit>(Channel.UNLIMITED)
         val session = withContext(Dispatchers.Main) {
             MediaSession(context, "openlink-test").apply {
@@ -200,18 +203,16 @@ class ExtFeaturesDeviceTest {
         val end = withTimeout(6_000) { states.receive() }
         assertEquals(RingPhase.IDLE, end.phase)
         assertEquals(RingReason.TIMEOUT, end.reason)
-        // Immediately again: rate limited.
-        ringer.ring(3, 5, "Test PC") { states.trySend(it) }
-        val limited = withTimeout(5_000) { states.receive() }
-        assertEquals(RingReason.RATE_LIMITED, limited.reason)
-        // After the interval: ring and stop remotely.
-        kotlinx.coroutines.delay(2_100)
+        // Ring again and stop remotely.
         ringer.ring(4, 30, "Test PC") { states.trySend(it) }
         assertEquals(RingPhase.RINGING, withTimeout(5_000) { states.receive() }.phase)
         ringer.stop(RingReason.STOPPED_REMOTE)
         val stopped = withTimeout(5_000) { states.receive() }
         assertEquals(RingReason.STOPPED_REMOTE, stopped.reason)
         assertEquals(false, ringer.status.value.ringing)
+        // Immediately again (less than 2 s after the last start): rate limited.
+        ringer.ring(5, 5, "Test PC") { states.trySend(it) }
+        assertEquals(RingReason.RATE_LIMITED, withTimeout(5_000) { states.receive() }.reason)
     }
 
     private companion object {

@@ -4,6 +4,25 @@ All notable changes are listed here. Versions follow [SemVer](https://semver.org
 
 ## [Unreleased]
 
+Prepared for 0.2.0-alpha.1 (not released).
+
+### Added
+
+- Notification replies through the notification's own `RemoteInput` reply action, with opaque,
+  single-use, per-revision reply ids. The PC reports "submitted", never "delivered".
+- Media controls: active media sessions with title, artist, album, artwork and progress; play,
+  pause, previous, next and seek as supported by each player; player selection. New Media page
+  (Ctrl+6) and a now-playing row on Overview.
+- Ring phone for up to 30 seconds from Overview, Devices and the command palette, with the
+  phone's actual state (ringing, suppressed by silent mode or Do Not Disturb, stopped) and a
+  Stop ringing action on both devices.
+- New per-device permissions, off by default on both devices: Reply to notifications, Media
+  controls, Ring phone.
+- Protocol: capabilities `replies`, `media`, `ring`; optional `feature_state` flags and
+  `notification.reply`; messages `notification_reply(_result)`, `media_state`,
+  `media_artwork`, `media_control(_result)`, `ring_request`, `ring_stop`, `ring_state`.
+  0.1 peers keep working and receive none of them.
+
 ## [0.1.0-alpha.1] - 2026-12-24
 
 First public alpha. Release notes: [docs/release-notes/v0.1.0-alpha.1.md](docs/release-notes/v0.1.0-alpha.1.md).

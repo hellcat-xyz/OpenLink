@@ -4,8 +4,42 @@ Single source of truth for progress, risks, open questions and recorded results.
 
 ## Current state
 
-- **Phase:** public alpha v0.1.0-alpha.1: tagged, artifacts below, published as a GitHub pre-release by the owner. No new features, no protocol change.
-- **Next step:** owner checks the items under "M5.1 checks on the physical phone" with the published artifacts; collect alpha feedback.
+- **Phase:** v0.2.0-alpha.1 in development on branch `feat/v0.2.0-alpha.1-reply-media-ring`: notification replies, media controls, ring phone. Not released, not tagged, not pushed; version numbers still read 0.1.0-alpha.1. The v0.1.0-alpha.1 downloads are unchanged.
+- **Next step:** owner runs the physical-phone checklist below on the Galaxy A26; then version bump and release preparation for v0.2.0-alpha.1.
+
+## v0.2.0-alpha.1 work, 2026-12-26
+
+Features (all off by default on both devices, per device; enforced in the Rust engine and in the Android native handlers):
+
+- **Notification replies.** The phone advertises a random, per-revision, single-use reply id only for notifications with exactly one free-form `RemoteInput` action that needs no unlock, is not contextual, and is not redacted or secret. The PC sends only key, reply id and text (≤ 1024 bytes); the phone runs the notification's own `PendingIntent`. Results: submitted (not delivery), stale, not found, not permitted, unavailable, failed, uncertain (no answer in 15 s; never retried). Desktop: Reply in the notification detail pane, multiline composer (Ctrl+Enter sends, Esc cancels), draft kept on failure and across revisions, duplicate sends blocked.
+- **Media controls.** `MediaSessionManager` through the listener; event-driven `MediaController` callbacks, coalesced 250 ms; no periodic updates; position extrapolated on the PC. Opaque random session ids; only advertised actions are executed. Artwork re-encoded ≤ 256 px / ≤ 96 KiB PNG, sent once per id, PC keeps only referenced artwork (≤ 16). Listeners and artwork released on revocation or session end. Desktop: Media page (Ctrl+6), player selector, Overview now-playing row, palette Play/Pause/Next.
+- **Ring phone.** Ringtone audio attributes, audio focus, ≤ 30 s, one instance, 2 s rate limit; silent/vibrate, Do Not Disturb, zero ring volume and denied focus reported as `suppressed` without playing; visible notification with Stop; stops on timeout, PC stop, local stop, revocation, session end and service shutdown. Desktop: Ring phone / Stop ringing with countdown on Overview and Devices, palette entry.
+
+Protocol: §11.8–§11.10, capabilities `replies`, `media`, `ring`; 15 new valid and 15 new invalid fixtures shared by Rust and Kotlin. v0.1 peers receive none of the new messages; new `feature_state` flags are emitted only when true.
+
+Verification runs, 2026-12-26:
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace --all-features` | all passed (core lib 59 incl. 6 new `features::ext`, features 16 incl. 4 new v0.2 engine tests, fixtures 7) |
+| `gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease` | exit 0 (new `ExtFeaturesTest`; fixtures) |
+| `ExtFeaturesDeviceTest` on API 37 emulator (`am instrument`, listener allowed with `cmd notification allow_listener`) | OK (3 tests): synthetic notification with a real `RemoteInput` action delivered to a test receiver, wrong id / replay / replaced revision stale, cancelled `PendingIntent` failed, private notification not replyable, revocation; test `MediaSession` discovered with its actions, unsupported/unknown refused, pause delivered, destruction removes it; ring timeout, no overlap, remote stop, rate limit |
+| `scripts\interop.ps1` | PASSED |
+| `npm run build`; `npm run tauri build` | clean; `OpenLink_0.1.0-alpha.1_x64-setup.exe` 4.63 MiB |
+| Release APK (R8, unsigned, no permanent key used) | 4,134,253 bytes (v0.1: 4,085,065–4,117,837) |
+| Tray private working set, `--minimized`, no phone connected, 25 s settle, 15 s sample | v0.1.0 installed build 2.8 MB / commit 3.8 MB; new build 2.7 MB / 3.8 MB; 0 WebView2 processes |
+| Screenshots (`apps/desktop/scripts/ui-shots-v02.mjs`, `target/ui/`) | Media empty state and Devices, dark and light |
+
+Not verified: PC ↔ phone end-to-end for the new features (the emulator app is not paired with this PC; the only paired device is the physical A26), tray memory with a connected phone, real messaging or media apps, the Media page with live sessions and the composer/ring states rendered with real data, Windows 10.
+
+### Physical-phone checklist (Galaxy A26, owner)
+
+1. Install the new debug APK over the existing app; pairing and permissions survive; everything new is off.
+2. Replies: enable on both sides; reply to a messaging notification (for example Google Messages); PC shows "Reply submitted"; message appears in the app. Private notification with previews off shows no Reply. Edit the notification by receiving a new message while composing; Send still works with the new revision. Turn replying off on the phone while the composer is open: Send fails, text stays.
+3. Media: play in two players; selector switches; play/pause/next/seek work only where offered; artwork appears once; close a player; revoke notification access: Media shows the access notice.
+4. Ring: normal mode rings ≤ 30 s with notification and Stop; Stop from PC and from the phone; silent and DND show "Not audible" with the reason; disconnect Wi-Fi while ringing stops it; repeated clicks do not overlap.
+5. Battery: with all three features on and the phone idle for 30 min, no extra wake-ups compared with v0.1 (Settings › Battery usage).
 
 ## Release v0.1.0-alpha.1, 2026-12-24
 
