@@ -43,7 +43,7 @@ class OpenLinkApplication : Application() {
         notifications = NotificationHub(this, preferences)
         clipboard = ClipboardShare(this, trust)
         files = io.github.hellcatxyz.openlink.files.FileTransfers(this)
-        media = io.github.hellcatxyz.openlink.media.MediaHub(this) { notifications.component() }
+        media = io.github.hellcatxyz.openlink.media.MediaHub(this, notifications)
         ringer = io.github.hellcatxyz.openlink.ring.Ringer(this)
         when (val result = KeystoreIdentity.loadOrCreate()) {
             is IdentityResult.Ready -> identity = result.identity

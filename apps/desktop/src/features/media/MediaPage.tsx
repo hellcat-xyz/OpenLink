@@ -147,7 +147,7 @@ export function MediaPage() {
   const session = pickSession(sessions, selected);
   return (
     <>
-      <PageHeader title="Media" subtitle="Control playback on the phone. Audio stays on the phone." actions={<DeviceSwitcher device={device} />} />
+      <PageHeader title="Media" actions={<DeviceSwitcher device={device} />} />
       <div className="page-body media-page">
         {blocker ? (
           <EmptyState
@@ -165,7 +165,7 @@ export function MediaPage() {
         ) : !session || !f || !device ? (
           <EmptyState icon={MusicNote03Icon} title="Nothing playing" description="Start playback in an app on the phone. It appears here." />
         ) : (
-          <>
+          <div className="media-player">
             {sessions.length > 1 ? (
               <SegmentedControl
                 label="Player"
@@ -175,7 +175,7 @@ export function MediaPage() {
               />
             ) : null}
             <NowPlaying device={device.id} f={f} session={session} />
-          </>
+          </div>
         )}
       </div>
     </>

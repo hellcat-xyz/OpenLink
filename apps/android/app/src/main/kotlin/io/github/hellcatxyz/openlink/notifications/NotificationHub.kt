@@ -255,16 +255,18 @@ class NotificationHub(private val context: Context, private val preferences: Pre
         _mirrored.value = entries.size
     }
 
+    internal fun activeNotifications(): List<StatusBarNotification> = try {
+        listener?.activeNotifications?.asList().orEmpty()
+    } catch (_: RuntimeException) {
+        // The listener was unbound meanwhile.
+        emptyList()
+    }
+
     /** Rebuilds the mirrored set from Android's active notifications and sends it. */
     private suspend fun snapshot() {
         val service = listener
         val filter = preferences.notificationFilter.value
-        val active = try {
-            service?.activeNotifications?.toList().orEmpty()
-        } catch (e: RuntimeException) {
-            // The listener was unbound meanwhile.
-            emptyList()
-        }
+        val active = activeNotifications()
         val ranking = try {
             service?.currentRanking
         } catch (e: RuntimeException) {

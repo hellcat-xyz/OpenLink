@@ -1390,26 +1390,27 @@ async fn media_controls_follow_session_capabilities_and_are_released_on_revocati
         })),
     )
     .await?;
-    let png = include_bytes!("../../../apps/desktop/src-tauri/icons/32x32.png").to_vec();
+    let png = include_bytes!("../../../apps/desktop/src-tauri/icons/32x32.png");
     send(
         &h,
         Message::MediaArtwork(Box::new(MediaArtwork {
             art: id("a1"),
-            png,
+            png: png.to_vec(),
             width: 32,
             height: 32,
         })),
     )
     .await?;
     wait(&mut pc.features, |s| {
-        ext(s, &phone)
-            .media
-            .state
-            .as_ref()
-            .is_some_and(|m| m.sessions.len() == 2)
+        let media = &ext(s, &phone).media;
+        (media.artwork_revision >= 2 && media.state.as_ref().is_some_and(|m| m.sessions.len() == 2))
             .then_some(())
     })
     .await?;
+    assert_eq!(
+        pc.engine.media_artwork(&dev_id, "a1").as_deref(),
+        Some(png.as_slice())
+    );
     // Unsupported operation and unknown session: refused without sending.
     assert!(
         pc.engine

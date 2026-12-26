@@ -6,11 +6,12 @@ import io.github.hellcatxyz.openlink.OpenLinkApplication
 
 /**
  * Android's supported notification listener (granted by the user in Settings › Notification
- * access). It only forwards callbacks to the [NotificationHub]; the hub decides what, if anything,
- * is shared. Android binds and unbinds it on its own; nothing here starts activities or services.
+ * access). It forwards callbacks to notification mirroring and media artwork, which apply their
+ * own sharing permissions. Android binds and unbinds it on its own.
  */
 class OpenLinkNotificationListener : NotificationListenerService() {
-    private val hub: NotificationHub? get() = (application as? OpenLinkApplication)?.notifications
+    private val app get() = application as? OpenLinkApplication
+    private val hub get() = app?.notifications
 
     override fun onListenerConnected() {
         hub?.attach(this)
@@ -24,10 +25,13 @@ class OpenLinkNotificationListener : NotificationListenerService() {
         if (sbn == null) return
         val ranking = rankingMap?.let { map -> Ranking().takeIf { map.getRanking(sbn.key, it) } }
         hub?.posted(sbn, ranking)
+        app?.media?.notificationChanged(sbn)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?, reason: Int) {
-        if (sbn != null) hub?.removed(sbn)
+        if (sbn == null) return
+        hub?.removed(sbn)
+        app?.media?.notificationChanged(sbn)
     }
 
     override fun onDestroy() {

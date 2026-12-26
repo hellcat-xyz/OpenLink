@@ -69,15 +69,12 @@ const MAX_ARTWORKS = 16;
 /** Album artwork as a validated data URL, cached in a small bounded map. */
 export function useArtwork(device: string | undefined, art: string | null, revision: number) {
   const key = device && art ? `${device}/${art}` : null;
-  const [url, setUrl] = useState<string | undefined>(() => (key ? artworks.get(key) : undefined));
+  const [loaded, setLoaded] = useState<{ key: string; url: string }>();
   useEffect(() => {
-    if (!key || !device || !art) {
-      setUrl(undefined);
-      return;
-    }
+    if (!key || !device || !art) return;
     const hit = artworks.get(key);
     if (hit) {
-      setUrl(hit);
+      setLoaded((previous) => previous?.key === key && previous.url === hit ? previous : { key, url: hit });
       return;
     }
     let cancelled = false;
@@ -90,14 +87,14 @@ export function useArtwork(device: string | undefined, art: string | null, revis
           if (oldest) artworks.delete(oldest);
         }
         artworks.set(key, value);
-        setUrl(value);
+        setLoaded({ key, url: value });
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, [key, device, art, revision]);
-  return url;
+  return key ? (artworks.get(key) ?? (loaded?.key === key ? loaded.url : undefined)) : undefined;
 }
 
 const MEDIA_RESULT: Record<string, string> = {
