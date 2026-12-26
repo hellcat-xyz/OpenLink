@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reply-notification"
+description = "Enables the reply_notification command without any pre-configured scope."
+commands.allow = ["reply_notification"]
+
+[[permission]]
+identifier = "deny-reply-notification"
+description = "Denies the reply_notification command without any pre-configured scope."
+commands.deny = ["reply_notification"]

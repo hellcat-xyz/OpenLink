@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run check:ipc && tsc --noEmit && vite build",
+    "check:ipc": "node scripts/check-ipc.mjs",
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",
     "ui:check": "node scripts/ui-check.mjs"
