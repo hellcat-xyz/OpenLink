@@ -53,6 +53,13 @@ public data class FeatureState(
     /** §11.7; optional on the wire (absent = false), always encoded. */
     val filesSend: Boolean = false,
     val filesReceive: Boolean = false,
+    /** v0.2; optional on the wire (absent = false), encoded only when true. */
+    val replySend: Boolean = false,
+    val replyReceive: Boolean = false,
+    val mediaSend: Boolean = false,
+    val mediaReceive: Boolean = false,
+    val ringSend: Boolean = false,
+    val ringReceive: Boolean = false,
     val notificationAccess: NotificationAccess? = null,
 )
 
@@ -71,6 +78,8 @@ public data class NotificationItem(
     val dismissible: Boolean,
     val redacted: Boolean,
     val icon: String? = null,
+    /** v0.2: opaque reply id of this revision, only while a reply is possible. */
+    val reply: String? = null,
 ) {
     init {
         require(isOpaqueId(key)) { "key" }
@@ -84,6 +93,7 @@ public data class NotificationItem(
         require(category == null || category.utf8Length() in Limits.KIND_LEN) { "category" }
         require(group == null || isOpaqueId(group)) { "group" }
         require(icon == null || isOpaqueId(icon)) { "icon" }
+        require(reply == null || isOpaqueId(reply)) { "reply" }
     }
 
     // Never print notification contents.

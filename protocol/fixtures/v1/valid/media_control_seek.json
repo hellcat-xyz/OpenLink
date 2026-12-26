@@ -1,0 +1,15 @@
+{
+    "note":  "Seek carries a position",
+    "state":  "established",
+    "payload":  "{\"type\":\"media_control\",\"id\":7,\"body\":{\"request\":9,\"session\":\"s1\",\"action\":\"seek\",\"position_ms\":5000}}",
+    "canonical":  {
+                      "type":  "media_control",
+                      "id":  7,
+                      "body":  {
+                                   "request":  9,
+                                   "session":  "s1",
+                                   "action":  "seek",
+                                   "position_ms":  5000
+                               }
+                  }
+}

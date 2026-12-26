@@ -1,0 +1,13 @@
+{
+    "note":  "Artwork PNG",
+    "state":  "established",
+    "payload":  "{\"type\":\"media_artwork\",\"id\":7,\"body\":{\"art\":\"a1\",\"png\":\"iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAADklEQVR4nGNogAIGGAMASBIIAU_3aFQAAAAASUVORK5CYII\"}}",
+    "canonical":  {
+                      "type":  "media_artwork",
+                      "id":  7,
+                      "body":  {
+                                   "art":  "a1",
+                                   "png":  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAADklEQVR4nGNogAIGGAMASBIIAU_3aFQAAAAASUVORK5CYII"
+                               }
+                  }
+}

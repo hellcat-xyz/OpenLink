@@ -293,6 +293,74 @@ pub enum Message {
         result: DismissResult,
     },
     /// Both directions: clipboard text (§11.6).
+    /// PC to phone: reply to a notification through its RemoteInput action (v0.2).
+    NotificationReply {
+        /// Correlates the result.
+        request: u32,
+        /// The notification.
+        key: OpaqueId,
+        /// The reply id advertised on the notification's current revision.
+        reply: OpaqueId,
+        /// Reply text.
+        text: super::ext::ReplyText,
+    },
+    /// Phone to PC: outcome of a reply request.
+    NotificationReplyResult {
+        /// The request this answers.
+        request: u32,
+        /// The notification.
+        key: OpaqueId,
+        /// Outcome.
+        result: super::ext::ReplyResult,
+    },
+    /// Phone to PC: the full set of active media sessions.
+    MediaState(Box<super::ext::MediaState>),
+    /// Phone to PC: album artwork.
+    MediaArtwork(Box<super::ext::MediaArtwork>),
+    /// PC to phone: a transport operation on one session.
+    MediaControl {
+        /// Correlates the result.
+        request: u32,
+        /// Opaque session id from media_state.
+        session: OpaqueId,
+        /// Operation.
+        action: super::ext::MediaAction,
+        /// Seek target, only with Seek.
+        position_ms: Option<u64>,
+    },
+    /// Phone to PC: outcome of a media control request.
+    MediaControlResult {
+        /// The request this answers.
+        request: u32,
+        /// The session.
+        session: OpaqueId,
+        /// Outcome.
+        result: super::ext::MediaResult,
+    },
+    /// PC to phone: ring the phone.
+    RingRequest {
+        /// Correlates `ring_state`.
+        request: u32,
+        /// Duration, 1 to 30 seconds.
+        seconds: u8,
+    },
+    /// PC to phone: stop ringing.
+    RingStop {
+        /// Request number.
+        request: u32,
+    },
+    /// Phone to PC: the actual ring state.
+    RingState {
+        /// The ring request it belongs to, 0 when none.
+        request: u32,
+        /// State.
+        phase: super::ext::RingPhase,
+        /// Seconds left while ringing.
+        remaining_s: Option<u8>,
+        /// Why it ended or was suppressed.
+        reason: Option<super::ext::RingReason>,
+    },
+    /// Both directions: clipboard text (A11.6).
     ClipboardText(Box<ClipboardText>),
     /// Both directions: receipt, application or rejection of a clipboard transfer.
     ClipboardAck {
@@ -349,6 +417,15 @@ impl Message {
             Self::NotificationIcon(_) => "notification_icon",
             Self::NotificationDismiss { .. } => "notification_dismiss",
             Self::NotificationDismissResult { .. } => "notification_dismiss_result",
+            Self::NotificationReply { .. } => "notification_reply",
+            Self::NotificationReplyResult { .. } => "notification_reply_result",
+            Self::MediaState(_) => "media_state",
+            Self::MediaArtwork(_) => "media_artwork",
+            Self::MediaControl { .. } => "media_control",
+            Self::MediaControlResult { .. } => "media_control_result",
+            Self::RingRequest { .. } => "ring_request",
+            Self::RingStop { .. } => "ring_stop",
+            Self::RingState { .. } => "ring_state",
             Self::ClipboardText(_) => "clipboard_text",
             Self::ClipboardAck { .. } => "clipboard_ack",
             Self::FileOffer(_) => "file_offer",
@@ -370,6 +447,16 @@ impl Message {
             | Self::NotificationIcon(_)
             | Self::NotificationDismiss { .. }
             | Self::NotificationDismissResult { .. } => Some(CAP_NOTIFICATIONS),
+            Self::NotificationReply { .. } | Self::NotificationReplyResult { .. } => {
+                Some(super::ext::CAP_REPLIES)
+            }
+            Self::MediaState(_)
+            | Self::MediaArtwork(_)
+            | Self::MediaControl { .. }
+            | Self::MediaControlResult { .. } => Some(super::ext::CAP_MEDIA),
+            Self::RingRequest { .. } | Self::RingStop { .. } | Self::RingState { .. } => {
+                Some(super::ext::CAP_RING)
+            }
             Self::ClipboardText(_) | Self::ClipboardAck { .. } => Some(CAP_CLIPBOARD),
             Self::FileOffer(_) | Self::FileResponse { .. } | Self::FileCancel { .. } => {
                 Some(super::files::CAP_FILES)

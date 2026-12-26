@@ -24,6 +24,10 @@ class OpenLinkApplication : Application() {
         private set
     lateinit var files: io.github.hellcatxyz.openlink.files.FileTransfers
         private set
+    lateinit var media: io.github.hellcatxyz.openlink.media.MediaHub
+        private set
+    lateinit var ringer: io.github.hellcatxyz.openlink.ring.Ringer
+        private set
 
     /** This phone's identity, or null if Keystore failed (see [identityError]). */
     var identity: Identity? = null
@@ -39,10 +43,12 @@ class OpenLinkApplication : Application() {
         notifications = NotificationHub(this, preferences)
         clipboard = ClipboardShare(this, trust)
         files = io.github.hellcatxyz.openlink.files.FileTransfers(this)
+        media = io.github.hellcatxyz.openlink.media.MediaHub(this) { notifications.component() }
+        ringer = io.github.hellcatxyz.openlink.ring.Ringer(this)
         when (val result = KeystoreIdentity.loadOrCreate()) {
             is IdentityResult.Ready -> identity = result.identity
             is IdentityResult.Unavailable -> identityError = result.reason
         }
-        connections = ConnectionManager(this, trust, { identity }, identityError, notifications, clipboard, files)
+        connections = ConnectionManager(this, trust, { identity }, identityError, notifications, clipboard, files, media, ringer)
     }
 }

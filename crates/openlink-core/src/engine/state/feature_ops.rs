@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use base64::Engine as _;
 
 use super::{Device, Shared, State};
+use crate::engine::ExtView;
 use crate::engine::{CommandError, DeviceFeatures, FeaturesSnapshot, NotificationView};
 use crate::features::clipboard::{ClipboardBook, HistoryConfig, MAX_PENDING_PER_DEVICE};
 use crate::features::icons::IconCache;
@@ -45,6 +46,8 @@ pub(in crate::engine) struct DeviceFeatureState {
     pub icon_revision: u64,
     /// File transfers of this device (kept across sessions for the history).
     pub files: crate::files::book::FileTransfers,
+    /// Replies, media sessions and ring state (v0.2).
+    pub ext: crate::features::ext::ExtState,
 }
 
 impl Default for DeviceFeatureState {
@@ -59,6 +62,7 @@ impl Default for DeviceFeatureState {
             last_state_ms: 0,
             icon_revision: 0,
             files: crate::files::book::FileTransfers::default(),
+            ext: crate::features::ext::ExtState::default(),
         }
     }
 }
@@ -108,6 +112,8 @@ pub(super) fn reset_session(device: &mut Device, clipboard: &mut ClipboardBook) 
     device.feat.peer = None;
     device.feat.state_unsent = false;
     device.feat.notifications.reset_session();
+    // Replies, media and ring cannot outlive the session (the phone stops ringing on its own).
+    device.feat.ext = crate::features::ext::ExtState::default();
     device.feat.epoch.fetch_add(1, Ordering::SeqCst);
     clipboard.drop_device(&device.stored.id, false, false);
     clipboard.reset_peer(&device.stored.id);
@@ -137,7 +143,10 @@ fn transition(
         || (before.clipboard_to_peer && !after.clipboard_to_peer)
         || (before.clipboard_from_peer && !after.clipboard_from_peer)
         || (before.files_to_peer && !after.files_to_peer)
-        || (before.files_from_peer && !after.files_from_peer);
+        || (before.files_from_peer && !after.files_from_peer)
+        || (before.reply && !after.reply)
+        || (before.media && !after.media)
+        || (before.ring && !after.ring);
     if revoked {
         device.feat.epoch.fetch_add(1, Ordering::SeqCst);
     }
@@ -147,6 +156,16 @@ fn transition(
         device.feat.icons.clear();
     } else if before.dismiss && !after.dismiss {
         device.feat.notifications.cancel_dismissals();
+    }
+    if before.reply && !after.reply {
+        device.feat.ext.clear_replies();
+    }
+    if before.media && !after.media {
+        // Release retained media state and artwork as soon as the feature stops.
+        device.feat.ext.clear_media();
+    }
+    if before.ring && !after.ring {
+        device.feat.ext.clear_ring();
     }
     if !before.notifications && after.notifications {
         send(device, Message::NotificationSnapshotRequest, true);
@@ -295,6 +314,33 @@ fn handle(
         message @ (Message::FileOffer(_)
         | Message::FileResponse { .. }
         | Message::FileCancel { .. }) => super::file_ops::handle(device, message, now),
+        Message::NotificationReplyResult {
+            request,
+            key,
+            result,
+        } if eff.reply => device.feat.ext.reply_result(request, &key, result),
+        Message::MediaState(state) if eff.media => device.feat.ext.media_state(*state, now),
+        Message::MediaArtwork(art) if eff.media => device.feat.ext.artwork(&art),
+        Message::MediaControlResult {
+            request, result, ..
+        } if eff.media => device.feat.ext.media_result(request, result),
+        Message::RingState {
+            phase,
+            remaining_s,
+            reason,
+            ..
+        } if eff.ring => device.feat.ext.ring_state(phase, remaining_s, reason, now),
+        Message::NotificationReplyResult { .. }
+        | Message::MediaState(_)
+        | Message::MediaArtwork(_)
+        | Message::MediaControlResult { .. }
+        | Message::RingState { .. } => {
+            // Not authorized here: discard, and remind the phone of our policy.
+            if now.saturating_sub(device.feat.last_state_ms) >= STATE_REPEAT_MS {
+                send_state(device, now);
+            }
+            false
+        }
         // PC-to-phone messages arriving at the PC, and anything else: ignored.
         _ => false,
     }
@@ -334,6 +380,20 @@ fn build(state: &State) -> FeaturesSnapshot {
                 notifications,
                 unseen: u32::try_from(store.unseen()).unwrap_or(u32::MAX),
                 icon_revision: device.feat.icon_revision,
+                ext: ExtView {
+                    replies: store
+                        .entries()
+                        .filter_map(|e| {
+                            device
+                                .feat
+                                .ext
+                                .reply_status(&e.item.key)
+                                .map(|s| (e.item.key.clone(), s))
+                        })
+                        .collect(),
+                    media: device.feat.ext.media_view().clone(),
+                    ring: device.feat.ext.ring_view(),
+                },
             }
         })
         .collect();
@@ -420,6 +480,9 @@ impl Shared {
                         .notifications
                         .expire_dismissals(now, DISMISS_TIMEOUT_MS);
                 }
+                if device.feat.ext.needs_tick() {
+                    changed |= device.feat.ext.expire(now);
+                }
                 if device.feat.state_unsent {
                     send_state(device, now);
                 }
@@ -481,6 +544,9 @@ impl Shared {
                     clipboard_auto_send: previous.clipboard_auto_send && next.clipboard_auto_send,
                     files_receive: previous.files_receive && next.files_receive,
                     files_send: previous.files_send && next.files_send,
+                    notification_reply: previous.notification_reply && next.notification_reply,
+                    media: previous.media && next.media,
+                    ring: previous.ring && next.ring,
                 };
                 {
                     let mut guard = self.lock();
@@ -556,6 +622,157 @@ impl Shared {
         }
         self.publish_features();
         Ok(())
+    }
+
+    /// Sends a reply to a notification through the phone's RemoteInput action. The reply id
+    /// must be the one advertised on the notification's current revision; each id works once.
+    pub(in crate::engine) fn reply_notification(
+        &self,
+        id: &str,
+        key: &str,
+        reply: &str,
+        text: &str,
+    ) -> Result<(), CommandError> {
+        let fp = Self::device_id(id)?;
+        let (key, reply) = (opaque(key)?, opaque(reply)?);
+        let text = crate::protocol::ReplyText::new(text)
+            .map_err(|_| CommandError::InvalidInput("reply text"))?;
+        if text.as_str().trim().is_empty() || text.as_str().contains('\0') {
+            return Err(CommandError::InvalidInput("reply text"));
+        }
+        {
+            let mut state = self.lock();
+            let device = state
+                .devices
+                .get_mut(&fp)
+                .ok_or(CommandError::UnknownDevice)?;
+            if !established(device) {
+                return Err(CommandError::NotConnected);
+            }
+            if !effective(device).reply {
+                return Err(CommandError::NotPermitted);
+            }
+            let store = &device.feat.notifications;
+            let current = store
+                .entries()
+                .find(|e| e.item.key == key && store.is_current(e))
+                .map(|e| e.item.reply.clone());
+            let Some(current) = current else {
+                return Err(CommandError::Refused("notification is gone".into()));
+            };
+            let request = device
+                .feat
+                .ext
+                .begin_reply(&key, &reply, current.as_ref(), now_ms())
+                .map_err(|e| CommandError::Refused(e.to_string()))?;
+            let message = Message::NotificationReply {
+                request,
+                key,
+                reply: reply.clone(),
+                text,
+            };
+            if !send(device, message, true) {
+                device.feat.ext.abort_reply(request, &reply);
+                return Err(CommandError::Busy);
+            }
+        }
+        self.publish_features();
+        Ok(())
+    }
+
+    /// Sends a transport operation for one media session.
+    pub(in crate::engine) fn media_control(
+        &self,
+        id: &str,
+        session: &str,
+        action: crate::protocol::MediaAction,
+        position_ms: Option<u64>,
+    ) -> Result<(), CommandError> {
+        let fp = Self::device_id(id)?;
+        let session = opaque(session)?;
+        if (action == crate::protocol::MediaAction::Seek) != position_ms.is_some() {
+            return Err(CommandError::InvalidInput("position"));
+        }
+        let mut state = self.lock();
+        let device = state
+            .devices
+            .get_mut(&fp)
+            .ok_or(CommandError::UnknownDevice)?;
+        if !established(device) {
+            return Err(CommandError::NotConnected);
+        }
+        if !effective(device).media {
+            return Err(CommandError::NotPermitted);
+        }
+        let request = device
+            .feat
+            .ext
+            .begin_media(&session, action, now_ms())
+            .map_err(|e| CommandError::Refused(e.to_string()))?;
+        let message = Message::MediaControl {
+            request,
+            session,
+            action,
+            position_ms,
+        };
+        if !send(device, message, true) {
+            device.feat.ext.abort_media(request);
+            return Err(CommandError::Busy);
+        }
+        Ok(())
+    }
+
+    /// Rings the phone (seconds 1 to 30), or stops the ring when seconds is None.
+    pub(in crate::engine) fn ring_phone(
+        &self,
+        id: &str,
+        seconds: Option<u64>,
+    ) -> Result<(), CommandError> {
+        let fp = Self::device_id(id)?;
+        {
+            let mut state = self.lock();
+            let device = state
+                .devices
+                .get_mut(&fp)
+                .ok_or(CommandError::UnknownDevice)?;
+            if !established(device) {
+                return Err(CommandError::NotConnected);
+            }
+            if !effective(device).ring {
+                return Err(CommandError::NotPermitted);
+            }
+            let now = now_ms();
+            let message = match seconds {
+                Some(seconds) => {
+                    let (request, seconds) = device
+                        .feat
+                        .ext
+                        .begin_ring(seconds, now)
+                        .map_err(|e| CommandError::Refused(e.to_string()))?;
+                    Message::RingRequest { request, seconds }
+                }
+                None => Message::RingStop {
+                    request: device.feat.ext.begin_stop(now),
+                },
+            };
+            if !send(device, message, true) {
+                device.feat.ext.clear_ring();
+                return Err(CommandError::Busy);
+            }
+        }
+        self.publish_features();
+        Ok(())
+    }
+
+    /// Album artwork bytes of a device.
+    pub(in crate::engine) fn media_artwork(
+        &self,
+        id: &str,
+        art: &str,
+    ) -> Option<std::sync::Arc<[u8]>> {
+        let fp = Self::device_id(id).ok()?;
+        let state = self.lock();
+        state.devices.get(&fp)?.feat.ext.artwork_bytes(art)
     }
 
     /// Marks notifications as seen on this PC (`None`: all of the device).

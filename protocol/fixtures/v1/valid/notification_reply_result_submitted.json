@@ -1,0 +1,14 @@
+{
+    "note":  "Submitted to the app",
+    "state":  "established",
+    "payload":  "{\"type\":\"notification_reply_result\",\"id\":7,\"body\":{\"request\":3,\"key\":\"k1\",\"result\":\"submitted\"}}",
+    "canonical":  {
+                      "type":  "notification_reply_result",
+                      "id":  7,
+                      "body":  {
+                                   "request":  3,
+                                   "key":  "k1",
+                                   "result":  "submitted"
+                               }
+                  }
+}

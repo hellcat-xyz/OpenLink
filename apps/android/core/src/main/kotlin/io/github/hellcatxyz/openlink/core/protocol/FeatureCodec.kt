@@ -51,7 +51,7 @@ internal object FeatureCodec {
             val reason = it.requiredString("reason").bounded(Limits.KIND_LEN, "reason")
             Message.FileCancel(it.key("transfer"), FileCancelReason.fromWire(reason))
         }
-        else -> null
+        else -> ExtCodec.decode(type, body)
     }
 
     private fun JsonObject.key(name: String): String = requiredString(name).also { if (!isKey16(it)) bodyError(name) }
@@ -94,6 +94,12 @@ internal object FeatureCodec {
                 clipboardReceive = obj.requiredBoolean("clipboard_receive"),
                 filesSend = obj.optionalBoolean("files_send"),
                 filesReceive = obj.optionalBoolean("files_receive"),
+                replySend = obj.optionalBoolean("reply_send"),
+                replyReceive = obj.optionalBoolean("reply_receive"),
+                mediaSend = obj.optionalBoolean("media_send"),
+                mediaReceive = obj.optionalBoolean("media_receive"),
+                ringSend = obj.optionalBoolean("ring_send"),
+                ringReceive = obj.optionalBoolean("ring_receive"),
                 notificationAccess = access?.let(NotificationAccess::fromWire),
             ),
         )
@@ -117,6 +123,7 @@ internal object FeatureCodec {
             dismissible = obj.requiredBoolean("dismissible"),
             redacted = obj.requiredBoolean("redacted"),
             icon = obj.optionalOpaque("icon"),
+            reply = obj.optionalOpaque("reply"),
         )
     }
 
@@ -179,6 +186,7 @@ internal object FeatureCodec {
         put("dismissible", i.dismissible)
         put("redacted", i.redacted)
         i.icon?.let { put("icon", it) }
+        i.reply?.let { put("reply", it) }
     }
 
     /** The body of a feature message, or `null` when it is empty or [m] is not a feature message. */
@@ -193,6 +201,13 @@ internal object FeatureCodec {
             put("clipboard_receive", s.clipboardReceive)
             put("files_send", s.filesSend)
             put("files_receive", s.filesReceive)
+            // v0.2 flags only when set, so a v0.1 PC sees the v0.1 shape.
+            if (s.replySend) put("reply_send", true)
+            if (s.replyReceive) put("reply_receive", true)
+            if (s.mediaSend) put("media_send", true)
+            if (s.mediaReceive) put("media_receive", true)
+            if (s.ringSend) put("ring_send", true)
+            if (s.ringReceive) put("ring_receive", true)
             s.notificationAccess?.let { put("notification_access", it.wire) }
         }
         Message.NotificationSnapshotRequest -> null
@@ -251,6 +266,6 @@ internal object FeatureCodec {
             put("transfer", m.transfer)
             put("reason", m.reason.wire)
         }
-        else -> null
+        else -> ExtCodec.body(m)
     }
 }

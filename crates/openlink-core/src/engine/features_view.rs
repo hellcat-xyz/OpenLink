@@ -41,6 +41,19 @@ pub struct DeviceFeatures {
     pub unseen: u32,
     /// Increases when an app icon arrives, so the UI retries icons it could not load.
     pub icon_revision: u64,
+    /// Reply status per notification key, media sessions and ring state.
+    pub ext: ExtView,
+}
+
+/// v0.2 feature state of one device.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ExtView {
+    /// Latest reply status per notification key.
+    pub replies: Vec<(crate::protocol::OpaqueId, crate::features::ext::ReplyStatus)>,
+    /// Media sessions.
+    pub media: crate::features::ext::MediaView,
+    /// Ring state.
+    pub ring: crate::features::ext::RingView,
 }
 
 /// One mirrored notification.

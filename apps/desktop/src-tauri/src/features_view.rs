@@ -5,6 +5,7 @@
 use openlink_core::engine::FeaturesSnapshot;
 use openlink_core::features::DevicePermissions;
 use openlink_core::features::clipboard::{ClipState, Direction};
+use openlink_core::features::ext::ReplyStatus;
 use openlink_core::features::notifications::DismissState;
 use openlink_core::protocol::NotificationAccess;
 use serde::{Deserialize, Serialize};
@@ -34,6 +35,12 @@ pub struct PermissionsView {
     pub files_receive: bool,
     /// Allow sending files to the phone.
     pub files_send: bool,
+    /// Allow replying to its notifications.
+    pub notification_reply: bool,
+    /// Show and control its media sessions.
+    pub media: bool,
+    /// Allow ringing the phone.
+    pub ring: bool,
 }
 
 impl From<DevicePermissions> for PermissionsView {
@@ -46,6 +53,9 @@ impl From<DevicePermissions> for PermissionsView {
             clipboard_auto_send: p.clipboard_auto_send,
             files_receive: p.files_receive,
             files_send: p.files_send,
+            notification_reply: p.notification_reply,
+            media: p.media,
+            ring: p.ring,
         }
     }
 }
@@ -60,6 +70,9 @@ impl From<PermissionsView> for DevicePermissions {
             clipboard_auto_send: p.clipboard_auto_send,
             files_receive: p.files_receive,
             files_send: p.files_send,
+            notification_reply: p.notification_reply,
+            media: p.media,
+            ring: p.ring,
         }
     }
 }
@@ -79,6 +92,12 @@ pub struct PeerFeaturesView {
     pub files_send: bool,
     /// Accepts file offers.
     pub files_receive: bool,
+    /// Accepts notification replies.
+    pub reply_receive: bool,
+    /// Shares media sessions.
+    pub media_send: bool,
+    /// Accepts ring requests.
+    pub ring_receive: bool,
     /// `granted`, `not_granted`, `disconnected`, `unknown`, or none.
     pub notification_access: Option<String>,
 }
@@ -98,6 +117,96 @@ pub struct EffectiveView {
     pub files_to_peer: bool,
     /// File offers from the phone are accepted.
     pub files_from_peer: bool,
+    /// Replies can be sent.
+    pub reply: bool,
+    /// Media sessions are shown and controllable.
+    pub media: bool,
+    /// The phone can be rung.
+    pub ring: bool,
+}
+
+/// Reply state of one notification.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum ReplyView {
+    /// No reply sent for this notification.
+    None,
+    /// Sent, waiting for the phone.
+    Pending,
+    /// The phone's answer: submitted (handed to the app, not proof of delivery), stale,
+    /// not_found, not_permitted, unavailable, failed or uncertain.
+    Done {
+        /// Result.
+        result: String,
+    },
+}
+
+/// One media session.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+pub struct MediaSessionView {
+    /// Opaque session id.
+    pub id: String,
+    /// Application.
+    pub app_name: String,
+    /// Title.
+    pub title: String,
+    /// Artist.
+    pub artist: String,
+    /// Album.
+    pub album: String,
+    /// playing, paused, buffering, stopped, unknown.
+    pub state: String,
+    /// Position when the state arrived.
+    #[specta(type = u32)]
+    pub position_ms: Option<f64>,
+    /// Duration.
+    #[specta(type = u32)]
+    pub duration_ms: Option<f64>,
+    /// Playback speed, permille.
+    pub speed: u32,
+    /// PC clock when the state arrived.
+    #[specta(type = u32)]
+    pub received_ms: f64,
+    /// Supported operations.
+    pub can_play: bool,
+    /// Pause supported.
+    pub can_pause: bool,
+    /// Previous supported.
+    pub can_previous: bool,
+    /// Next supported.
+    pub can_next: bool,
+    /// Seek supported.
+    pub can_seek: bool,
+    /// Artwork id.
+    pub artwork: Option<String>,
+    /// App icon id.
+    pub icon: Option<String>,
+}
+
+/// Media state of one device.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+pub struct MediaView {
+    /// Active sessions.
+    pub sessions: Vec<MediaSessionView>,
+    /// Changes when artwork arrives.
+    #[specta(type = u32)]
+    pub artwork_revision: f64,
+    /// Result of the latest control request (ok, unsupported, failed, ...).
+    pub last_result: Option<String>,
+}
+
+/// Ring state of one device.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+pub struct RingStateView {
+    /// idle, ringing, suppressed or failed.
+    pub phase: String,
+    /// Reason for the end or suppression.
+    pub reason: Option<String>,
+    /// PC clock when the ring ends.
+    #[specta(type = u32)]
+    pub ends_ms: Option<f64>,
+    /// Waiting for the phone's answer.
+    pub pending: bool,
 }
 
 /// Remote dismissal state.
@@ -156,6 +265,10 @@ pub struct NotificationView {
     pub hidden: bool,
     /// Remote dismissal.
     pub dismiss: DismissView,
+    /// Reply id of this revision, present only while replying is possible.
+    pub reply: Option<String>,
+    /// Latest reply state.
+    pub reply_state: ReplyView,
 }
 
 /// Feature state of one device.
@@ -171,6 +284,16 @@ pub struct DeviceFeaturesView {
     pub supports_clipboard: bool,
     /// The phone's app supports file transfer.
     pub supports_files: bool,
+    /// The phone's app supports notification replies.
+    pub supports_replies: bool,
+    /// The phone's app supports media controls.
+    pub supports_media: bool,
+    /// The phone's app supports ringing.
+    pub supports_ring: bool,
+    /// Media sessions.
+    pub media: MediaView,
+    /// Ring state.
+    pub ring: RingStateView,
     /// The phone's policy, once received.
     pub peer: Option<PeerFeaturesView>,
     /// In effect now.
@@ -228,6 +351,41 @@ pub struct FeaturesView {
     pub clipboard: Vec<ClipItemView>,
 }
 
+fn media_view(m: &openlink_core::features::ext::MediaView) -> MediaView {
+    MediaView {
+        sessions: m
+            .state
+            .as_ref()
+            .map(|s| {
+                s.sessions
+                    .iter()
+                    .map(|x| MediaSessionView {
+                        id: x.id.to_string(),
+                        app_name: x.app_name.to_string(),
+                        title: x.title.to_string(),
+                        artist: x.artist.to_string(),
+                        album: x.album.to_string(),
+                        state: x.state.as_str().to_owned(),
+                        position_ms: x.position_ms.map(ms),
+                        duration_ms: x.duration_ms.map(ms),
+                        speed: u32::from(x.speed_permille),
+                        received_ms: ms(m.received_ms),
+                        can_play: x.actions.play,
+                        can_pause: x.actions.pause,
+                        can_previous: x.actions.previous,
+                        can_next: x.actions.next,
+                        can_seek: x.actions.seek,
+                        artwork: x.artwork.as_ref().map(ToString::to_string),
+                        icon: x.icon.as_ref().map(ToString::to_string),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        artwork_revision: ms(m.artwork_revision),
+        last_result: m.last_result.map(|r| r.as_str().to_owned()),
+    }
+}
+
 fn access(a: NotificationAccess) -> String {
     a.as_str().to_owned()
 }
@@ -245,6 +403,16 @@ pub fn from_snapshot(s: &FeaturesSnapshot) -> FeaturesView {
                 supports_notifications: d.support.notifications,
                 supports_clipboard: d.support.clipboard,
                 supports_files: d.support.files,
+                supports_replies: d.support.replies,
+                supports_media: d.support.media,
+                supports_ring: d.support.ring,
+                media: media_view(&d.ext.media),
+                ring: RingStateView {
+                    phase: d.ext.ring.phase.as_str().to_owned(),
+                    reason: d.ext.ring.reason.map(|r| r.as_str().to_owned()),
+                    ends_ms: d.ext.ring.ends_ms.map(ms),
+                    pending: d.ext.ring.pending,
+                },
                 peer: d.peer.map(|p| PeerFeaturesView {
                     notifications_send: p.notifications_send,
                     dismiss_receive: p.dismiss_receive,
@@ -252,6 +420,9 @@ pub fn from_snapshot(s: &FeaturesSnapshot) -> FeaturesView {
                     clipboard_receive: p.clipboard_receive,
                     files_send: p.files_send,
                     files_receive: p.files_receive,
+                    reply_receive: p.reply_receive,
+                    media_send: p.media_send,
+                    ring_receive: p.ring_receive,
                     notification_access: p.notification_access.map(access),
                 }),
                 effective: EffectiveView {
@@ -261,6 +432,9 @@ pub fn from_snapshot(s: &FeaturesSnapshot) -> FeaturesView {
                     clipboard_from_peer: d.effective.clipboard_from_peer,
                     files_to_peer: d.effective.files_to_peer,
                     files_from_peer: d.effective.files_from_peer,
+                    reply: d.effective.reply,
+                    media: d.effective.media,
+                    ring: d.effective.ring,
                 },
                 synced: d.synced,
                 unseen: d.unseen,
@@ -288,6 +462,16 @@ pub fn from_snapshot(s: &FeaturesSnapshot) -> FeaturesView {
                             current: n.current,
                             seen: e.seen,
                             hidden: e.hidden,
+                            reply: i.reply.as_ref().map(ToString::to_string),
+                            reply_state: d.ext.replies.iter().find(|(k, _)| *k == i.key).map_or(
+                                ReplyView::None,
+                                |(_, s)| match s {
+                                    ReplyStatus::Pending => ReplyView::Pending,
+                                    ReplyStatus::Done(r) => ReplyView::Done {
+                                        result: r.as_str().to_owned(),
+                                    },
+                                },
+                            ),
                             dismiss: match e.dismiss {
                                 DismissState::None => DismissView::None,
                                 DismissState::Pending => DismissView::Pending,

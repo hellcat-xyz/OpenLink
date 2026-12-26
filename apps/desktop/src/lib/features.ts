@@ -46,7 +46,10 @@ export function deviceFeatures(view: FeaturesView | null, id: string | undefined
 export async function setPermissions(device: DeviceView, patch: Partial<Permissions>) {
   const next: Permissions = { ...device.permissions, ...patch };
   // Dependent permissions follow their base, as the engine enforces too.
-  if (!next.notifications) next.notification_dismiss = false;
+  if (!next.notifications) {
+    next.notification_dismiss = false;
+    next.notification_reply = false;
+  }
   if (!next.clipboard_send) next.clipboard_auto_send = false;
   await commands.setDevicePermissions(device.id, next);
 }

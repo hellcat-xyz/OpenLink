@@ -12,6 +12,12 @@ public data class PhonePermissions(
     val clipboardReceive: Boolean = false,
     val filesSend: Boolean = false,
     val filesReceive: Boolean = false,
+    /** Let the PC reply to notifications (needs [shareNotifications]). */
+    val allowReply: Boolean = false,
+    /** Share media sessions and accept playback control. */
+    val shareMedia: Boolean = false,
+    /** Let the PC ring this phone. */
+    val allowRing: Boolean = false,
 )
 
 /** Access in effect for one session (specification §11.4). */
@@ -22,6 +28,9 @@ public data class PhoneEffective(
     val clipboardFromPc: Boolean = false,
     val filesToPc: Boolean = false,
     val filesFromPc: Boolean = false,
+    val reply: Boolean = false,
+    val media: Boolean = false,
+    val ring: Boolean = false,
 )
 
 /** The phone's `feature_state` for its PC. Notifications are sent only with granted listener access. */
@@ -36,6 +45,10 @@ public fun localFeatureState(permissions: PhonePermissions, access: Notification
         clipboardReceive = permissions.clipboardReceive,
         filesSend = permissions.filesSend,
         filesReceive = permissions.filesReceive,
+        replyReceive = share && permissions.allowReply,
+        // Media sessions are read through the notification listener, so they need its access too.
+        mediaSend = permissions.shareMedia && access == NotificationAccess.GRANTED,
+        ringReceive = permissions.allowRing,
         notificationAccess = access,
     )
 }
@@ -57,5 +70,8 @@ public fun phoneEffective(local: FeatureState, peerCapabilities: List<String>, p
         clipboardFromPc = clipboardSupported && local.clipboardReceive && peer.clipboardSend,
         filesToPc = filesSupported && local.filesSend && peer.filesReceive,
         filesFromPc = filesSupported && local.filesReceive && peer.filesSend,
+        reply = notifications && Capabilities.REPLIES in peerCapabilities && local.replyReceive && peer.replySend,
+        media = Capabilities.MEDIA in peerCapabilities && local.mediaSend && peer.mediaReceive,
+        ring = Capabilities.RING in peerCapabilities && local.ringReceive && peer.ringSend,
     )
 }

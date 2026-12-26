@@ -12,6 +12,7 @@ import { Button, Icon, IconButton, StatusDot, type StatusTone } from "../../comp
 import { ConfirmDialog, Dialog, Menu, TextField, useToast } from "../../components/overlays";
 import { commands } from "../../lib/bindings";
 import { CONNECTION_LABEL, manufacturerLabel, modelLabel, osLabel, timeAgo, type DeviceView } from "../../lib/engine";
+import { RingButton } from "./RingButton";
 import "./devices.css";
 
 export function connectionTone(device: DeviceView): StatusTone {
@@ -159,6 +160,7 @@ export function DeviceDetails({ device, compact = false }: { device: DeviceView;
           </p>
         </div>
         <div className="device-actions">
+          <RingButton device={device} />
           {connected ? (
             <Button size="sm" icon={Unlink02Icon} loading={busy} onClick={() => run(() => commands.disconnectDevice(device.id), "Could not disconnect")}>
               Disconnect

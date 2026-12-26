@@ -1,0 +1,13 @@
+{
+    "note":  "Ring for 30 seconds",
+    "state":  "established",
+    "payload":  "{\"type\":\"ring_request\",\"id\":7,\"body\":{\"request\":1,\"seconds\":30}}",
+    "canonical":  {
+                      "type":  "ring_request",
+                      "id":  7,
+                      "body":  {
+                                   "request":  1,
+                                   "seconds":  30
+                               }
+                  }
+}

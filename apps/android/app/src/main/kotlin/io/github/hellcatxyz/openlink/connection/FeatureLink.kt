@@ -5,7 +5,12 @@ import io.github.hellcatxyz.openlink.core.features.PhoneEffective
 import io.github.hellcatxyz.openlink.core.features.localFeatureState
 import io.github.hellcatxyz.openlink.core.features.phoneEffective
 import io.github.hellcatxyz.openlink.core.protocol.DismissResult
+import io.github.hellcatxyz.openlink.core.protocol.ExtMessage
+import io.github.hellcatxyz.openlink.core.protocol.MediaResult
 import io.github.hellcatxyz.openlink.core.protocol.Message
+import io.github.hellcatxyz.openlink.core.protocol.ReplyResult
+import io.github.hellcatxyz.openlink.core.protocol.RingPhase
+import io.github.hellcatxyz.openlink.core.protocol.RingReason
 import io.github.hellcatxyz.openlink.core.session.ClientSession
 import io.github.hellcatxyz.openlink.core.session.SessionEvent
 import io.github.hellcatxyz.openlink.notifications.NotificationHub
@@ -36,11 +41,16 @@ class FeatureLink(
     private val hub: NotificationHub,
     private val clipboard: ClipboardShare,
     private val files: io.github.hellcatxyz.openlink.files.FileTransfers,
+    private val media: io.github.hellcatxyz.openlink.media.MediaHub,
+    private val ringer: io.github.hellcatxyz.openlink.ring.Ringer,
     private val onEffective: (PhoneEffective) -> Unit,
 ) {
     private val mutex = Mutex()
     private var effective = PhoneEffective()
     private val notificationEpoch = AtomicLong()
+    private val mediaEpoch = AtomicLong()
+    /** Ring states reported by the [ringer] callbacks, sent in order by this session only. */
+    private val ringOut = kotlinx.coroutines.channels.Channel<Message>(8)
 
     private fun permissions() = trust.pcs.value.firstOrNull { it.id == pcId }?.permissions
 
@@ -60,6 +70,15 @@ class FeatureLink(
             notificationEpoch.incrementAndGet()
             hub.deactivate()
         }
+        if (next.reply != before.reply) hub.setReplies(next.reply)
+        if (next.media && !before.media) {
+            val epoch = mediaEpoch.get()
+            media.activate { message -> session.send(message) { mediaEpoch.get() == epoch && effective.media } }
+        } else if (!next.media && before.media) {
+            mediaEpoch.incrementAndGet()
+            media.deactivate()
+        }
+        if (!next.ring && before.ring) ringer.stop(io.github.hellcatxyz.openlink.core.protocol.RingReason.REVOKED)
         clipboard.update(next)
         files.update(next)
     }
@@ -83,6 +102,7 @@ class FeatureLink(
             launch {
                 session.droppedFeatureEvents.drop(1).collect { if (effective.notifications) hub.pushSnapshot() }
             }
+            launch { for (m in ringOut) session.send(m) }
             for (event in session.events) {
                 if (event !is SessionEvent.Received) continue
                 when (val m = event.message) {
@@ -92,6 +112,22 @@ class FeatureLink(
                         val result = if (!effective.dismiss) DismissResult.NOT_PERMITTED else hub.dismiss(m.key)
                         session.send(Message.NotificationDismissResult(m.request, m.key, result))
                     }
+                    is ExtMessage.NotificationReply -> {
+                        // Authorization is checked here and again inside the hub.
+                        val result = if (!effective.reply) ReplyResult.NOT_PERMITTED else hub.reply(m.key, m.reply, m.text)
+                        session.send(ExtMessage.NotificationReplyResult(m.request, m.key, result))
+                    }
+                    is ExtMessage.MediaControl -> {
+                        val result = if (!effective.media) MediaResult.NOT_PERMITTED else media.control(m.session, m.action, m.positionMs)
+                        session.send(ExtMessage.MediaControlResult(m.request, m.session, result))
+                    }
+                    is ExtMessage.RingRequest -> if (effective.ring) {
+                        val name = trust.pcs.value.firstOrNull { it.id == pcId }?.name ?: "your PC"
+                        ringer.ring(m.request, m.seconds, name) { state -> ringOut.trySend(state) }
+                    } else {
+                        session.send(ExtMessage.RingState(m.request, RingPhase.FAILED, reason = RingReason.REVOKED))
+                    }
+                    is ExtMessage.RingStop -> if (effective.ring) ringer.stop(RingReason.STOPPED_REMOTE)
                     is Message.ClipboardText -> clipboard.onIncoming(session, m)
                     is Message.ClipboardAck -> clipboard.onAck(m)
                     is Message.FileOffer, is Message.FileResponse, is Message.FileCancel -> files.onMessage(m)
@@ -100,7 +136,14 @@ class FeatureLink(
             }
         } finally {
             notificationEpoch.incrementAndGet()
-            withContext(NonCancellable) { if (effective.notifications) hub.deactivate() }
+            mediaEpoch.incrementAndGet()
+            // A ring never outlives the session that started it.
+            ringer.stop(RingReason.DISCONNECTED)
+            ringOut.close()
+            withContext(NonCancellable) {
+                if (effective.notifications) hub.deactivate()
+                if (effective.media) media.deactivate()
+            }
         }
     }
 }

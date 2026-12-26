@@ -6,6 +6,12 @@ import {
   FileUploadIcon,
   Folder01Icon,
   HelpCircleIcon,
+  CallRinging02Icon,
+  MusicNote03Icon,
+  NextIcon,
+  PauseIcon,
+  PlayIcon,
+  StopCircleIcon,
   Notification03Icon,
   NotificationOff01Icon,
   PencilEdit01Icon,
@@ -144,6 +150,35 @@ export function usePaletteExtensions(): PaletteAction[] {
         navigate("files");
         await pickAndSend(device);
       },
+    });
+  }
+  actions.push({ id: "open-media", group: "Navigate", icon: MusicNote03Icon, label: "Open Media", keywords: ["music", "player", "playing"], hint: "Ctrl+6", run: () => navigate("media") });
+  if (device && device.connection === "connected" && f?.effective.media) {
+    const session = f.media.sessions.find((s) => s.state === "playing") ?? f.media.sessions[0];
+    const playing = session?.state === "playing";
+    if (session && (playing ? session.can_pause : session.can_play)) {
+      actions.push({
+        id: "media-toggle",
+        group: "Media",
+        icon: playing ? PauseIcon : PlayIcon,
+        label: `${playing ? "Pause" : "Play"} ${session.title || session.app_name || "media"}`,
+        keywords: ["music", "play", "pause", "resume"],
+        run: () => commands.mediaControl(device.id, session.id, playing ? "pause" : "play", null),
+      });
+    }
+    if (session?.can_next) {
+      actions.push({ id: "media-next", group: "Media", icon: NextIcon, label: "Next track", keywords: ["skip", "music"], run: () => commands.mediaControl(device.id, session.id, "next", null) });
+    }
+  }
+  if (device && device.connection === "connected" && f?.effective.ring) {
+    const ringing = f.ring.phase === "ringing";
+    actions.push({
+      id: "ring",
+      group: "Devices",
+      icon: ringing ? StopCircleIcon : CallRinging02Icon,
+      label: ringing ? `Stop ringing ${device.display_name}` : `Ring ${device.display_name}`,
+      keywords: ["find", "phone", "lost", "sound"],
+      run: () => commands.ringPhone(device.id, ringing ? null : 30),
     });
   }
   if (waitingFiles.length > 0) {

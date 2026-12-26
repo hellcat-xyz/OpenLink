@@ -1,0 +1,15 @@
+{
+    "note":  "No active sessions",
+    "state":  "established",
+    "payload":  "{\"type\":\"media_state\",\"id\":7,\"body\":{\"rev\":1,\"sessions\":[]}}",
+    "canonical":  {
+                      "type":  "media_state",
+                      "id":  7,
+                      "body":  {
+                                   "rev":  1,
+                                   "sessions":  [
+
+                                                ]
+                               }
+                  }
+}

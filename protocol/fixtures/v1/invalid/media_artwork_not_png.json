@@ -1,0 +1,10 @@
+{
+    "note":  "Artwork must be a PNG",
+    "state":  "established",
+    "payload":  "{\"type\":\"media_artwork\",\"id\":7,\"body\":{\"art\":\"a1\",\"png\":\"AAAA\"}}",
+    "expect":  {
+                   "code":  "malformed_message",
+                   "fatal":  false,
+                   "reply_to":  7
+               }
+}

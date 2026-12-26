@@ -43,6 +43,12 @@ data class PcPermissions(
     val filesSend: Boolean = false,
     /** Accept file offers from this PC (each transfer is still accepted here). */
     val filesReceive: Boolean = false,
+    /** Let this PC reply to notifications through their reply action (needs [shareNotifications]). */
+    val allowReply: Boolean = false,
+    /** Share media sessions with this PC and let it control playback. */
+    val shareMedia: Boolean = false,
+    /** Let this PC ring the phone. */
+    val allowRing: Boolean = false,
 ) {
     fun toPolicy() = io.github.hellcatxyz.openlink.core.features.PhonePermissions(
         shareNotifications = shareNotifications,
@@ -51,6 +57,9 @@ data class PcPermissions(
         clipboardReceive = clipboardReceive,
         filesSend = filesSend,
         filesReceive = filesReceive,
+        allowReply = shareNotifications && allowReply,
+        shareMedia = shareMedia,
+        allowRing = allowRing,
     )
 }
 

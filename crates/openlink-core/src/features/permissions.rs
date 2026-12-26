@@ -7,7 +7,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::protocol::{
-    CAP_CLIPBOARD, CAP_FEATURES, CAP_FILES, CAP_NOTIFICATIONS, Capabilities, FeatureState,
+    CAP_CLIPBOARD, CAP_FEATURES, CAP_FILES, CAP_MEDIA, CAP_NOTIFICATIONS, CAP_REPLIES, CAP_RING,
+    Capabilities, FeatureState,
 };
 
 /// What the user allowed for one paired device on this PC. Stored in the trust store; every
@@ -30,6 +31,12 @@ pub struct DevicePermissions {
     pub files_receive: bool,
     /// Allow sending files to the device.
     pub files_send: bool,
+    /// Allow replying to this phone's notifications (needs the notification permission).
+    pub notification_reply: bool,
+    /// Show and control this phone's media sessions.
+    pub media: bool,
+    /// Allow ringing this phone.
+    pub ring: bool,
 }
 
 impl DevicePermissions {
@@ -38,6 +45,7 @@ impl DevicePermissions {
     pub fn normalized(self) -> Self {
         Self {
             notification_dismiss: self.notification_dismiss && self.notifications,
+            notification_reply: self.notification_reply && self.notifications,
             clipboard_auto_send: self.clipboard_auto_send && self.clipboard_send,
             ..self
         }
@@ -52,6 +60,9 @@ impl DevicePermissions {
             || (self.clipboard_auto_send && !next.clipboard_auto_send)
             || (self.files_receive && !next.files_receive)
             || (self.files_send && !next.files_send)
+            || (self.notification_reply && !next.notification_reply)
+            || (self.media && !next.media)
+            || (self.ring && !next.ring)
     }
 
     /// This PC's `feature_state` for the device.
@@ -66,6 +77,12 @@ impl DevicePermissions {
             clipboard_receive: p.clipboard_receive,
             files_send: p.files_send,
             files_receive: p.files_receive,
+            reply_send: p.notification_reply,
+            reply_receive: false,
+            media_send: false,
+            media_receive: p.media,
+            ring_send: p.ring,
+            ring_receive: false,
             notification_access: None,
         }
     }
@@ -82,6 +99,12 @@ pub struct PeerSupport {
     pub clipboard: bool,
     /// `files`.
     pub files: bool,
+    /// `replies`.
+    pub replies: bool,
+    /// `media`.
+    pub media: bool,
+    /// `ring`.
+    pub ring: bool,
 }
 
 impl PeerSupport {
@@ -94,6 +117,9 @@ impl PeerSupport {
             notifications: features && capabilities.contains(CAP_NOTIFICATIONS),
             clipboard: features && capabilities.contains(CAP_CLIPBOARD),
             files: features && capabilities.contains(CAP_FILES),
+            replies: features && capabilities.contains(CAP_REPLIES),
+            media: features && capabilities.contains(CAP_MEDIA),
+            ring: features && capabilities.contains(CAP_RING),
         }
     }
 }
@@ -113,6 +139,12 @@ pub struct Effective {
     pub files_to_peer: bool,
     /// The phone may offer files and this PC accepts offers.
     pub files_from_peer: bool,
+    /// This PC may send notification replies and the phone accepts them.
+    pub reply: bool,
+    /// The phone shares media sessions, this PC accepts them and may control them.
+    pub media: bool,
+    /// This PC may ring the phone and the phone accepts it.
+    pub ring: bool,
 }
 
 impl Effective {
@@ -133,6 +165,12 @@ impl Effective {
                 && peer.clipboard_send,
             files_to_peer: support.files && local.files_send && peer.files_receive,
             files_from_peer: support.files && local.files_receive && peer.files_send,
+            reply: notifications
+                && support.replies
+                && local.notification_reply
+                && peer.reply_receive,
+            media: support.media && local.media && peer.media_send,
+            ring: support.ring && local.ring && peer.ring_receive,
         }
     }
 }
@@ -163,6 +201,12 @@ mod tests {
             clipboard_receive: true,
             files_send: true,
             files_receive: true,
+            reply_send: true,
+            reply_receive: true,
+            media_send: true,
+            media_receive: true,
+            ring_send: true,
+            ring_receive: true,
             notification_access: None,
         }
     }
@@ -188,6 +232,9 @@ mod tests {
             clipboard_auto_send: true,
             files_receive: true,
             files_send: true,
+            notification_reply: true,
+            media: true,
+            ring: true,
         };
         let support = PeerSupport::of(&caps(&["features", "notifications", "clipboard", "files"]));
         let full = Effective::of(all, support, Some(everything()));

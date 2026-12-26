@@ -9,6 +9,7 @@ mod decode;
 mod encode;
 mod envelope;
 mod error_code;
+mod ext;
 mod features;
 mod features_decode;
 mod features_encode;
@@ -23,6 +24,12 @@ pub use decode::{ConnState, DecodeError, decode};
 pub use encode::{encode, encode_value};
 pub use envelope::{Envelope, MessageId};
 pub use error_code::ErrorCode;
+pub use ext::{
+    CAP_MEDIA, CAP_REPLIES, CAP_RING, MAX_ARTWORK_BYTES, MAX_ARTWORK_DIMENSION, MAX_MEDIA_SESSIONS,
+    MAX_REPLY_LEN, MAX_RING_SECONDS, MediaAction, MediaActions, MediaArtwork, MediaResult,
+    MediaSession, MediaState, MediaText, PlaybackState, ReplyResult, ReplyText, RingPhase,
+    RingReason,
+};
 pub use features::{
     AppName, CAP_CLIPBOARD, CAP_FEATURES, CAP_NOTIFICATIONS, ClipOrigin, ClipReason, ClipStatus,
     ClipText, ClipboardText, DismissResult, FeatureState, InvalidId, NotificationAccess,

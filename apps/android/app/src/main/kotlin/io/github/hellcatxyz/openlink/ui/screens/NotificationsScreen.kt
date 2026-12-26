@@ -129,7 +129,9 @@ fun NotificationsScreen(app: OpenLinkApplication, onBack: () -> Unit) {
                 title = "Share notifications",
                 subtitle = "Off by default. Turning it off stops sharing at once and the PC deletes what it received.",
                 checked = permissions.shareNotifications,
-                onCheckedChange = { on -> app.connections.setPermissions { it.copy(shareNotifications = on, allowDismiss = it.allowDismiss && on) } },
+                onCheckedChange = { on ->
+                    app.connections.setPermissions { it.copy(shareNotifications = on, allowDismiss = it.allowDismiss && on, allowReply = it.allowReply && on) }
+                },
                 icon = HugeIcons.Share,
             )
             RowDivider()
@@ -142,6 +144,15 @@ fun NotificationsScreen(app: OpenLinkApplication, onBack: () -> Unit) {
                 icon = HugeIcons.Close,
             )
             RowDivider()
+            SwitchRow(
+                title = "Reply to notifications",
+                subtitle = "Off by default. The PC can send text through a notification's own reply action. Private, secret and lock-protected notifications cannot be answered.",
+                checked = permissions.allowReply,
+                enabled = permissions.shareNotifications,
+                onCheckedChange = { on -> app.connections.setPermissions { it.copy(allowReply = on) } },
+                icon = HugeIcons.Send,
+            )
+            RowDivider()
             val state = when {
                 !permissions.shareNotifications -> "Not shared" to Tone.NEUTRAL
                 access != NotificationAccess.GRANTED -> "Waiting for notification access" to Tone.WARNING
@@ -152,6 +163,40 @@ fun NotificationsScreen(app: OpenLinkApplication, onBack: () -> Unit) {
                 else -> "Starting" to Tone.ACCENT
             }
             StatusRow(title = "Status", status = state.first, tone = state.second, icon = HugeIcons.Info)
+        }
+
+        val mediaSessions by app.media.sessions.collectAsStateWithLifecycle()
+        val ring by app.ringer.status.collectAsStateWithLifecycle()
+        Section(title = "Media and Find my phone") {
+            SwitchRow(
+                title = "Media controls",
+                subtitle = "Off by default. The PC shows what is playing here and can play, pause, skip and seek. Needs notification access.",
+                checked = permissions.shareMedia,
+                onCheckedChange = { on -> app.connections.setPermissions { it.copy(shareMedia = on) } },
+                icon = HugeIcons.Apps,
+            )
+            RowDivider()
+            val mediaStatus = when {
+                !permissions.shareMedia -> "Off" to Tone.NEUTRAL
+                access != NotificationAccess.GRANTED -> "Waiting for notification access" to Tone.WARNING
+                link !is LinkState.Connected -> "Shared when connected" to Tone.NEUTRAL
+                !effective.media -> "Not enabled on the PC" to Tone.WARNING
+                else -> "On, $mediaSessions active player${if (mediaSessions == 1) "" else "s"}" to Tone.SUCCESS
+            }
+            StatusRow(title = "Media", status = mediaStatus.first, tone = mediaStatus.second, icon = HugeIcons.Info)
+            RowDivider()
+            SwitchRow(
+                title = "Allow the PC to ring this phone",
+                subtitle = "Off by default. Plays your ringtone for up to 30 seconds. Silent mode, Do Not Disturb and your ring volume still apply.",
+                checked = permissions.allowRing,
+                onCheckedChange = { on -> app.connections.setPermissions { it.copy(allowRing = on) } },
+                icon = HugeIcons.Phone,
+            )
+            if (ring.ringing) {
+                RowDivider()
+                StatusRow(title = "Ringing", status = "Requested by ${ring.pcName ?: "your PC"}", tone = Tone.ACCENT, icon = HugeIcons.Alert)
+                QuietButton("Stop ringing", onClick = { app.ringer.stop(io.github.hellcatxyz.openlink.core.protocol.RingReason.STOPPED_LOCAL) })
+            }
         }
 
         Section(title = "Privacy") {

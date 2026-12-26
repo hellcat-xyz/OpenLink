@@ -1,0 +1,14 @@
+{
+    "note":  "Ringing",
+    "state":  "established",
+    "payload":  "{\"type\":\"ring_state\",\"id\":7,\"body\":{\"request\":1,\"state\":\"ringing\",\"remaining_s\":30}}",
+    "canonical":  {
+                      "type":  "ring_state",
+                      "id":  7,
+                      "body":  {
+                                   "request":  1,
+                                   "state":  "ringing",
+                                   "remaining_s":  30
+                               }
+                  }
+}

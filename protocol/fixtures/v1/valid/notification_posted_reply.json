@@ -1,0 +1,22 @@
+{
+    "note":  "v0.2 reply id on a notification",
+    "state":  "established",
+    "payload":  "{\"type\":\"notification_posted\",\"id\":7,\"body\":{\"key\":\"k1\",\"seq\":4,\"package\":\"org.example\",\"app_name\":\"Chat\",\"title\":\"A\",\"text\":\"B\",\"posted_ms\":1,\"dismissible\":true,\"redacted\":false,\"reply\":\"r1\",\"alert\":true}}",
+    "canonical":  {
+                      "type":  "notification_posted",
+                      "id":  7,
+                      "body":  {
+                                   "key":  "k1",
+                                   "seq":  4,
+                                   "package":  "org.example",
+                                   "app_name":  "Chat",
+                                   "title":  "A",
+                                   "text":  "B",
+                                   "posted_ms":  1,
+                                   "dismissible":  true,
+                                   "redacted":  false,
+                                   "reply":  "r1",
+                                   "alert":  true
+                               }
+                  }
+}

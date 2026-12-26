@@ -79,6 +79,12 @@ pub(super) fn decode_feature_state(body: Option<&Value>) -> BodyResult<Message> 
         clipboard_receive: required_bool(obj, "clipboard_receive")?,
         files_send: optional_bool(obj, "files_send")?,
         files_receive: optional_bool(obj, "files_receive")?,
+        reply_send: optional_bool(obj, "reply_send")?,
+        reply_receive: optional_bool(obj, "reply_receive")?,
+        media_send: optional_bool(obj, "media_send")?,
+        media_receive: optional_bool(obj, "media_receive")?,
+        ring_send: optional_bool(obj, "ring_send")?,
+        ring_receive: optional_bool(obj, "ring_receive")?,
         notification_access,
     }))
 }
@@ -99,6 +105,7 @@ fn decode_item(obj: &Map<String, Value>) -> BodyResult<NotificationItem> {
         dismissible: required_bool(obj, "dismissible")?,
         redacted: required_bool(obj, "redacted")?,
         icon: optional_opaque(obj, "icon")?,
+        reply: optional_opaque(obj, "reply")?,
     })
 }
 

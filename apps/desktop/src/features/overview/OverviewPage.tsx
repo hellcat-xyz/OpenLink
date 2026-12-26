@@ -13,6 +13,7 @@ import { navigate, useApp, app } from "../../lib/app";
 import { openPairing, useEngine, type DeviceView } from "../../lib/engine";
 import { DeviceDetails } from "../devices/DeviceDetails";
 import { FeatureSummary } from "./FeatureSummary";
+import { NowPlayingCompact } from "../media/MediaPage";
 import { SegmentedControl } from "../../components/controls";
 import "./overview.css";
 
@@ -112,6 +113,7 @@ export function OverviewPage() {
             <div className="overview-grid">
               <DeviceDetails device={device} />
               <div className="overview-side">
+                <NowPlayingCompact device={device} />
                 <FeatureSummary device={device} />
               </div>
             </div>

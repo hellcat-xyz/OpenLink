@@ -140,6 +140,18 @@ pub struct FeatureState {
     pub files_send: bool,
     /// The sender accepts file offers (§11.7). Absent on the wire means `false`.
     pub files_receive: bool,
+    /// The sender may send notification replies (v0.2). Absent on the wire means `false`.
+    pub reply_send: bool,
+    /// The sender accepts notification replies.
+    pub reply_receive: bool,
+    /// The sender shares media sessions (phone).
+    pub media_send: bool,
+    /// The sender accepts media sessions and may control them (PC).
+    pub media_receive: bool,
+    /// The sender may ring the peer (PC).
+    pub ring_send: bool,
+    /// The sender accepts ring requests (phone).
+    pub ring_receive: bool,
     /// Phone only: notification-listener access.
     pub notification_access: Option<NotificationAccess>,
 }
@@ -173,6 +185,8 @@ pub struct NotificationItem {
     pub redacted: bool,
     /// Id of the app icon sent with `notification_icon`.
     pub icon: Option<OpaqueId>,
+    /// Opaque reply id of this revision, present only while a reply is possible (v0.2).
+    pub reply: Option<OpaqueId>,
 }
 
 /// One part of a full active-notification snapshot (§11.5.2).

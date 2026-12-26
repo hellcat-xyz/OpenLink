@@ -11,6 +11,7 @@ import io.github.hellcatxyz.openlink.core.protocol.DismissResult
 import io.github.hellcatxyz.openlink.core.protocol.FeatureLimits
 import io.github.hellcatxyz.openlink.core.protocol.Message
 import io.github.hellcatxyz.openlink.core.protocol.NotificationAccess
+import io.github.hellcatxyz.openlink.core.protocol.ReplyResult
 import io.github.hellcatxyz.openlink.settings.Preferences
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
@@ -53,7 +54,17 @@ class NotificationHub(private val context: Context, private val preferences: Pre
     val mirrored: StateFlow<Int> = _mirrored.asStateFlow()
 
     // ----- Actor state -----
-    private class Entry(val sbnKey: String, val dismissible: Boolean, val postedMs: Long)
+    private class Entry(val sbnKey: String, val dismissible: Boolean, val postedMs: Long, val reply: ReplyAction? = null, var replyId: String? = null)
+
+    /** Replies are authorized for the current session; reply ids are advertised only then. */
+    private var repliesEnabled = false
+    private val random = java.security.SecureRandom()
+
+    /** A fresh opaque reply id for one notification revision (128 random bits). */
+    private fun newReplyId(): String {
+        val bytes = ByteArray(16).also(random::nextBytes)
+        return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+    }
 
     private var sink: NotificationSink? = null
     private val entries = LinkedHashMap<String, Entry>()
@@ -134,7 +145,23 @@ class NotificationHub(private val context: Context, private val preferences: Pre
         return result.await()
     }
 
+    /** Turns reply ids on or off (authorization changed). Re-sends the snapshot so ids appear or vanish. */
+    suspend fun setReplies(enabled: Boolean) = inbox.send(Input.SetReplies(enabled))
+
+    /**
+     * Sends [text] through the notification's own RemoteInput action. The PC supplies only the
+     * opaque key and the reply id of the current revision; the PendingIntent and result key never
+     * leave this process. Each id works once. The text is never logged or stored.
+     */
+    suspend fun reply(key: String, replyId: String, text: String): ReplyResult {
+        val result = CompletableDeferred<ReplyResult>()
+        inbox.send(Input.Reply(key, replyId, text, result))
+        return result.await()
+    }
+
     private sealed interface Input {
+        class SetReplies(val enabled: Boolean) : Input
+        class Reply(val key: String, val replyId: String, val text: String, val result: CompletableDeferred<ReplyResult>) : Input
         class Posted(val sbn: StatusBarNotification, val ranking: NotificationListenerService.Ranking?) : Input
         class Removed(val sbnKey: String) : Input
         class Activate(val sink: NotificationSink) : Input
@@ -153,6 +180,7 @@ class NotificationHub(private val context: Context, private val preferences: Pre
                 // A single bad notification must not stop mirroring. No content is logged.
                 Log.w(TAG, "notification event failed: ${e.javaClass.simpleName}")
                 if (input is Input.Dismiss) input.result.complete(DismissResult.FAILED)
+                if (input is Input.Reply) input.result.complete(ReplyResult.FAILED)
             }
         }
     }
@@ -166,6 +194,7 @@ class NotificationHub(private val context: Context, private val preferences: Pre
             }
             Input.Deactivate -> {
                 sink = null
+                repliesEnabled = false
                 entries.clear()
                 iconsSent.clear()
                 _mirrored.value = 0
@@ -175,6 +204,12 @@ class NotificationHub(private val context: Context, private val preferences: Pre
             is Input.Posted -> if (sink != null) onPosted(input.sbn, input.ranking)
             is Input.Removed -> if (sink != null) onRemoved(input.sbnKey)
             is Input.Dismiss -> input.result.complete(dismissNow(input.key))
+            is Input.SetReplies -> if (input.enabled != repliesEnabled) {
+                repliesEnabled = input.enabled
+                if (!input.enabled) entries.values.forEach { it.replyId = null }
+                if (sink != null) snapshot()
+            }
+            is Input.Reply -> input.result.complete(replyNow(input.key, input.replyId, input.text))
         }
     }
 
@@ -198,10 +233,12 @@ class NotificationHub(private val context: Context, private val preferences: Pre
             return
         }
         val update = key in entries
-        val item = extracted.item.copy(seq = ++seq)
+        // Every revision gets a new reply id: a reply composed for an older revision is stale.
+        val replyId = if (repliesEnabled && extracted.reply != null) newReplyId() else null
+        val item = extracted.item.copy(seq = ++seq, reply = replyId)
         sendIcon(extracted)
         entries.remove(key)
-        entries[key] = Entry(sbn.key, item.dismissible, item.postedMs)
+        entries[key] = Entry(sbn.key, item.dismissible, item.postedMs, extracted.reply, replyId)
         emit(Message.NotificationPosted(item, if (update) extracted.alertsOnUpdate else extracted.alertsWhenNew))
         // Bounded like the PC: the oldest goes first.
         while (entries.size > FeatureLimits.MAX_NOTIFICATIONS) {
@@ -242,8 +279,9 @@ class NotificationHub(private val context: Context, private val preferences: Pre
             .take(FeatureLimits.MAX_NOTIFICATIONS)
         entries.clear()
         val items = extracted.map { (sbnKey, e) ->
-            val item = e.item.copy(seq = ++seq)
-            entries[item.key] = Entry(sbnKey, item.dismissible, item.postedMs)
+            val replyId = if (repliesEnabled && e.reply != null) newReplyId() else null
+            val item = e.item.copy(seq = ++seq, reply = replyId)
+            entries[item.key] = Entry(sbnKey, item.dismissible, item.postedMs, e.reply, replyId)
             sendIcon(e)
             item
         }
@@ -251,6 +289,31 @@ class NotificationHub(private val context: Context, private val preferences: Pre
         snapshotId = if (snapshotId >= 0xFFFF_FFFFL) 1 else snapshotId + 1
         for (part in snapshotParts(snapshotId, asOf, items)) emit(part)
         _mirrored.value = entries.size
+    }
+
+    private fun replyNow(key: String, replyId: String, text: String): ReplyResult {
+        if (!repliesEnabled) return ReplyResult.NOT_PERMITTED
+        val entry = entries[key] ?: return ReplyResult.NOT_FOUND
+        val target = entry.reply ?: return ReplyResult.UNAVAILABLE
+        val current = entry.replyId ?: return ReplyResult.STALE
+        if (!java.security.MessageDigest.isEqual(current.encodeToByteArray(), replyId.encodeToByteArray())) return ReplyResult.STALE
+        // Single use: a duplicate or replayed request for this revision is stale from now on,
+        // whatever the outcome below. Nothing is retried.
+        entry.replyId = null
+        if (text.isBlank() || text.encodeToByteArray().size > io.github.hellcatxyz.openlink.core.protocol.ExtLimits.MAX_REPLY_LEN) return ReplyResult.FAILED
+        return try {
+            val intent = android.content.Intent()
+            val results = android.os.Bundle().apply { putCharSequence(target.input.resultKey, text) }
+            android.app.RemoteInput.addResultsToIntent(arrayOf(target.input), intent, results)
+            android.app.RemoteInput.setResultsSource(intent, android.app.RemoteInput.SOURCE_FREE_FORM_INPUT)
+            target.action.actionIntent.send(context, 0, intent)
+            ReplyResult.SUBMITTED
+        } catch (e: android.app.PendingIntent.CanceledException) {
+            ReplyResult.FAILED
+        } catch (e: RuntimeException) {
+            // The intent may or may not have reached the app.
+            ReplyResult.UNCERTAIN
+        }
     }
 
     private fun dismissNow(key: String): DismissResult {

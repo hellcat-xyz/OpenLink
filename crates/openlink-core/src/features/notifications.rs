@@ -485,6 +485,7 @@ mod tests {
             dismissible: true,
             redacted: false,
             icon: None,
+            reply: None,
         }
     }
 

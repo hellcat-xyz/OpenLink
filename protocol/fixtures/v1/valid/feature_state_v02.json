@@ -1,0 +1,23 @@
+{
+    "note":  "v0.2 flags; false flags are omitted",
+    "state":  "established",
+    "payload":  "{\"type\":\"feature_state\",\"id\":7,\"body\":{\"notifications_send\":true,\"notifications_receive\":false,\"dismiss_send\":false,\"dismiss_receive\":true,\"clipboard_send\":false,\"clipboard_receive\":false,\"files_send\":false,\"files_receive\":false,\"reply_receive\":true,\"media_send\":true,\"ring_receive\":true,\"ring_send\":false,\"notification_access\":\"granted\"}}",
+    "canonical":  {
+                      "type":  "feature_state",
+                      "id":  7,
+                      "body":  {
+                                   "notifications_send":  true,
+                                   "notifications_receive":  false,
+                                   "dismiss_send":  false,
+                                   "dismiss_receive":  true,
+                                   "clipboard_send":  false,
+                                   "clipboard_receive":  false,
+                                   "files_send":  false,
+                                   "files_receive":  false,
+                                   "reply_receive":  true,
+                                   "media_send":  true,
+                                   "ring_receive":  true,
+                                   "notification_access":  "granted"
+                               }
+                  }
+}

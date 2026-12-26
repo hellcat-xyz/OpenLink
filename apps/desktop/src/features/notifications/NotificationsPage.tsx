@@ -1,3 +1,5 @@
+import { ReplyComposer } from "./ReplyComposer";
+import { canReply } from "../../lib/ext";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   Alert02Icon,
@@ -229,6 +231,7 @@ function Details({
           Hide on this PC
         </Button>
       </div>
+      <ReplyComposer key={n.key} device={device.id} n={n} available={canReply(n, f)} />
       {problem ? <p className="detail-note" role="status">Not dismissed. {problem}</p> : null}
       {dismissNote ? <p className="detail-note">{dismissNote}</p> : null}
       <p className="detail-note">

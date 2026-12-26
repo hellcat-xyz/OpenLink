@@ -28,7 +28,7 @@ use crate::identity::{Fingerprint, Identity};
 use crate::session::Timing;
 use crate::trust::{TrustFile, TrustPersistence};
 
-pub use features_view::{DeviceFeatures, FeaturesSnapshot, NotificationView};
+pub use features_view::{DeviceFeatures, ExtView, FeaturesSnapshot, NotificationView};
 pub use state::Decision;
 
 pub use crate::files::book::{
@@ -482,6 +482,39 @@ impl Engine {
     /// Asks the phone to dismiss one of its notifications; the result is published later.
     pub fn dismiss_notification(&self, id: &str, key: &str) -> Result<(), CommandError> {
         self.inner.dismiss_notification(id, key)
+    }
+
+    /// Replies to a notification; the result is published later. Success means the phone
+    /// handed the text to the app, not that the recipient received it.
+    pub fn reply_notification(
+        &self,
+        id: &str,
+        key: &str,
+        reply: &str,
+        text: &str,
+    ) -> Result<(), CommandError> {
+        self.inner.reply_notification(id, key, reply, text)
+    }
+
+    /// Sends a media transport operation (position_ms only for seeking).
+    pub fn media_control(
+        &self,
+        id: &str,
+        session: &str,
+        action: crate::protocol::MediaAction,
+        position_ms: Option<u64>,
+    ) -> Result<(), CommandError> {
+        self.inner.media_control(id, session, action, position_ms)
+    }
+
+    /// Rings the phone for seconds (1 to 30) or, with None, stops ringing.
+    pub fn ring_phone(&self, id: &str, seconds: Option<u64>) -> Result<(), CommandError> {
+        self.inner.ring_phone(id, seconds)
+    }
+
+    /// Album artwork of a media session, by artwork id.
+    pub fn media_artwork(&self, id: &str, art: &str) -> Option<std::sync::Arc<[u8]>> {
+        self.inner.media_artwork(id, art)
     }
 
     /// Marks notifications as seen on this PC; None marks all of the device.

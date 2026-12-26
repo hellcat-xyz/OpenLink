@@ -39,6 +39,17 @@ export const commands = {
 	setDevicePermissions: (id: string, permissions: PermissionsView, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_device_permissions", { id, permissions }, options),
 	/** Asks the phone to dismiss one notification. The result arrives in the `features` event. */
 	dismissNotification: (device: string, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("dismiss_notification", { device, key }, options),
+	/**
+	 * Replies to a notification. submitted in the result means the phone handed the text to the
+	 * app; it does not confirm that the recipient received it.
+	 */
+	replyNotification: (device: string, key: string, reply: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reply_notification", { device, key, reply, text }, options),
+	/** A transport operation on a media session: play, pause, previous, next or seek. */
+	mediaControl: (device: string, session: string, action: string, positionMs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("media_control", { device, session, action, positionMs }, options),
+	/** Album artwork as a data:image/png URL. */
+	getMediaArtwork: (device: string, art: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("get_media_artwork", { device, art }, options),
+	/** Rings the phone for up to 30 seconds, or stops ringing when seconds is absent. */
+	ringPhone: (device: string, seconds: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("ring_phone", { device, seconds }, options),
 	/** Marks notifications as seen on this PC; without keys, all of the device. */
 	markNotificationsSeen: (device: string, keys: string[] | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_notifications_seen", { device, keys }, options),
 	/** Hides a notification on this PC; it stays on the phone. */
@@ -258,6 +269,16 @@ export type DeviceFeaturesView_Deserialize = {
 	supports_clipboard: boolean,
 	/**  The phone's app supports file transfer. */
 	supports_files: boolean,
+	/**  The phone's app supports notification replies. */
+	supports_replies: boolean,
+	/**  The phone's app supports media controls. */
+	supports_media: boolean,
+	/**  The phone's app supports ringing. */
+	supports_ring: boolean,
+	/**  Media sessions. */
+	media: MediaView_Deserialize,
+	/**  Ring state. */
+	ring: RingStateView_Deserialize,
 	/**  The phone's policy, once received. */
 	peer?: PeerFeaturesView_Deserialize | null,
 	/**  In effect now. */
@@ -284,6 +305,16 @@ export type DeviceFeaturesView_Serialize = {
 	supports_clipboard: boolean,
 	/**  The phone's app supports file transfer. */
 	supports_files: boolean,
+	/**  The phone's app supports notification replies. */
+	supports_replies: boolean,
+	/**  The phone's app supports media controls. */
+	supports_media: boolean,
+	/**  The phone's app supports ringing. */
+	supports_ring: boolean,
+	/**  Media sessions. */
+	media: MediaView_Serialize,
+	/**  Ring state. */
+	ring: RingStateView_Serialize,
 	/**  The phone's policy, once received. */
 	peer: PeerFeaturesView_Serialize | null,
 	/**  In effect now. */
@@ -448,6 +479,12 @@ export type EffectiveView = {
 	files_to_peer: boolean,
 	/**  File offers from the phone are accepted. */
 	files_from_peer: boolean,
+	/**  Replies can be sent. */
+	reply: boolean,
+	/**  Media sessions are shown and controllable. */
+	media: boolean,
+	/**  The phone can be rung. */
+	ring: boolean,
 };
 
 /**  Engine availability. */
@@ -587,6 +624,108 @@ export type LocalView = {
 	addresses: string[],
 };
 
+/**  One media session. */
+export type MediaSessionView = MediaSessionView_Serialize | MediaSessionView_Deserialize;
+
+/**  One media session. */
+export type MediaSessionView_Deserialize = {
+	/**  Opaque session id. */
+	id: string,
+	/**  Application. */
+	app_name: string,
+	/**  Title. */
+	title: string,
+	/**  Artist. */
+	artist: string,
+	/**  Album. */
+	album: string,
+	/**  playing, paused, buffering, stopped, unknown. */
+	state: string,
+	/**  Position when the state arrived. */
+	position_ms?: number,
+	/**  Duration. */
+	duration_ms?: number,
+	/**  Playback speed, permille. */
+	speed: number,
+	/**  PC clock when the state arrived. */
+	received_ms: number,
+	/**  Supported operations. */
+	can_play: boolean,
+	/**  Pause supported. */
+	can_pause: boolean,
+	/**  Previous supported. */
+	can_previous: boolean,
+	/**  Next supported. */
+	can_next: boolean,
+	/**  Seek supported. */
+	can_seek: boolean,
+	/**  Artwork id. */
+	artwork?: string | null,
+	/**  App icon id. */
+	icon?: string | null,
+};
+
+/**  One media session. */
+export type MediaSessionView_Serialize = {
+	/**  Opaque session id. */
+	id: string,
+	/**  Application. */
+	app_name: string,
+	/**  Title. */
+	title: string,
+	/**  Artist. */
+	artist: string,
+	/**  Album. */
+	album: string,
+	/**  playing, paused, buffering, stopped, unknown. */
+	state: string,
+	/**  Position when the state arrived. */
+	position_ms: number,
+	/**  Duration. */
+	duration_ms: number,
+	/**  Playback speed, permille. */
+	speed: number,
+	/**  PC clock when the state arrived. */
+	received_ms: number,
+	/**  Supported operations. */
+	can_play: boolean,
+	/**  Pause supported. */
+	can_pause: boolean,
+	/**  Previous supported. */
+	can_previous: boolean,
+	/**  Next supported. */
+	can_next: boolean,
+	/**  Seek supported. */
+	can_seek: boolean,
+	/**  Artwork id. */
+	artwork: string | null,
+	/**  App icon id. */
+	icon: string | null,
+};
+
+/**  Media state of one device. */
+export type MediaView = MediaView_Serialize | MediaView_Deserialize;
+
+/**  Media state of one device. */
+export type MediaView_Deserialize = {
+	/**  Active sessions. */
+	sessions: MediaSessionView_Deserialize[],
+	/**  Changes when artwork arrives. */
+	artwork_revision: number,
+	/**  Result of the latest control request (ok, unsupported, failed, ...). */
+	last_result?: string | null,
+};
+
+/**  Media state of one device. */
+export type MediaView_Serialize = {
+	/**  Active sessions. */
+	sessions: MediaSessionView_Serialize[],
+	/**  Changes when artwork arrives. */
+	artwork_revision: number,
+	/**  Result of the latest control request (ok, unsupported, failed, ...). */
+	last_result: string | null,
+};
+
 /**  The Windows network category of one connected network. */
 export type NetworkProfile = {
 	/**  Adapter name, e.g. `Wi-Fi`. */
@@ -634,6 +773,10 @@ export type NotificationView_Deserialize = {
 	hidden: boolean,
 	/**  Remote dismissal. */
 	dismiss: DismissView,
+	/**  Reply id of this revision, present only while replying is possible. */
+	reply?: string | null,
+	/**  Latest reply state. */
+	reply_state: ReplyView,
 };
 
 /**  One mirrored notification. */
@@ -672,6 +815,10 @@ export type NotificationView_Serialize = {
 	hidden: boolean,
 	/**  Remote dismissal. */
 	dismiss: DismissView,
+	/**  Reply id of this revision, present only while replying is possible. */
+	reply: string | null,
+	/**  Latest reply state. */
+	reply_state: ReplyView,
 };
 
 /**  Pairing window state. */
@@ -772,6 +919,12 @@ export type PeerFeaturesView_Deserialize = {
 	files_send: boolean,
 	/**  Accepts file offers. */
 	files_receive: boolean,
+	/**  Accepts notification replies. */
+	reply_receive: boolean,
+	/**  Shares media sessions. */
+	media_send: boolean,
+	/**  Accepts ring requests. */
+	ring_receive: boolean,
 	/**  `granted`, `not_granted`, `disconnected`, `unknown`, or none. */
 	notification_access?: string | null,
 };
@@ -790,6 +943,12 @@ export type PeerFeaturesView_Serialize = {
 	files_send: boolean,
 	/**  Accepts file offers. */
 	files_receive: boolean,
+	/**  Accepts notification replies. */
+	reply_receive: boolean,
+	/**  Shares media sessions. */
+	media_send: boolean,
+	/**  Accepts ring requests. */
+	ring_receive: boolean,
 	/**  `granted`, `not_granted`, `disconnected`, `unknown`, or none. */
 	notification_access: string | null,
 };
@@ -810,6 +969,12 @@ export type PermissionsView = {
 	files_receive: boolean,
 	/**  Allow sending files to the phone. */
 	files_send: boolean,
+	/**  Allow replying to its notifications. */
+	notification_reply: boolean,
+	/**  Show and control its media sessions. */
+	media: boolean,
+	/**  Allow ringing the phone. */
+	ring: boolean,
 };
 
 /**  QR module matrix, row-major, `1` dark. */
@@ -818,6 +983,47 @@ export type QrView = {
 	size: number,
 	/**  `size * size` characters of `0`/`1`. */
 	modules: string,
+};
+
+/**  Reply state of one notification. */
+export type ReplyView = 
+/**  No reply sent for this notification. */
+{ state: "none" } | 
+/**  Sent, waiting for the phone. */
+{ state: "pending" } | 
+/**
+ *  The phone's answer: submitted (handed to the app, not proof of delivery), stale,
+ *  not_found, not_permitted, unavailable, failed or uncertain.
+ */
+{ state: "done"; 
+/**  Result. */
+result: string };
+
+/**  Ring state of one device. */
+export type RingStateView = RingStateView_Serialize | RingStateView_Deserialize;
+
+/**  Ring state of one device. */
+export type RingStateView_Deserialize = {
+	/**  idle, ringing, suppressed or failed. */
+	phase: string,
+	/**  Reason for the end or suppression. */
+	reason?: string | null,
+	/**  PC clock when the ring ends. */
+	ends_ms?: number,
+	/**  Waiting for the phone's answer. */
+	pending: boolean,
+};
+
+/**  Ring state of one device. */
+export type RingStateView_Serialize = {
+	/**  idle, ringing, suppressed or failed. */
+	phase: string,
+	/**  Reason for the end or suppression. */
+	reason: string | null,
+	/**  PC clock when the ring ends. */
+	ends_ms: number,
+	/**  Waiting for the phone's answer. */
+	pending: boolean,
 };
 
 /**

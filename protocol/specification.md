@@ -406,6 +406,9 @@ Capabilities say what a side implements. Whether a feature may be used is decide
 | `clipboard_receive` | boolean | yes | The sender accepts clipboard text |
 | `files_send` | boolean | no | The sender may offer files (§11.7). Absent means `false`; encoders always emit it |
 | `files_receive` | boolean | no | The sender accepts file offers. Absent means `false`; encoders always emit it |
+| `reply_send`, `reply_receive` | boolean | no | v0.2 (§11.8). Absent means `false`; encoders emit them only when `true` |
+| `media_send`, `media_receive` | boolean | no | v0.2 (§11.9). Phone sends media sessions / PC accepts and may control them |
+| `ring_send`, `ring_receive` | boolean | no | v0.2 (§11.10). PC may ring / phone accepts ring requests |
 | `notification_access` | string | no | Phone only, 1–32 bytes: `granted`, `not_granted`, `disconnected` (granted but the listener is not bound); unknown values decode as `unknown` |
 
 Effective access, recomputed on every change:
@@ -549,6 +552,36 @@ After acceptance (the phone's `file_response` for a PC offer, the PC's `file_res
 Then the sender (the PC for PC offers, the phone otherwise) writes, for each offered file in order, exactly `size` bytes followed by the 32-byte SHA-256 of those bytes. Senders hash while reading, so no file is read twice. A source whose size or modification time changed while it was sent fails with `source_changed` instead of sending a digest. The receiver writes each file into a new temporary file in the destination folder (created exclusively, never opening an existing file), hashes while writing, and only when the byte count and digest match does it flush the file to storage and give it its final name without ever replacing an existing file (`name (1).ext`, … when the name is taken). After the last file it writes one byte `00` and closes. The sender reports success only after reading `00`. Every other ending (fewer bytes, a wrong digest, a stall of 30 s without progress, a close) fails the transfer; the receiver deletes the partial file, and the side that detected the failure sends `file_cancel` with the reason. Files finalized before a later file failed are complete and verified and stay.
 
 The data connection carries nothing else, uses TCP flow control instead of its own, and keeps control messages and liveness on the session responsive while it is busy. Content is not compressed.
+
+### 11.8 `replies`: notification replies (*v0.2*)
+
+The PC may answer a mirrored notification through the notification's own plain-text reply action (Android `Notification.Action` with exactly one free-form `RemoteInput`). The action, its `PendingIntent` and the result key never leave the phone; the PC never supplies an intent, package or key.
+
+Effective iff notifications flow (§11.4) ∧ both list `replies` ∧ PC `reply_send` ∧ phone `reply_receive`. The phone sets `reply_receive` only with notification sharing on and listener access granted.
+
+`notification.reply` (optional opaque id, §11.5) is present only while replying is effective and the notification offers a usable action. The phone generates a new random id (≥ 128 bits) for every revision it sends, so a new `seq` of the same key invalidates the previous id. It never advertises one for redacted or secret notifications, for actions that require device authentication, contextual (system-generated) actions or data-only inputs.
+
+`notification_reply` (PC → phone): `request` (1–4294967295), `key`, `reply` (opaque ids), `text` (1–1024 UTF-8 bytes, not only whitespace, no U+0000). The phone accepts it only if the key is mirrored now and `reply` equals the current revision's id (constant-time comparison). An id is single use: it is consumed before the intent is sent, whatever the outcome. Reply text is never logged or stored by either side.
+
+`notification_reply_result` (phone → PC): `request`, `key`, `result`: `submitted` (the app's `PendingIntent` accepted the input; this is not delivery confirmation), `stale` (id not current or already used), `not_found`, `not_permitted`, `unavailable` (no usable action), `failed` (the `PendingIntent` was cancelled or rejected), `uncertain` (an error after handing over). Unknown values decode as `failed`. The PC applies a result only for a pending request of the same device and key. A request without an answer within 15 s is shown as `uncertain`. Neither side retries a reply automatically.
+
+### 11.9 `media`: media controls (*v0.2*)
+
+Effective iff both list `media` ∧ phone `media_send` ∧ PC `media_receive`. The phone reads active sessions with `MediaSessionManager` through its notification listener, so `media_send` requires listener access. Observation starts only while effective and stops (listeners unregistered, artwork released) when it ends.
+
+`media_state` (phone → PC): `rev` (1–2^53−1, increasing per session; older or equal revisions are ignored) and `sessions` (array, 0–8 items). Each session: `id` (opaque, random per controller, never a package name), `app_name` (0–64 bytes), `title`, `artist`, `album` (0–256 bytes each), `state` (`playing`, `paused`, `buffering`, `stopped`, unknown values decode as `unknown`), `position_ms`, `duration_ms` (optional integers), `updated_ms` (phone wall clock when `position_ms` was valid), `speed` (0–8000, permille), `actions` (array of at most 8 strings; known values `play`, `pause`, `previous`, `next`, `seek`, unknown values ignored, encoded in that order), `artwork`, `icon` (optional opaque ids). The state is sent on session, metadata and playback-state changes, coalesced; never periodically. The PC extrapolates the position locally from `position_ms`, `speed` and the time it received the state.
+
+`media_artwork` (phone → PC): `art` (opaque id derived from the content) and `png` (base64url, ≤ 98 304 bytes, PNG of 1–256 px per side). Sent once per id per session. The PC keeps artwork only while a current session references it (at most 16).
+
+`media_control` (PC → phone): `request`, `session`, `action` (one of the five; anything else is malformed), `position_ms` (required for `seek`, forbidden otherwise). The phone executes it only through the `MediaController` of that session and only if the session's current `PlaybackState` advertises the action. `media_control_result`: `request`, `session`, `result` (`ok`, `not_found`, `unsupported`, `not_permitted`, `failed`).
+
+### 11.10 `ring`: ring phone (*v0.2*)
+
+Effective iff both list `ring` ∧ PC `ring_send` ∧ phone `ring_receive`.
+
+`ring_request` (PC → phone): `request`, `seconds` (1–30). `ring_stop` (PC → phone): `request`. `ring_state` (phone → PC): `request` (0–4294967295), `state` (`idle`, `ringing`, `suppressed`, `failed`), `remaining_s` (optional, 0–30), `reason` (optional: `timeout`, `stopped_remote`, `stopped_local`, `revoked`, `disconnected`, `silent_mode`, `do_not_disturb`, `volume_zero`, `focus_denied`, `rate_limited`, `unsupported`, `error`; unknown values decode as `error`).
+
+The phone plays the user's ringtone with ringtone audio attributes, so ringer mode, Do Not Disturb and ring volume apply unchanged; it changes no volume or sound setting. If Android would keep the phone quiet it answers `suppressed` with the reason and plays nothing. At most one ring exists; a request while ringing answers the current state; requests closer than 2 s answer `failed`/`rate_limited`. A ring ends on timeout, on `ring_stop`, on the local Stop action, on revocation and when the session ends, always releasing audio focus and the player, and reports `idle` with the reason when the session still exists. The phone shows a notification with Stop while ringing. `ringing` means the player started; it does not prove the sound was heard.
 ## 12. Versioning
 
 - The major version changes only for incompatible changes. It is carried in ALPN (`openlink/<major>`) and in `hello.protocol`.

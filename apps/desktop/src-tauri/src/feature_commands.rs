@@ -49,6 +49,79 @@ pub async fn dismiss_notification(
         .await
 }
 
+/// Replies to a notification. submitted in the result means the phone handed the text to the
+/// app; it does not confirm that the recipient received it.
+#[tauri::command]
+pub async fn reply_notification(
+    backend: State<'_, Backend>,
+    device: String,
+    key: String,
+    reply: String,
+    text: String,
+) -> Result<(), String> {
+    backend
+        .with_engine(async |e| {
+            e.reply_notification(&device, &key, &reply, &text)
+                .map_err(|e| e.to_string())
+        })
+        .await
+}
+
+/// A transport operation on a media session: play, pause, previous, next or seek.
+#[tauri::command]
+pub async fn media_control(
+    backend: State<'_, Backend>,
+    device: String,
+    session: String,
+    action: String,
+    position_ms: Option<u32>,
+) -> Result<(), String> {
+    use openlink_core::protocol::MediaAction;
+    let action = match action.as_str() {
+        "play" | "pause" | "previous" | "next" | "seek" => MediaAction::from_wire(&action),
+        _ => return Err("Unknown media action.".into()),
+    };
+    backend
+        .with_engine(async |e| {
+            e.media_control(&device, &session, action, position_ms.map(u64::from))
+                .map_err(|e| e.to_string())
+        })
+        .await
+}
+
+/// Album artwork as a data:image/png URL.
+#[tauri::command]
+pub async fn get_media_artwork(
+    backend: State<'_, Backend>,
+    device: String,
+    art: String,
+) -> Result<Option<String>, String> {
+    let png = backend
+        .with_engine(async |e| Ok(e.media_artwork(&device, &art)))
+        .await?;
+    Ok(png.map(|bytes| {
+        format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(&bytes)
+        )
+    }))
+}
+
+/// Rings the phone for up to 30 seconds, or stops ringing when seconds is absent.
+#[tauri::command]
+pub async fn ring_phone(
+    backend: State<'_, Backend>,
+    device: String,
+    seconds: Option<u32>,
+) -> Result<(), String> {
+    backend
+        .with_engine(async |e| {
+            e.ring_phone(&device, seconds.map(u64::from))
+                .map_err(|e| e.to_string())
+        })
+        .await
+}
+
 /// Marks notifications as seen on this PC; without keys, all of the device.
 #[tauri::command]
 pub async fn mark_notifications_seen(

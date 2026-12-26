@@ -7,6 +7,7 @@ import { SettingsPage } from "./features/settings/SettingsPage";
 import { NotificationsPage } from "./features/notifications/NotificationsPage";
 import { ClipboardPage } from "./features/clipboard/ClipboardPage";
 import { FilesPage } from "./features/files/FilesPage";
+import { MediaPage } from "./features/media/MediaPage";
 import { CommandPalette } from "./features/palette/CommandPalette";
 import { PairingDialog } from "./features/pairing/PairingDialog";
 import { useApp } from "./lib/app";
@@ -24,6 +25,8 @@ function CurrentView() {
       return <ClipboardPage />;
     case "files":
       return <FilesPage />;
+    case "media":
+      return <MediaPage />;
     case "settings":
       return <SettingsPage />;
   }

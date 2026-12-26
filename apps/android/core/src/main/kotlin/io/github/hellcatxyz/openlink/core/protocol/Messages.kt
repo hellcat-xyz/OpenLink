@@ -322,6 +322,11 @@ public val Message.capability: String?
         -> Capabilities.NOTIFICATIONS
         is Message.ClipboardText, is Message.ClipboardAck -> Capabilities.CLIPBOARD
         is Message.FileOffer, is Message.FileResponse, is Message.FileCancel -> Capabilities.FILES
+        is ExtMessage.NotificationReply, is ExtMessage.NotificationReplyResult -> Capabilities.REPLIES
+        is ExtMessage.MediaState, is ExtMessage.MediaArtwork, is ExtMessage.MediaControl,
+        is ExtMessage.MediaControlResult,
+        -> Capabilities.MEDIA
+        is ExtMessage.RingRequest, is ExtMessage.RingStop, is ExtMessage.RingState -> Capabilities.RING
         else -> null
     }
 
@@ -333,6 +338,9 @@ public object Capabilities {
     public const val NOTIFICATIONS: String = "notifications"
     public const val CLIPBOARD: String = "clipboard"
     public const val FILES: String = "files"
+    public const val REPLIES: String = "replies"
+    public const val MEDIA: String = "media"
+    public const val RING: String = "ring"
 }
 
 /** `pair_rejected.reason`. Unknown values decode as [INTERNAL]. */

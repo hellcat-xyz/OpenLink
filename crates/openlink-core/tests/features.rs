@@ -220,6 +220,7 @@ fn phone_state(notifications: bool, dismiss: bool, clip_send: bool, clip_receive
         files_send: false,
         files_receive: false,
         notification_access: Some(NotificationAccess::Granted),
+        ..FeatureState::default()
     })
 }
 
@@ -242,6 +243,7 @@ fn item(key: &str, seq: u64, title: &str, dismissible: bool) -> NotificationItem
         dismissible,
         redacted: false,
         icon: Some(id("icon1")),
+        reply: None,
     }
 }
 
@@ -296,6 +298,9 @@ const ALL: DevicePermissions = DevicePermissions {
     clipboard_auto_send: false,
     files_receive: false,
     files_send: false,
+    notification_reply: false,
+    media: false,
+    ring: false,
 };
 
 async fn setup() -> R<(Pc, Identity, SessionHandle, String)> {
@@ -1150,5 +1155,387 @@ async fn data_of_one_phone_is_isolated_from_another() -> R {
     // Forgetting B leaves A's data alone.
     pc.engine.forget(&idb).await?;
     assert_eq!(titles(&pc.features.borrow(), &a), vec!["from A"]);
+    Ok(())
+}
+
+// ---------- v0.2: notification replies, media controls, ring phone ----------
+
+const V2: &[&str] = &[
+    CAP_DEVICE_INFO,
+    CAP_BATTERY,
+    CAP_FEATURES,
+    CAP_NOTIFICATIONS,
+    CAP_CLIPBOARD,
+    openlink_core::protocol::CAP_REPLIES,
+    openlink_core::protocol::CAP_MEDIA,
+    openlink_core::protocol::CAP_RING,
+];
+
+const V2_ALL: DevicePermissions = DevicePermissions {
+    notification_reply: true,
+    media: true,
+    ring: true,
+    ..ALL
+};
+
+fn phone_v2(reply: bool, media: bool, ring: bool) -> Message {
+    Message::FeatureState(FeatureState {
+        notifications_send: true,
+        reply_receive: reply,
+        media_send: media,
+        ring_receive: ring,
+        notification_access: Some(NotificationAccess::Granted),
+        ..FeatureState::default()
+    })
+}
+
+fn replyable(key: &str, seq: u64, reply: &str) -> NotificationItem {
+    NotificationItem {
+        reply: Some(id(reply)),
+        ..item(key, seq, "chat", true)
+    }
+}
+
+fn ext(s: &FeaturesSnapshot, phone: &Identity) -> openlink_core::engine::ExtView {
+    dev(s, phone).map(|d| d.ext.clone()).unwrap_or_default()
+}
+
+async fn setup_v2() -> R<(Pc, Identity, SessionHandle, String)> {
+    let mut pc = start_pc().await?;
+    let phone = Identity::generate()?;
+    pair_phone(&mut pc, &phone).await?;
+    let handle = connect_phone(&mut pc, &phone, V2).await?;
+    let device_id = phone.fingerprint().device_id();
+    Ok((pc, phone, handle, device_id))
+}
+
+#[tokio::test]
+async fn v02_features_are_off_by_default_and_need_peer_support() -> R {
+    // Default permissions: nothing, even with a v0.2 phone that allows everything.
+    let (pc, _phone, mut h, dev_id) = setup_v2().await?;
+    let state = recv(&mut h, pc_state).await?;
+    assert!(!state.reply_send && !state.media_receive && !state.ring_send);
+    send(&h, phone_v2(true, true, true)).await?;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(pc.engine.ring_phone(&dev_id, Some(30)).is_err());
+    assert!(
+        pc.engine
+            .reply_notification(&dev_id, "k", "r", "hi")
+            .is_err()
+    );
+    assert!(
+        pc.engine
+            .media_control(
+                &dev_id,
+                "s1",
+                openlink_core::protocol::MediaAction::Play,
+                None
+            )
+            .is_err()
+    );
+    // A v0.1 phone (no v0.2 capabilities) gets none of these messages, even when allowed here.
+    let mut pc = start_pc().await?;
+    let old = Identity::generate()?;
+    pair_phone(&mut pc, &old).await?;
+    let mut h = connect_phone(&mut pc, &old, M4).await?;
+    let old_id = old.fingerprint().device_id();
+    pc.engine.set_permissions(&old_id, V2_ALL).await?;
+    send(&h, phone_v2(true, true, true)).await?;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(pc.engine.ring_phone(&old_id, Some(30)).is_err());
+    none_within(&mut h, 300, |m| m.capability().is_some_and(|c| c == "ring")).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn replies_are_bound_to_the_revision_single_use_and_revocable() -> R {
+    let (mut pc, phone, mut h, dev_id) = setup_v2().await?;
+    pc.engine.set_permissions(&dev_id, V2_ALL).await?;
+    send(&h, phone_v2(true, false, false)).await?;
+    recv(&mut h, |m| {
+        matches!(m, Message::NotificationSnapshotRequest).then_some(())
+    })
+    .await?;
+    send(&h, snapshot(1, 1, vec![replyable("k", 1, "r1")])).await?;
+    wait(&mut pc.features, |s| {
+        (titles(s, &phone).len() == 1).then_some(())
+    })
+    .await?;
+    // Wrong reply id: refused locally, nothing sent.
+    assert!(
+        pc.engine
+            .reply_notification(&dev_id, "k", "zz", "hi")
+            .is_err()
+    );
+    pc.engine
+        .reply_notification(&dev_id, "k", "r1", "On my way")?;
+    let (request, text) = recv(&mut h, |m| match m {
+        Message::NotificationReply {
+            request,
+            reply,
+            text,
+            ..
+        } if reply.as_str() == "r1" => Some((*request, text.to_string())),
+        _ => None,
+    })
+    .await?;
+    assert_eq!(text, "On my way");
+    // Duplicate submission of the same revision is refused.
+    assert!(
+        pc.engine
+            .reply_notification(&dev_id, "k", "r1", "again")
+            .is_err()
+    );
+    // A result for another key is ignored; the real one is applied.
+    send(
+        &h,
+        Message::NotificationReplyResult {
+            request,
+            key: id("other"),
+            result: openlink_core::protocol::ReplyResult::Submitted,
+        },
+    )
+    .await?;
+    send(
+        &h,
+        Message::NotificationReplyResult {
+            request,
+            key: id("k"),
+            result: openlink_core::protocol::ReplyResult::Failed,
+        },
+    )
+    .await?;
+    wait(&mut pc.features, |s| {
+        ext(s, &phone)
+            .replies
+            .iter()
+            .any(|(k, st)| {
+                k.as_str() == "k"
+                    && *st
+                        == openlink_core::features::ext::ReplyStatus::Done(
+                            openlink_core::protocol::ReplyResult::Failed,
+                        )
+            })
+            .then_some(())
+    })
+    .await?;
+    // The notification was replaced while composing: the old id is stale, the new one works.
+    send(
+        &h,
+        Message::NotificationPosted {
+            item: Box::new(replyable("k", 2, "r2")),
+            alert: false,
+        },
+    )
+    .await?;
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert!(
+        pc.engine
+            .reply_notification(&dev_id, "k", "r1", "late")
+            .is_err()
+    );
+    pc.engine.reply_notification(&dev_id, "k", "r2", "now")?;
+    // Revocation: replies are refused at once.
+    pc.engine.set_permissions(&dev_id, ALL).await?;
+    send(
+        &h,
+        Message::NotificationPosted {
+            item: Box::new(replyable("k", 3, "r3")),
+            alert: false,
+        },
+    )
+    .await?;
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert!(
+        pc.engine
+            .reply_notification(&dev_id, "k", "r3", "no")
+            .is_err()
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn media_controls_follow_session_capabilities_and_are_released_on_revocation() -> R {
+    use openlink_core::protocol::{
+        BoundedString, MediaAction, MediaActions, MediaArtwork, MediaSession, MediaState,
+        PlaybackState,
+    };
+    let (mut pc, phone, mut h, dev_id) = setup_v2().await?;
+    pc.engine.set_permissions(&dev_id, V2_ALL).await?;
+    send(&h, phone_v2(false, true, false)).await?;
+    let session = |sid: &str, art: Option<&str>| MediaSession {
+        id: id(sid),
+        app_name: BoundedString::new("Player").unwrap(),
+        title: BoundedString::new("Song").unwrap(),
+        artist: BoundedString::new("Artist").unwrap(),
+        album: BoundedString::new("").unwrap(),
+        state: PlaybackState::Playing,
+        position_ms: Some(1000),
+        duration_ms: Some(60_000),
+        updated_ms: 0,
+        speed_permille: 1000,
+        actions: MediaActions {
+            play: true,
+            pause: true,
+            ..MediaActions::default()
+        },
+        artwork: art.map(id),
+        icon: None,
+    };
+    send(
+        &h,
+        Message::MediaState(Box::new(MediaState {
+            rev: 1,
+            sessions: vec![session("s1", Some("a1")), session("s2", None)],
+        })),
+    )
+    .await?;
+    let png = include_bytes!("../../../apps/desktop/src-tauri/icons/32x32.png").to_vec();
+    send(
+        &h,
+        Message::MediaArtwork(Box::new(MediaArtwork {
+            art: id("a1"),
+            png,
+            width: 32,
+            height: 32,
+        })),
+    )
+    .await?;
+    wait(&mut pc.features, |s| {
+        ext(s, &phone)
+            .media
+            .state
+            .as_ref()
+            .is_some_and(|m| m.sessions.len() == 2)
+            .then_some(())
+    })
+    .await?;
+    // Unsupported operation and unknown session: refused without sending.
+    assert!(
+        pc.engine
+            .media_control(&dev_id, "s1", MediaAction::Next, None)
+            .is_err()
+    );
+    assert!(
+        pc.engine
+            .media_control(&dev_id, "com.app", MediaAction::Play, None)
+            .is_err()
+    );
+    assert!(
+        pc.engine
+            .media_control(&dev_id, "gone", MediaAction::Play, None)
+            .is_err()
+    );
+    pc.engine
+        .media_control(&dev_id, "s2", MediaAction::Pause, None)?;
+    recv(&mut h, |m| match m {
+        Message::MediaControl {
+            session, action, ..
+        } if session.as_str() == "s2" && *action == MediaAction::Pause => Some(()),
+        _ => None,
+    })
+    .await?;
+    // Session destroyed: s1 replaced by s3 without artwork releases a1.
+    send(
+        &h,
+        Message::MediaState(Box::new(MediaState {
+            rev: 2,
+            sessions: vec![session("s3", None)],
+        })),
+    )
+    .await?;
+    wait(&mut pc.features, |s| {
+        ext(s, &phone)
+            .media
+            .state
+            .as_ref()
+            .is_some_and(|m| m.sessions.len() == 1)
+            .then_some(())
+    })
+    .await?;
+    assert!(pc.engine.media_artwork(&dev_id, "a1").is_none());
+    assert!(
+        pc.engine
+            .media_control(&dev_id, "s1", MediaAction::Play, None)
+            .is_err()
+    );
+    // Revocation drops all media state.
+    pc.engine.set_permissions(&dev_id, ALL).await?;
+    wait(&mut pc.features, |s| {
+        ext(s, &phone).media.state.is_none().then_some(())
+    })
+    .await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn ringing_is_single_rate_limited_isolated_and_ends_with_the_session() -> R {
+    use openlink_core::protocol::{RingPhase, RingReason};
+    let (mut pc, phone, mut h, dev_id) = setup_v2().await?;
+    pc.engine.set_permissions(&dev_id, V2_ALL).await?;
+    send(&h, phone_v2(false, false, true)).await?;
+    wait(&mut pc.features, |s| {
+        dev(s, &phone)
+            .is_some_and(|d| d.effective.ring)
+            .then_some(())
+    })
+    .await?;
+    pc.engine.ring_phone(&dev_id, Some(99))?;
+    let request = recv(&mut h, |m| match m {
+        Message::RingRequest { request, seconds } => {
+            assert_eq!(*seconds, 30);
+            Some(*request)
+        }
+        _ => None,
+    })
+    .await?;
+    // A repeated request while one is pending is refused (no overlapping rings).
+    assert!(pc.engine.ring_phone(&dev_id, Some(30)).is_err());
+    send(
+        &h,
+        Message::RingState {
+            request,
+            phase: RingPhase::Ringing,
+            remaining_s: Some(30),
+            reason: None,
+        },
+    )
+    .await?;
+    wait(&mut pc.features, |s| {
+        (ext(s, &phone).ring.phase == RingPhase::Ringing).then_some(())
+    })
+    .await?;
+    // Another phone cannot change this phone's ring state.
+    let other = Identity::generate()?;
+    pair_phone(&mut pc, &other).await?;
+    let ho = connect_phone(&mut pc, &other, V2).await?;
+    send(
+        &ho,
+        Message::RingState {
+            request,
+            phase: RingPhase::Idle,
+            remaining_s: None,
+            reason: Some(RingReason::StoppedLocal),
+        },
+    )
+    .await?;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(
+        ext(&pc.features.borrow(), &phone).ring.phase,
+        RingPhase::Ringing
+    );
+    // Stop from the PC.
+    pc.engine.ring_phone(&dev_id, None)?;
+    recv(&mut h, |m| {
+        matches!(m, Message::RingStop { .. }).then_some(())
+    })
+    .await?;
+    // Session loss clears the ring state on the PC (the phone stops on its side).
+    pc.engine.disconnect(&dev_id)?;
+    drop(h);
+    wait(&mut pc.features, |s| {
+        (ext(s, &phone).ring.phase == RingPhase::Idle && !ext(s, &phone).ring.pending).then_some(())
+    })
+    .await?;
     Ok(())
 }

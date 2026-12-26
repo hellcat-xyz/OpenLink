@@ -1,0 +1,10 @@
+{
+    "note":  "actions must be an array of strings",
+    "state":  "established",
+    "payload":  "{\"type\":\"media_state\",\"id\":7,\"body\":{\"rev\":1,\"sessions\":[{\"id\":\"s1\",\"app_name\":\"P\",\"title\":\"\",\"artist\":\"\",\"album\":\"\",\"state\":\"paused\",\"updated_ms\":0,\"speed\":0,\"actions\":[1]}]}}",
+    "expect":  {
+                   "code":  "malformed_message",
+                   "fatal":  false,
+                   "reply_to":  7
+               }
+}

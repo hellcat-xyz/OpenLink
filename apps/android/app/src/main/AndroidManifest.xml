@@ -103,6 +103,11 @@
         <receiver
             android:name=".clipboard.CopyReceiver"
             android:exported="false" />
+
+        <!-- Stop ringing action of the Find my phone notification. Not exported. -->
+        <receiver
+            android:name=".ring.RingStopReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

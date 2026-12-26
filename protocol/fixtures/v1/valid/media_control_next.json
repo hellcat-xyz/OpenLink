@@ -1,0 +1,14 @@
+{
+    "note":  "Next",
+    "state":  "established",
+    "payload":  "{\"type\":\"media_control\",\"id\":7,\"body\":{\"request\":9,\"session\":\"s1\",\"action\":\"next\"}}",
+    "canonical":  {
+                      "type":  "media_control",
+                      "id":  7,
+                      "body":  {
+                                   "request":  9,
+                                   "session":  "s1",
+                                   "action":  "next"
+                               }
+                  }
+}

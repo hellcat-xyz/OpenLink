@@ -4,6 +4,7 @@ import {
   ClipboardIcon,
   DashboardSquare01Icon,
   Folder01Icon,
+  MusicNote03Icon,
   Notification03Icon,
   Search01Icon,
   Settings02Icon,
@@ -25,6 +26,7 @@ const NAV: { view: View; label: string; icon: IconSvgElement; shortcut: string[]
   { view: "notifications", label: "Notifications", icon: Notification03Icon, shortcut: ["Ctrl", "3"] },
   { view: "clipboard", label: "Clipboard", icon: ClipboardIcon, shortcut: ["Ctrl", "4"] },
   { view: "files", label: "Files", icon: Folder01Icon, shortcut: ["Ctrl", "5"] },
+  { view: "media", label: "Media", icon: MusicNote03Icon, shortcut: ["Ctrl", "6"] },
 ];
 
 /** Incoming file offers waiting for this PC's user. */
@@ -92,7 +94,7 @@ function NavItem({
   );
 }
 
-/** Ctrl+1 to Ctrl+5 switch views, Ctrl+, opens settings, Ctrl+K the palette, Ctrl+B the sidebar. */
+/** Ctrl+1 to Ctrl+6 switch views, Ctrl+, opens settings, Ctrl+K the palette, Ctrl+B the sidebar. */
 function useGlobalShortcuts() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -122,6 +124,9 @@ function useGlobalShortcuts() {
       } else if (key === "5") {
         event.preventDefault();
         navigate("files");
+      } else if (key === "6") {
+        event.preventDefault();
+        navigate("media");
       } else if (key === ",") {
         event.preventDefault();
         navigate("settings");

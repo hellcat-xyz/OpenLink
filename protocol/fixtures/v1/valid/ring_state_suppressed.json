@@ -1,0 +1,14 @@
+{
+    "note":  "Suppressed by silent mode",
+    "state":  "established",
+    "payload":  "{\"type\":\"ring_state\",\"id\":7,\"body\":{\"request\":1,\"state\":\"suppressed\",\"reason\":\"silent_mode\"}}",
+    "canonical":  {
+                      "type":  "ring_state",
+                      "id":  7,
+                      "body":  {
+                                   "request":  1,
+                                   "state":  "suppressed",
+                                   "reason":  "silent_mode"
+                               }
+                  }
+}

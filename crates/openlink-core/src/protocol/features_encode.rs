@@ -29,6 +29,9 @@ fn item_fields(item: &NotificationItem, body: &mut Map<String, Value>) {
     if let Some(icon) = &item.icon {
         body.insert("icon".into(), icon.as_str().into());
     }
+    if let Some(reply) = &item.reply {
+        body.insert("reply".into(), reply.as_str().into());
+    }
 }
 
 fn item_value(item: &NotificationItem) -> Value {
@@ -50,6 +53,19 @@ fn feature_state(state: &FeatureState) -> Value {
     body.insert("clipboard_receive".into(), state.clipboard_receive.into());
     body.insert("files_send".into(), state.files_send.into());
     body.insert("files_receive".into(), state.files_receive.into());
+    // v0.2 flags are written only when set, so a v0.1 peer sees the exact v0.1 shape by default.
+    for (name, on) in [
+        ("reply_send", state.reply_send),
+        ("reply_receive", state.reply_receive),
+        ("media_send", state.media_send),
+        ("media_receive", state.media_receive),
+        ("ring_send", state.ring_send),
+        ("ring_receive", state.ring_receive),
+    ] {
+        if on {
+            body.insert(name.into(), true.into());
+        }
+    }
     if let Some(access) = state.notification_access {
         body.insert("notification_access".into(), access.as_str().into());
     }

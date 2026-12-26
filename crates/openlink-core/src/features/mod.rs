@@ -3,6 +3,7 @@
 //! its state lock and enforces authorization before touching them.
 
 pub mod clipboard;
+pub mod ext;
 pub mod icons;
 pub mod notifications;
 pub mod permissions;

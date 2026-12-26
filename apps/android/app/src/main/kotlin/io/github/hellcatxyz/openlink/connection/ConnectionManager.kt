@@ -98,6 +98,8 @@ class ConnectionManager(
     private val notifications: NotificationHub,
     private val clipboard: ClipboardShare,
     private val files: io.github.hellcatxyz.openlink.files.FileTransfers,
+    private val media: io.github.hellcatxyz.openlink.media.MediaHub,
+    private val ringer: io.github.hellcatxyz.openlink.ring.Ringer,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val discovery = Discovery(context)
@@ -272,7 +274,7 @@ class ConnectionManager(
     private suspend fun runSession(pc: TrustedPc, address: String, socket: javax.net.ssl.SSLSocket, fileConnection: suspend () -> javax.net.ssl.SSLSocket): SessionEnd {
         val config = SessionConfig(
             localHello = hello(
-                listOf(Capabilities.DEVICE_INFO, Capabilities.BATTERY, Capabilities.FEATURES, Capabilities.NOTIFICATIONS, Capabilities.CLIPBOARD, Capabilities.FILES),
+                listOf(Capabilities.DEVICE_INFO, Capabilities.BATTERY, Capabilities.FEATURES, Capabilities.NOTIFICATIONS, Capabilities.CLIPBOARD, Capabilities.FILES, Capabilities.REPLIES, Capabilities.MEDIA, Capabilities.RING),
             ),
         )
         val active = ClientSession.start(socket, config)
@@ -294,7 +296,7 @@ class ConnectionManager(
             files.attach(active, established.peer.deviceName, fileConnection)
             val peerState = scope.launch { active.peerFeatures.collect { _peerFeatures.value = if (Capabilities.FEATURES in peerCaps) it else null } }
             val features = scope.launch {
-                FeatureLink(active, pc.id, peerCaps, trust, notifications, clipboard, files) { _effective.value = it }.run()
+                FeatureLink(active, pc.id, peerCaps, trust, notifications, clipboard, files, media, ringer) { _effective.value = it }.run()
             }
             val reason = active.awaitClosed()
             reporter.cancel()

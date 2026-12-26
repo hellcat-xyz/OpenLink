@@ -1,0 +1,10 @@
+{
+    "note":  "Session ids are opaque, never package names",
+    "state":  "established",
+    "payload":  "{\"type\":\"media_control\",\"id\":7,\"body\":{\"request\":9,\"session\":\"com.spotify.music\",\"action\":\"play\"}}",
+    "expect":  {
+                   "code":  "malformed_message",
+                   "fatal":  false,
+                   "reply_to":  7
+               }
+}

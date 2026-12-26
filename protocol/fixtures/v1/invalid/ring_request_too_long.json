@@ -1,0 +1,10 @@
+{
+    "note":  "At most 30 seconds",
+    "state":  "established",
+    "payload":  "{\"type\":\"ring_request\",\"id\":7,\"body\":{\"request\":1,\"seconds\":31}}",
+    "expect":  {
+                   "code":  "malformed_message",
+                   "fatal":  false,
+                   "reply_to":  7
+               }
+}

@@ -95,6 +95,40 @@ function NotificationDevices() {
             label="Dismiss on the phone"
             description="Remove notifications on the phone from this PC. The phone must allow it too."
           />
+          <PermissionToggle
+            device={device}
+            field="notification_reply"
+            requires="notifications"
+            label="Reply to notifications"
+            description="Send text through a notification's own reply action. Submitted is not proof of delivery. The phone must allow it too."
+          />
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** Media controls and Find my phone, per device. Off for new and existing phones. */
+export function DeviceControlDevices() {
+  const devices = useEngine((s) => s.view?.devices ?? []);
+  if (devices.length === 0) return <NoDevices />;
+  return (
+    <>
+      {devices.map((device) => (
+        <div key={device.id} className="settings-device">
+          <SettingsRow label={deviceLabel(device, devices)} description="Off for new phones. The phone has its own switches too." />
+          <PermissionToggle
+            device={device}
+            field="media"
+            label="Media controls"
+            description="Show what is playing on the phone and control playback. Audio stays on the phone."
+          />
+          <PermissionToggle
+            device={device}
+            field="ring"
+            label="Ring phone"
+            description="Play the phone's ringtone for up to 30 seconds. Silent mode and Do Not Disturb still apply."
+          />
         </div>
       ))}
     </>
@@ -394,6 +428,14 @@ export const featureItems: SettingsItem[] = [
     label: "File transfer",
     keywords: "files send receive transfer permission",
     Render: FileDevices,
+  },
+  {
+    id: "device-controls",
+    section: "devices",
+    group: "Phone controls",
+    label: "Media controls and ring phone",
+    keywords: "media music play pause ring find phone permission",
+    Render: DeviceControlDevices,
   },
   {
     id: "file-folder",

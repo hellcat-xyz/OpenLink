@@ -1,0 +1,14 @@
+{
+    "note":  "Unsupported",
+    "state":  "established",
+    "payload":  "{\"type\":\"media_control_result\",\"id\":7,\"body\":{\"request\":9,\"session\":\"s1\",\"result\":\"unsupported\"}}",
+    "canonical":  {
+                      "type":  "media_control_result",
+                      "id":  7,
+                      "body":  {
+                                   "request":  9,
+                                   "session":  "s1",
+                                   "result":  "unsupported"
+                               }
+                  }
+}

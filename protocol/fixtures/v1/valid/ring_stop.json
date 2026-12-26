@@ -1,0 +1,12 @@
+{
+    "note":  "Stop ringing",
+    "state":  "established",
+    "payload":  "{\"type\":\"ring_stop\",\"id\":7,\"body\":{\"request\":2}}",
+    "canonical":  {
+                      "type":  "ring_stop",
+                      "id":  7,
+                      "body":  {
+                                   "request":  2
+                               }
+                  }
+}

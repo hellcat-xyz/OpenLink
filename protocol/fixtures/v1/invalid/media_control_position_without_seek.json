@@ -1,0 +1,10 @@
+{
+    "note":  "Only seek carries a position",
+    "state":  "established",
+    "payload":  "{\"type\":\"media_control\",\"id\":7,\"body\":{\"request\":9,\"session\":\"s1\",\"action\":\"play\",\"position_ms\":1}}",
+    "expect":  {
+                   "code":  "malformed_message",
+                   "fatal":  false,
+                   "reply_to":  7
+               }
+}

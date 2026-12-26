@@ -29,7 +29,12 @@ class Extracted(
     val alertsWhenNew: Boolean,
     /** An update alerts again (not only-alert-once). */
     val alertsOnUpdate: Boolean,
+    /** The notification's plain-text reply action, if it has a usable one. Stays on the phone. */
+    val reply: ReplyAction? = null,
 )
+
+/** A notification's own RemoteInput reply action. Never leaves this process. */
+class ReplyAction(val action: Notification.Action, val input: android.app.RemoteInput)
 
 /**
  * Turns a [StatusBarNotification] into the fields of specification §11.5, applying the privacy
@@ -96,7 +101,36 @@ class NotificationExtractor(private val context: Context, private val preference
             redacted = redacted,
             icon = icon?.first,
         )
-        return Extracted(item, icon?.second, alerts, alerts && n.flags and Notification.FLAG_ONLY_ALERT_ONCE == 0)
+        return Extracted(
+            item, icon?.second, alerts, alerts && n.flags and Notification.FLAG_ONLY_ALERT_ONCE == 0,
+            reply = if (redacted) null else replyAction(n),
+        )
+    }
+
+    /**
+     * The notification's plain-text reply action: an action whose PendingIntent exists, with
+     * exactly one free-form RemoteInput, preferably marked as a reply. Actions that need the
+     * device unlocked, contextual (system-generated) actions and data-only inputs are not used,
+     * so replying from the PC never bypasses a lock or privacy setting.
+     */
+    private fun replyAction(n: Notification): ReplyAction? {
+        val candidates = n.actions.orEmpty().mapNotNull { action ->
+            if (action.actionIntent == null || action.isContextual) return@mapNotNull null
+            if (Build.VERSION.SDK_INT >= 31 && action.isAuthenticationRequired) return@mapNotNull null
+            val inputs = action.remoteInputs ?: return@mapNotNull null
+            if (inputs.size != 1 || !inputs[0].allowFreeFormInput || inputs[0].resultKey.isNullOrEmpty()) return@mapNotNull null
+            if (!action.dataOnlyRemoteInputsEmpty()) return@mapNotNull null
+            ReplyAction(action, inputs[0])
+        }
+        return candidates.firstOrNull { it.action.semanticAction == Notification.Action.SEMANTIC_ACTION_REPLY }
+            ?: candidates.singleOrNull()
+    }
+
+    private fun Notification.Action.dataOnlyRemoteInputsEmpty(): Boolean = try {
+        // getDataOnlyRemoteInputs is hidden; an input with allowed data types is data-capable.
+        remoteInputs.orEmpty().none { !it.allowFreeFormInput && it.allowedDataTypes?.isNotEmpty() == true }
+    } catch (e: RuntimeException) {
+        false
     }
 
     /**
