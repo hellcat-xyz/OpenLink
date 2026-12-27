@@ -55,6 +55,61 @@ const BASELINE_WINDOW: Duration = Duration::from_secs(5);
 const STALE_MS: u64 = 3_000;
 /// Minimum interval between IDR requests.
 const KEYFRAME_INTERVAL_MS: u64 = 500;
+const RECEIVER_PRESSURE_MS: u64 = 350;
+const RECEIVER_QUIET_MS: u64 = 150;
+const RECEIVER_STEP_INTERVAL_MS: u64 = 2_000;
+const RECEIVER_RECOVERY_MS: u64 = 12_000;
+
+#[derive(Clone, Copy, Debug, Default)]
+struct ReceiverQuality {
+    step: usize,
+    changed_ms: u64,
+    quiet_since_ms: Option<u64>,
+}
+
+impl ReceiverQuality {
+    const SCALE: [u16; 4] = [100, 75, 60, 50];
+
+    fn observe(&mut self, now: u64, queue_ms: u64) -> Option<usize> {
+        if queue_ms >= RECEIVER_QUIET_MS {
+            self.quiet_since_ms = None;
+        }
+        if queue_ms >= RECEIVER_PRESSURE_MS
+            && now.saturating_sub(self.changed_ms) >= RECEIVER_STEP_INTERVAL_MS
+            && self.step + 1 < Self::SCALE.len()
+        {
+            return Some(self.step + 1);
+        }
+        if queue_ms < RECEIVER_QUIET_MS && self.step != 0 {
+            let quiet = *self.quiet_since_ms.get_or_insert(now);
+            if now.saturating_sub(quiet) >= RECEIVER_RECOVERY_MS {
+                return Some(self.step - 1);
+            }
+        }
+        None
+    }
+
+    fn bounds(requested: ScreenQuality, step: usize) -> ScreenQuality {
+        let scale = Self::SCALE[step];
+        ScreenQuality {
+            short_side: (u32::from(requested.short_side) * u32::from(scale) / 100)
+                .try_into()
+                .unwrap_or(requested.short_side)
+                .max(144),
+            fps: requested.fps.min(if step == 0 {
+                60
+            } else if step == 1 {
+                45
+            } else {
+                30
+            }),
+            bitrate: (u64::from(requested.bitrate) * u64::from(scale) / 100)
+                .try_into()
+                .unwrap_or(requested.bitrate)
+                .max(100_000),
+        }
+    }
+}
 
 /// The stream of one device.
 #[derive(Debug)]
@@ -68,6 +123,7 @@ pub(in crate::engine) struct ScreenSession {
     sink: Option<mpsc::Sender<ViewerPacket>>,
     pub stats: Arc<StreamStats>,
     last_keyframe_ms: u64,
+    receiver_quality: ReceiverQuality,
 }
 
 impl ScreenSession {
@@ -283,6 +339,7 @@ impl Shared {
                 sink: Some(tx),
                 stats: Arc::clone(&stats),
                 last_keyframe_ms: 0,
+                receiver_quality: ReceiverQuality::default(),
             });
             tracing::info!(stream = %stream.short(), "screen stream requested");
         }
@@ -344,9 +401,6 @@ impl Shared {
         if keyframe {
             session.last_keyframe_ms = now;
         }
-        if let Some(q) = quality {
-            session.view.requested = q;
-        }
         if !keyframe && quality.is_none() {
             return Ok(());
         }
@@ -357,9 +411,50 @@ impl Shared {
             quality,
         }));
         if send(device, message, true) {
+            if let Some(q) = quality
+                && let Some(session) = device.feat.screen.as_mut()
+            {
+                session.view.requested = q;
+                session.receiver_quality = ReceiverQuality::default();
+            }
             Ok(())
         } else {
             Err(CommandError::Busy)
+        }
+    }
+
+    /// Tightens the current encoder ceiling without changing the user's preset.
+    fn adjust_screen(&self, fp: &Fingerprint, stream: &Key16, queue_ms: u64) {
+        let mut state = self.lock();
+        let now = now_ms();
+        let Some(device) = state.devices.get_mut(fp) else {
+            return;
+        };
+        let Some(session) = device
+            .feat
+            .screen
+            .as_mut()
+            .filter(|s| s.active() && s.stream == *stream)
+        else {
+            return;
+        };
+        let Some(step) = session.receiver_quality.observe(now, queue_ms) else {
+            return;
+        };
+        let quality = ReceiverQuality::bounds(session.view.requested, step);
+        let message = Message::ScreenControl(Box::new(ScreenControl {
+            stream: *stream,
+            keyframe: true,
+            quality: Some(quality),
+        }));
+        if send(device, message, true)
+            && let Some(session) = device.feat.screen.as_mut()
+        {
+            session.receiver_quality = ReceiverQuality {
+                step,
+                changed_ms: now,
+                quiet_since_ms: None,
+            };
         }
     }
 
@@ -456,8 +551,12 @@ pub(in crate::engine) async fn serve_video(
         () = cancel.cancelled() => Exit::Cancelled,
         () = shared.cancel.cancelled() => Exit::Cancelled,
         () = sink.closed() => Exit::ViewerGone,
-        exit = receive(&shared, &mut stream, &sink, &stats, || {
-            let _ = shared.control_screen_for(true, None, Some((&fp, &key)));
+        exit = receive(&shared, &mut stream, &sink, &stats, |delay| {
+            if let Some(delay) = delay {
+                shared.adjust_screen(&fp, &key, delay);
+            } else {
+                let _ = shared.control_screen_for(true, None, Some((&fp, &key)));
+            }
         }) => exit,
     };
     drop(sink);
@@ -493,7 +592,7 @@ async fn receive(
     stream: &mut ServerStream,
     sink: &mpsc::Sender<ViewerPacket>,
     stats: &StreamStats,
-    request_keyframe: impl Fn(),
+    feedback: impl Fn(Option<u64>),
 ) -> Exit {
     let mut validator = StreamValidator::default();
     let mut header = [0u8; FRAME_HEADER_LEN];
@@ -507,6 +606,7 @@ async fn receive(
     // (window start, minimum of the previous window, minimum of the current window)
     let mut minimum = (Instant::now(), i64::MAX, i64::MAX);
     let mut window = (Instant::now(), 0u64, 0u32);
+    let mut delay_ms = 0;
     loop {
         match tokio::time::timeout(FRAME_TIMEOUT, stream.read_exact(&mut header)).await {
             Ok(Ok(_)) => {}
@@ -549,7 +649,7 @@ async fn receive(
             }
             minimum.2 = minimum.2.min(offset);
             let base = minimum.1.min(minimum.2);
-            let delay_ms = u64::try_from(offset.saturating_sub(base) / 1000).unwrap_or(0);
+            delay_ms = u64::try_from(offset.saturating_sub(base) / 1000).unwrap_or(0);
             stats.delay_ms.store(
                 u32::try_from(delay_ms).unwrap_or(u32::MAX),
                 Ordering::Relaxed,
@@ -581,6 +681,9 @@ async fn receive(
                     Ordering::Relaxed,
                 );
             }
+            if window.2 > 0 {
+                feedback(Some(delay_ms));
+            }
             window = (Instant::now(), 0, 0);
             shared.publish_screen();
         }
@@ -603,7 +706,7 @@ async fn receive(
                     Err(mpsc::error::TrySendError::Closed(_)) => return Exit::ViewerGone,
                     Err(mpsc::error::TrySendError::Full(_)) => {
                         stats.dropped.fetch_add(1, Ordering::Relaxed);
-                        request_keyframe();
+                        feedback(None);
                         continue;
                     }
                 }
@@ -622,7 +725,7 @@ async fn receive(
                 Err(mpsc::error::TrySendError::Full(_)) => {
                     stats.dropped.fetch_add(1, Ordering::Relaxed);
                     resync = true;
-                    request_keyframe();
+                    feedback(None);
                 }
             }
             continue;
@@ -643,9 +746,39 @@ async fn receive(
                 // Later pictures depend on this one: skip to the next IDR.
                 stats.dropped.fetch_add(1, Ordering::Relaxed);
                 resync = true;
-                request_keyframe();
+                feedback(None);
                 tracing::debug!("viewer behind; waiting for an IDR");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn receiver_quality_steps_down_and_recovers_after_sustained_clear_delivery() {
+        let requested = ScreenQuality {
+            short_side: 1080,
+            fps: 60,
+            bitrate: 50_000_000,
+        };
+        let mut quality = ReceiverQuality::default();
+        assert_eq!(quality.observe(10_000, 200), None);
+        assert_eq!(quality.observe(10_000, 450), Some(1));
+        let ceiling = ReceiverQuality::bounds(requested, 1);
+        assert_eq!(ceiling.short_side, 810);
+        assert_eq!(ceiling.fps, 45);
+        assert_eq!(ceiling.bitrate, 37_500_000);
+
+        quality.step = 1;
+        quality.changed_ms = 10_000;
+        assert_eq!(quality.observe(11_000, 450), None);
+        assert_eq!(quality.observe(12_000, 50), None);
+        assert_eq!(quality.observe(20_000, 175), None);
+        assert_eq!(quality.observe(21_000, 50), None);
+        assert_eq!(quality.observe(33_000, 50), Some(0));
+        assert_eq!(ReceiverQuality::bounds(requested, 0), requested);
     }
 }

@@ -396,6 +396,29 @@ async fn stalled_viewer_resumes_at_a_fresh_idr() -> R {
 }
 
 #[tokio::test]
+async fn receiver_backlog_lowers_the_phone_ceiling_without_changing_the_preset() -> R {
+    let (mut pc, phone, mut handle, id) = setup().await?;
+    let (mut rx, stream, token) = request(&pc, &mut handle, &id).await?;
+    let mut s = video(&pc, &phone, &stream, &token).await?;
+    frame(&mut s, FLAG_CONFIG, 0, 0, CONFIG).await?;
+    frame(&mut s, FLAG_KEY, 1, 1_000, &[0, 0, 1, 0x65, 1]).await?;
+    packet(&mut rx).await?;
+    packet(&mut rx).await?;
+    // Model a delayed picture at the receiver without slowing the control session.
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
+    frame(&mut s, 0, 2, 17_000, &[0, 0, 1, 0x41, 1]).await?;
+    let ceiling = recv(&mut handle, |m| match m {
+        Message::ScreenControl(c) if c.stream == stream => c.quality,
+        _ => None,
+    })
+    .await?;
+    assert!(ceiling.short_side < QUALITY.short_side && ceiling.bitrate < QUALITY.bitrate);
+    let requested = wait(&mut pc.screen, |s| s.session.as_ref().map(|v| v.requested)).await?;
+    assert_eq!(requested, QUALITY);
+    Ok(())
+}
+
+#[tokio::test]
 async fn malformed_and_oversize_frames_end_the_stream() -> R {
     let (mut pc, phone, mut handle, id) = setup().await?;
     let (_rx, stream, token) = request(&pc, &mut handle, &id).await?;

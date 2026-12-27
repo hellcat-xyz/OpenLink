@@ -16,6 +16,7 @@ const work = process.env.SCREEN_REPORT_DIR ?? join(root, "target", "ui", "screen
 mkdirSync(work, { recursive: true });
 const PKG = "io.github.hellcatxyz.openlink";
 const CYCLES = Number(process.env.SCREEN_CYCLES ?? 5);
+const initialPreset = process.env.SCREEN_PRESET ?? "Balanced";
 
 const sh = (...args) => execFileSync(adb, ["-s", serial, "shell", ...args], { encoding: "utf8" });
 const emu = (...args) => execFileSync(adb, ["-s", serial, "emu", ...args], { encoding: "utf8" });
@@ -228,6 +229,7 @@ export default async function scenario({ page, shot, setTheme, key }) {
   check("cancelling a pending request leaves capture inactive", s.reason === "stopped_remote" && !captureServiceRunning());
 
   // ----- Streaming -----
+  await page.locator('.page-header [aria-label="Quality"] .segment', { hasText: initialPreset }).click();
   const motion = () => spawn(adb, ["-s", serial, "shell", "while true; do input swipe 540 1700 540 600 250; input swipe 540 600 540 1700 250; done"]);
   const startStreaming = async () => {
     await startOnPc();
@@ -254,13 +256,15 @@ export default async function scenario({ page, shot, setTheme, key }) {
   const stats = async () => Object.fromEntries(await page.locator(".screen-stats > div").evaluateAll((els) => els.map((e) => [e.querySelector("dt").textContent, e.querySelector("dd").textContent])));
 
   // Measurement under continuous motion (a scrolling list).
-  const mover = motion();
+  const measureMotion = process.env.SCREEN_MEASURE !== "0";
+  const mover = measureMotion ? motion() : null;
   await sleep(3000);
   const pcBefore = pcProcesses();
   const framesBefore = (await screen()).frames;
   const tm = Date.now();
+  if (!measureMotion) sh("input", "swipe", "540", "1700", "540", "700", "450");
   const samples = [];
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < (measureMotion ? 10 : 3); i++) {
     await sleep(1000);
     samples.push(await stats());
   }
@@ -268,11 +272,11 @@ export default async function scenario({ page, shot, setTheme, key }) {
   const pcAfter = pcProcesses();
   s = await screen();
   const phone = phoneMetrics();
-  mover.kill();
+  mover?.kill();
   const rendered = samples.map((x) => parseInt(x.Rendered, 10)).filter((n) => !Number.isNaN(n));
   const avg = (a) => (a.reduce((x, y) => x + y, 0) / Math.max(1, a.length)).toFixed(1);
   const cpu = cpuOver(pcBefore, pcAfter, secs);
-  note(`10 s under motion: received ${((s.frames - framesBefore) / secs).toFixed(1)} fps, rendered avg ${avg(rendered)} fps (min ${Math.min(...rendered)}, max ${Math.max(...rendered)}), last stats ${JSON.stringify(samples.at(-1))}`);
+  note(`${secs.toFixed(1)} s ${measureMotion ? "under motion" : "with light UI activity"}: received ${((s.frames - framesBefore) / secs).toFixed(1)} fps, rendered avg ${avg(rendered)} fps, last stats ${JSON.stringify(samples.at(-1))}`);
   note(`PC CPU (% of one core): app ${cpu.app}, WebView2 ${cpu.webview}; private memory app ${cpu.appMiB} MiB, WebView2 ${cpu.webviewMiB} MiB`);
   note(`phone: OpenLink CPU ${phone.cpu}%, PSS ${phone.pssMiB} MiB`);
   writeFileSync(join(work, "samples.json"), JSON.stringify({ startupMs, samples, screen: s, cpu, phone, beforeFirstStream, phoneIdle }, null, 2));
@@ -299,7 +303,7 @@ export default async function scenario({ page, shot, setTheme, key }) {
   await page.locator(".page-header .segmented .segment", { hasText: "Battery saver" }).click();
   s = await waitScreen((x) => x.fps === 30 || (x.target_bitrate ?? 1e9) <= 3_000_000, 10000, "battery saver applied");
   check("quality change reaches the encoder", s.fps <= 30 && s.target_bitrate <= 3_000_000, `${s.width}x${s.height} ≤${s.fps} fps ${s.target_bitrate}`);
-  await page.locator(".page-header .segmented .segment", { hasText: "Balanced" }).click();
+  await page.locator(".page-header .segmented .segment", { hasText: initialPreset }).click();
 
   // Rotation.
   const before = await screen();
@@ -360,7 +364,7 @@ export default async function scenario({ page, shot, setTheme, key }) {
   }
 
   // Congestion (emulator: throttle the virtual link), then recovery.
-  if (emulator) {
+  if (emulator && process.env.SCREEN_THROTTLE !== "0") {
     const m2 = motion();
     const c0 = await screen();
     emu("network", "speed", "1000:1000");
