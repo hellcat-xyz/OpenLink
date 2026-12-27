@@ -28,6 +28,8 @@ class OpenLinkApplication : Application() {
         private set
     lateinit var ringer: io.github.hellcatxyz.openlink.ring.Ringer
         private set
+    lateinit var screen: io.github.hellcatxyz.openlink.screen.ScreenShare
+        private set
 
     /** This phone's identity, or null if Keystore failed (see [identityError]). */
     var identity: Identity? = null
@@ -45,10 +47,11 @@ class OpenLinkApplication : Application() {
         files = io.github.hellcatxyz.openlink.files.FileTransfers(this)
         media = io.github.hellcatxyz.openlink.media.MediaHub(this, notifications)
         ringer = io.github.hellcatxyz.openlink.ring.Ringer(this)
+        screen = io.github.hellcatxyz.openlink.screen.ScreenShare(this)
         when (val result = KeystoreIdentity.loadOrCreate()) {
             is IdentityResult.Ready -> identity = result.identity
             is IdentityResult.Unavailable -> identityError = result.reason
         }
-        connections = ConnectionManager(this, trust, { identity }, identityError, notifications, clipboard, files, media, ringer)
+        connections = ConnectionManager(this, trust, { identity }, identityError, notifications, clipboard, files, media, ringer, screen)
     }
 }

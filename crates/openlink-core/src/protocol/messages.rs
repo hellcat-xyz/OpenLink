@@ -391,6 +391,19 @@ pub enum Message {
         /// Why.
         reason: FileCancelReason,
     },
+    /// PC to phone: asks the phone to share its screen (§11.11).
+    ScreenStart(Box<super::screen::ScreenStart>),
+    /// Phone to PC: progress and actual video parameters of a stream.
+    ScreenStatus(Box<super::screen::ScreenStatus>),
+    /// PC to phone: keyframe request or quality change.
+    ScreenControl(Box<super::screen::ScreenControl>),
+    /// Both directions: the stream ended or must end.
+    ScreenStop {
+        /// The stream.
+        stream: Key16,
+        /// Why.
+        reason: super::screen::ScreenReason,
+    },
 }
 
 impl Message {
@@ -431,6 +444,10 @@ impl Message {
             Self::FileOffer(_) => "file_offer",
             Self::FileResponse { .. } => "file_response",
             Self::FileCancel { .. } => "file_cancel",
+            Self::ScreenStart(_) => "screen_start",
+            Self::ScreenStatus(_) => "screen_status",
+            Self::ScreenControl(_) => "screen_control",
+            Self::ScreenStop { .. } => "screen_stop",
         }
     }
 
@@ -461,6 +478,10 @@ impl Message {
             Self::FileOffer(_) | Self::FileResponse { .. } | Self::FileCancel { .. } => {
                 Some(super::files::CAP_FILES)
             }
+            Self::ScreenStart(_)
+            | Self::ScreenStatus(_)
+            | Self::ScreenControl(_)
+            | Self::ScreenStop { .. } => Some(super::screen::CAP_SCREEN),
             _ => None,
         }
     }

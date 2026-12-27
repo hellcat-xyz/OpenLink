@@ -1,0 +1,19 @@
+{
+  "note": "Actual encoder parameters",
+  "state": "established",
+  "payload": "{\"type\":\"screen_status\",\"id\":7,\"body\":{\"stream\":\"AAECAwQFBgcICQoLDA0ODw\",\"state\":\"streaming\",\"width\":1072,\"height\":2384,\"fps\":60,\"bitrate\":6000000,\"encoder\":\"c2.exynos.h264.encoder\",\"hardware\":true}}",
+  "canonical": {
+    "type": "screen_status",
+    "id": 7,
+    "body": {
+      "stream": "AAECAwQFBgcICQoLDA0ODw",
+      "state": "streaming",
+      "width": 1072,
+      "height": 2384,
+      "fps": 60,
+      "bitrate": 6000000,
+      "encoder": "c2.exynos.h264.encoder",
+      "hardware": true
+    }
+  }
+}

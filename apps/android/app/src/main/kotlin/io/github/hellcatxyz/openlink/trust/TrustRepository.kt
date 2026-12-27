@@ -49,6 +49,8 @@ data class PcPermissions(
     val shareMedia: Boolean = false,
     /** Let this PC ring the phone. */
     val allowRing: Boolean = false,
+    /** Let this PC request screen sharing (each session still needs Android's consent). */
+    val shareScreen: Boolean = false,
 ) {
     fun toPolicy() = io.github.hellcatxyz.openlink.core.features.PhonePermissions(
         shareNotifications = shareNotifications,
@@ -60,6 +62,7 @@ data class PcPermissions(
         allowReply = shareNotifications && allowReply,
         shareMedia = shareMedia,
         allowRing = allowRing,
+        shareScreen = shareScreen,
     )
 }
 

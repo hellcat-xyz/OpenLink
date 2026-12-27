@@ -145,6 +145,10 @@ pub fn decode(payload: &[u8], state: ConnState) -> Result<Envelope, DecodeError>
             "file_offer" => super::files_codec::decode_file_offer(body),
             "file_response" => super::files_codec::decode_file_response(body),
             "file_cancel" => super::files_codec::decode_file_cancel(body),
+            "screen_start" => super::screen::decode_screen_start(body),
+            "screen_status" => super::screen::decode_screen_status(body),
+            "screen_control" => super::screen::decode_screen_control(body),
+            "screen_stop" => super::screen::decode_screen_stop(body),
             _ => {
                 return Err(DecodeError::non_fatal(
                     UnsupportedMessage,

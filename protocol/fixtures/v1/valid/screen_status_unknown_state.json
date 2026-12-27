@@ -1,0 +1,13 @@
+{
+  "note": "Unknown states decode as unknown and are re-encoded verbatim as unknown",
+  "state": "established",
+  "payload": "{\"type\":\"screen_status\",\"id\":7,\"body\":{\"stream\":\"AAECAwQFBgcICQoLDA0ODw\",\"state\":\"paused\"}}",
+  "canonical": {
+    "type": "screen_status",
+    "id": 7,
+    "body": {
+      "stream": "AAECAwQFBgcICQoLDA0ODw",
+      "state": "unknown"
+    }
+  }
+}

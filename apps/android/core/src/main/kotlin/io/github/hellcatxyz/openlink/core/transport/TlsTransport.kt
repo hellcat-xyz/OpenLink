@@ -45,6 +45,9 @@ public object Alpn {
 
     /** File-transfer data connections (§11.7.3). */
     public const val FILE: String = "openlink-file/1"
+
+    /** Screen-mirroring video connections (§11.11.3). */
+    public const val SCREEN: String = "openlink-screen/1"
 }
 
 /** The PC presented a certificate other than the pinned one. */
@@ -110,11 +113,13 @@ public object TlsTransport {
         identity: IdentityKeyManager,
         alpn: String,
         connectTimeout: Duration = CONNECT_TIMEOUT,
+        onConnecting: ((Socket) -> Unit)? = null,
     ): SSLSocket = withContext(Dispatchers.IO) {
         require(port in 1..65535) { "port $port" }
         val context = SSLContext.getInstance("TLS").apply { init(arrayOf(identity), arrayOf(PinnedTrustManager(expectedPc)), null) }
         val tcp = Socket()
         try {
+            onConnecting?.invoke(tcp)
             tcp.tcpNoDelay = true
             tcp.connect(InetSocketAddress(address, port), connectTimeout.inWholeMilliseconds.toInt())
             val socket = context.socketFactory.createSocket(tcp, address.hostAddress, port, true) as SSLSocket

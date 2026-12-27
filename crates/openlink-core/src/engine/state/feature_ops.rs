@@ -48,6 +48,8 @@ pub(in crate::engine) struct DeviceFeatureState {
     pub files: crate::files::book::FileTransfers,
     /// Replies, media sessions and ring state (v0.2).
     pub ext: crate::features::ext::ExtState,
+    /// The screen-mirroring stream of this device, if any (v0.3).
+    pub screen: Option<super::screen_ops::ScreenSession>,
 }
 
 impl Default for DeviceFeatureState {
@@ -63,6 +65,7 @@ impl Default for DeviceFeatureState {
             icon_revision: 0,
             files: crate::files::book::FileTransfers::default(),
             ext: crate::features::ext::ExtState::default(),
+            screen: None,
         }
     }
 }
@@ -114,6 +117,8 @@ pub(super) fn reset_session(device: &mut Device, clipboard: &mut ClipboardBook) 
     device.feat.notifications.reset_session();
     // Replies, media and ring cannot outlive the session (the phone stops ringing on its own).
     device.feat.ext = crate::features::ext::ExtState::default();
+    // A stream needs the session that authorized it.
+    super::screen_ops::end(device, crate::protocol::ScreenReason::Disconnected, false);
     device.feat.epoch.fetch_add(1, Ordering::SeqCst);
     clipboard.drop_device(&device.stored.id, false, false);
     clipboard.reset_peer(&device.stored.id);
@@ -146,7 +151,8 @@ fn transition(
         || (before.files_from_peer && !after.files_from_peer)
         || (before.reply && !after.reply)
         || (before.media && !after.media)
-        || (before.ring && !after.ring);
+        || (before.ring && !after.ring)
+        || (before.screen && !after.screen);
     if revoked {
         device.feat.epoch.fetch_add(1, Ordering::SeqCst);
     }
@@ -166,6 +172,9 @@ fn transition(
     }
     if before.ring && !after.ring {
         device.feat.ext.clear_ring();
+    }
+    if before.screen && !after.screen {
+        super::screen_ops::end(device, crate::protocol::ScreenReason::Revoked, true);
     }
     if !before.notifications && after.notifications {
         send(device, Message::NotificationSnapshotRequest, true);
@@ -314,6 +323,9 @@ fn handle(
         message @ (Message::FileOffer(_)
         | Message::FileResponse { .. }
         | Message::FileCancel { .. }) => super::file_ops::handle(device, message, now),
+        message @ (Message::ScreenStatus(_) | Message::ScreenStop { .. }) => {
+            super::screen_ops::handle(device, message, now)
+        }
         Message::NotificationReplyResult {
             request,
             key,
@@ -407,6 +419,7 @@ fn build(state: &State) -> FeaturesSnapshot {
 impl Shared {
     /// Builds the features snapshot under the lock and publishes it unless a newer one is out.
     pub(in crate::engine) fn publish_features(&self) {
+        self.publish_screen();
         let next = {
             let mut state = self.lock();
             state.features_revision += 1;
@@ -486,6 +499,7 @@ impl Shared {
                 if device.feat.state_unsent {
                     send_state(device, now);
                 }
+                changed |= super::screen_ops::tick(device, now);
             }
             if state.clipboard.needs_tick() {
                 changed |= state.clipboard.tick(now);
@@ -547,6 +561,7 @@ impl Shared {
                     notification_reply: previous.notification_reply && next.notification_reply,
                     media: previous.media && next.media,
                     ring: previous.ring && next.ring,
+                    screen: previous.screen && next.screen,
                 };
                 {
                     let mut guard = self.lock();

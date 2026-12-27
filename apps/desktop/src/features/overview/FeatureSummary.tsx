@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   ArrowRight01Icon,
   ClipboardIcon,
+  ComputerPhoneSyncIcon,
   FileUploadIcon,
   Folder01Icon,
   Notification03Icon,
@@ -118,6 +119,11 @@ export function FeatureSummary({ device }: { device: DeviceView }) {
             Send clipboard
           </Button>
         ) : null}
+          {f?.effective.screen && device.connection === "connected" ? (
+            <Button size="sm" icon={ComputerPhoneSyncIcon} onClick={() => navigate("screen")}>
+              Mirror screen
+            </Button>
+          ) : null}
           <Button size="sm" variant="ghost" icon={Settings01Icon} onClick={() => navigate("devices")}>
             Manage device
           </Button>

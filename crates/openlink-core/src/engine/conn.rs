@@ -23,6 +23,8 @@ const MAX_TOTAL: usize = 16;
 const MAX_PAIRING: usize = 4;
 /// File-transfer data connections, counted separately (specification §11.7.3).
 const MAX_FILE: usize = 8;
+/// Screen video connections; one stream exists at a time, the second slot covers a replacement.
+const MAX_SCREEN: usize = 2;
 /// Interval of file-transfer deadlines and progress publication (4 Hz keeps the UI cheap).
 const FILES_TICK: Duration = Duration::from_millis(250);
 /// How often LAN addresses are re-read for the UI and QR codes.
@@ -56,6 +58,7 @@ struct Counters {
     handshaking: Arc<AtomicUsize>,
     pairing: Arc<AtomicUsize>,
     file: Arc<AtomicUsize>,
+    screen: Arc<AtomicUsize>,
 }
 
 /// Starts the accept loop and, when listening succeeded, the mDNS advertiser.
@@ -139,8 +142,9 @@ pub(super) fn start(
                         let shared = Arc::clone(&shared);
                         let pairing = Arc::clone(&counters.pairing);
                         let file = Arc::clone(&counters.file);
+                        let screen = Arc::clone(&counters.screen);
                         tracker.spawn(async move {
-                            handle(shared, tcp, peer, pairing, file, handshaking).await;
+                            handle(shared, tcp, peer, [pairing, file, screen], handshaking).await;
                             drop(total);
                         });
                     }
@@ -164,8 +168,7 @@ async fn handle(
     shared: Arc<Shared>,
     tcp: TcpStream,
     peer: SocketAddr,
-    pairing: Arc<AtomicUsize>,
-    file: Arc<AtomicUsize>,
+    [pairing, file, screen]: [Arc<AtomicUsize>; 3],
     handshaking: Slot,
 ) {
     let accepted = tokio::select! {
@@ -195,6 +198,13 @@ async fn handle(
                 return;
             };
             super::state::file_ops::serve_data(shared, stream, fingerprint).await;
+        }
+        ConnKind::Screen => {
+            drop(handshaking);
+            let Some(_screen) = Slot::try_take(&screen, MAX_SCREEN) else {
+                return;
+            };
+            super::state::screen_ops::serve_video(shared, stream, fingerprint).await;
         }
     }
 }

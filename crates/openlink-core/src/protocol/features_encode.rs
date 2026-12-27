@@ -61,6 +61,8 @@ fn feature_state(state: &FeatureState) -> Value {
         ("media_receive", state.media_receive),
         ("ring_send", state.ring_send),
         ("ring_receive", state.ring_receive),
+        ("screen_send", state.screen_send),
+        ("screen_receive", state.screen_receive),
     ] {
         if on {
             body.insert(name.into(), true.into());

@@ -85,6 +85,8 @@ pub(super) fn decode_feature_state(body: Option<&Value>) -> BodyResult<Message> 
         media_receive: optional_bool(obj, "media_receive")?,
         ring_send: optional_bool(obj, "ring_send")?,
         ring_receive: optional_bool(obj, "ring_receive")?,
+        screen_send: optional_bool(obj, "screen_send")?,
+        screen_receive: optional_bool(obj, "screen_receive")?,
         notification_access,
     }))
 }

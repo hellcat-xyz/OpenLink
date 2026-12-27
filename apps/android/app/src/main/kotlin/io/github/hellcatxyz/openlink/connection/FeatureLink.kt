@@ -43,6 +43,7 @@ class FeatureLink(
     private val files: io.github.hellcatxyz.openlink.files.FileTransfers,
     private val media: io.github.hellcatxyz.openlink.media.MediaHub,
     private val ringer: io.github.hellcatxyz.openlink.ring.Ringer,
+    private val screen: io.github.hellcatxyz.openlink.screen.ScreenShare,
     private val onEffective: (PhoneEffective) -> Unit,
 ) {
     private val mutex = Mutex()
@@ -81,6 +82,7 @@ class FeatureLink(
         if (!next.ring && before.ring) ringer.stop(io.github.hellcatxyz.openlink.core.protocol.RingReason.REVOKED)
         clipboard.update(next)
         files.update(next)
+        screen.update(next)
     }
 
     suspend fun run() = coroutineScope {
@@ -131,6 +133,7 @@ class FeatureLink(
                     is Message.ClipboardText -> clipboard.onIncoming(session, m)
                     is Message.ClipboardAck -> clipboard.onAck(m)
                     is Message.FileOffer, is Message.FileResponse, is Message.FileCancel -> files.onMessage(m)
+                    is io.github.hellcatxyz.openlink.core.protocol.ScreenMessage -> screen.onMessage(m)
                     else -> Unit
                 }
             }

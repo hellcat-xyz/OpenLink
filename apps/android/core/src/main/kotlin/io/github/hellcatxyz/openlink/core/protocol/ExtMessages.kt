@@ -250,7 +250,7 @@ internal object ExtCodec {
                 reason,
             )
         }
-        else -> null
+        else -> ScreenCodec.decode(type, body)
     }
 
     private fun session(o: JsonObject): MediaSessionInfo {
@@ -334,6 +334,6 @@ internal object ExtCodec {
             m.remainingS?.let { put("remaining_s", it) }
             m.reason?.let { put("reason", it.wire) }
         }
-        else -> null
+        else -> ScreenCodec.body(m)
     }
 }

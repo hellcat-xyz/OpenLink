@@ -13,6 +13,7 @@
 mod conn;
 mod features_view;
 mod pairing;
+pub mod screen;
 mod state;
 
 use std::net::{Ipv4Addr, SocketAddr};
@@ -583,6 +584,35 @@ impl Engine {
     /// File transfers, published on change.
     pub fn subscribe_files(&self) -> watch::Receiver<FilesSnapshot> {
         self.inner.files_tx.subscribe()
+    }
+
+    /// Screen mirroring, published on change and once per second while streaming.
+    pub fn subscribe_screen(&self) -> watch::Receiver<screen::ScreenSnapshot> {
+        self.inner.screen_tx.subscribe()
+    }
+
+    /// Asks the phone to share its screen within quality. Ends any other stream first. The
+    /// returned queue carries viewer packets ([screen]); dropping it ends the stream.
+    pub fn start_screen(
+        &self,
+        id: &str,
+        quality: crate::protocol::ScreenQuality,
+    ) -> Result<screen::ViewerStream, CommandError> {
+        self.inner.start_screen(id, quality)
+    }
+
+    /// Ends the active screen stream, if any.
+    pub fn stop_screen(&self) {
+        self.inner.stop_screen();
+    }
+
+    /// Requests an IDR (rate limited) and/or sets new quality bounds for the active stream.
+    pub fn control_screen(
+        &self,
+        keyframe: bool,
+        quality: Option<crate::protocol::ScreenQuality>,
+    ) -> Result<(), CommandError> {
+        self.inner.control_screen(keyframe, quality)
     }
 
     /// Offers local files to a device. Returns the transfer id.

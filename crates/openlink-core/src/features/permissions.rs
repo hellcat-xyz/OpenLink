@@ -37,6 +37,8 @@ pub struct DevicePermissions {
     pub media: bool,
     /// Allow ringing this phone.
     pub ring: bool,
+    /// Allow viewing this phone's screen (each session still needs consent on the phone).
+    pub screen: bool,
 }
 
 impl DevicePermissions {
@@ -63,6 +65,7 @@ impl DevicePermissions {
             || (self.notification_reply && !next.notification_reply)
             || (self.media && !next.media)
             || (self.ring && !next.ring)
+            || (self.screen && !next.screen)
     }
 
     /// This PC's `feature_state` for the device.
@@ -83,6 +86,8 @@ impl DevicePermissions {
             media_receive: p.media,
             ring_send: p.ring,
             ring_receive: false,
+            screen_send: false,
+            screen_receive: p.screen,
             notification_access: None,
         }
     }
@@ -105,6 +110,8 @@ pub struct PeerSupport {
     pub media: bool,
     /// `ring`.
     pub ring: bool,
+    /// `screen`.
+    pub screen: bool,
 }
 
 impl PeerSupport {
@@ -120,6 +127,7 @@ impl PeerSupport {
             replies: features && capabilities.contains(CAP_REPLIES),
             media: features && capabilities.contains(CAP_MEDIA),
             ring: features && capabilities.contains(CAP_RING),
+            screen: features && capabilities.contains(crate::protocol::CAP_SCREEN),
         }
     }
 }
@@ -145,6 +153,8 @@ pub struct Effective {
     pub media: bool,
     /// This PC may ring the phone and the phone accepts it.
     pub ring: bool,
+    /// The phone may share its screen with this PC and this PC accepts it.
+    pub screen: bool,
 }
 
 impl Effective {
@@ -171,6 +181,7 @@ impl Effective {
                 && peer.reply_receive,
             media: support.media && local.media && peer.media_send,
             ring: support.ring && local.ring && peer.ring_receive,
+            screen: support.screen && local.screen && peer.screen_send,
         }
     }
 }
@@ -207,6 +218,8 @@ mod tests {
             media_receive: true,
             ring_send: true,
             ring_receive: true,
+            screen_send: true,
+            screen_receive: true,
             notification_access: None,
         }
     }
@@ -235,10 +248,19 @@ mod tests {
             notification_reply: true,
             media: true,
             ring: true,
+            screen: true,
         };
         let support = PeerSupport::of(&caps(&["features", "notifications", "clipboard", "files"]));
         let full = Effective::of(all, support, Some(everything()));
         assert!(full.notifications && full.dismiss && full.clipboard_to_peer);
+        assert!(!full.screen, "screen needs the peer's capability");
+        let with_screen = PeerSupport::of(&caps(&["features", "screen"]));
+        assert!(Effective::of(all, with_screen, Some(everything())).screen);
+        let no_send = FeatureState {
+            screen_send: false,
+            ..everything()
+        };
+        assert!(!Effective::of(all, with_screen, Some(no_send)).screen);
         assert!(full.clipboard_from_peer && full.files_to_peer && full.files_from_peer);
         // Peer state not received yet.
         assert_eq!(Effective::of(all, support, None), Effective::default());

@@ -1,5 +1,7 @@
 package io.github.hellcatxyz.openlink.connection
 
+import io.github.hellcatxyz.openlink.screen.ScreenConnector
+
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
@@ -100,6 +102,7 @@ class ConnectionManager(
     private val files: io.github.hellcatxyz.openlink.files.FileTransfers,
     private val media: io.github.hellcatxyz.openlink.media.MediaHub,
     private val ringer: io.github.hellcatxyz.openlink.ring.Ringer,
+    private val screen: io.github.hellcatxyz.openlink.screen.ScreenShare,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val discovery = Discovery(context)
@@ -229,7 +232,11 @@ class ConnectionManager(
                 } catch (e: IOException) {
                     continue
                 }
-                when (val end = runSession(pc, text, socket) { TlsTransport.connect(address.address, address.port, expected, me.keyManager(), Alpn.FILE) }) {
+                val connectTo: suspend (String) -> javax.net.ssl.SSLSocket = { alpn -> TlsTransport.connect(address.address, address.port, expected, me.keyManager(), alpn) }
+                val connectScreen: ScreenConnector = { connecting ->
+                    TlsTransport.connect(address.address, address.port, expected, me.keyManager(), Alpn.SCREEN, onConnecting = connecting)
+                }
+                when (val end = runSession(pc, text, socket, connectTo, connectScreen)) {
                     SessionEnd.Unpaired -> {
                         trust.remove(pc.id)
                         _link.value = LinkState.NotPaired
@@ -271,10 +278,17 @@ class ConnectionManager(
 
     private enum class SessionEnd { Unpaired, PausedByPc, Local, Refused, Dropped }
 
-    private suspend fun runSession(pc: TrustedPc, address: String, socket: javax.net.ssl.SSLSocket, fileConnection: suspend () -> javax.net.ssl.SSLSocket): SessionEnd {
+    private suspend fun runSession(
+        pc: TrustedPc,
+        address: String,
+        socket: javax.net.ssl.SSLSocket,
+        connectTo: suspend (String) -> javax.net.ssl.SSLSocket,
+        connectScreen: ScreenConnector,
+    ): SessionEnd {
+        val fileConnection: suspend () -> javax.net.ssl.SSLSocket = { connectTo(Alpn.FILE) }
         val config = SessionConfig(
             localHello = hello(
-                listOf(Capabilities.DEVICE_INFO, Capabilities.BATTERY, Capabilities.FEATURES, Capabilities.NOTIFICATIONS, Capabilities.CLIPBOARD, Capabilities.FILES, Capabilities.REPLIES, Capabilities.MEDIA, Capabilities.RING),
+                listOf(Capabilities.DEVICE_INFO, Capabilities.BATTERY, Capabilities.FEATURES, Capabilities.NOTIFICATIONS, Capabilities.CLIPBOARD, Capabilities.FILES, Capabilities.REPLIES, Capabilities.MEDIA, Capabilities.RING, Capabilities.SCREEN),
             ),
         )
         val active = ClientSession.start(socket, config)
@@ -294,9 +308,10 @@ class ConnectionManager(
             _peerSupportsFeatures.value = Capabilities.FEATURES in peerCaps
             clipboard.attach(active, established.peer.deviceName)
             files.attach(active, established.peer.deviceName, fileConnection)
+            screen.attach(active, established.peer.deviceName, connectScreen)
             val peerState = scope.launch { active.peerFeatures.collect { _peerFeatures.value = if (Capabilities.FEATURES in peerCaps) it else null } }
             val features = scope.launch {
-                FeatureLink(active, pc.id, peerCaps, trust, notifications, clipboard, files, media, ringer) { _effective.value = it }.run()
+                FeatureLink(active, pc.id, peerCaps, trust, notifications, clipboard, files, media, ringer, screen) { _effective.value = it }.run()
             }
             val reason = active.awaitClosed()
             reporter.cancel()
@@ -306,6 +321,7 @@ class ConnectionManager(
             features.join()
             clipboard.detach(active)
             files.detach(active)
+            screen.detach(active)
             _effective.value = PhoneEffective()
             _peerFeatures.value = null
             _peerSupportsFeatures.value = true

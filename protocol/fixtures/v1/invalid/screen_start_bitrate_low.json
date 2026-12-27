@@ -1,0 +1,10 @@
+{
+  "note": "bitrate is 100000 to 50000000",
+  "state": "established",
+  "payload": "{\"type\":\"screen_start\",\"id\":7,\"body\":{\"stream\":\"AAECAwQFBgcICQoLDA0ODw\",\"token\":\"EBESExQVFhcYGRobHB0eHw\",\"short_side\":1080,\"fps\":60,\"bitrate\":99999}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

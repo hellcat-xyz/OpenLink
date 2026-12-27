@@ -19,6 +19,8 @@ mod frame;
 mod json_check;
 pub mod limits;
 mod messages;
+mod screen;
+pub mod screen_frame;
 
 pub use decode::{ConnState, DecodeError, decode};
 pub use encode::{encode, encode_value};
@@ -45,4 +47,8 @@ pub use messages::{
     AppVersion, Battery, BoundedString, CAP_BATTERY, CAP_DEVICE_INFO, Capabilities, Capability,
     DeviceInfo, DeviceKind, DeviceName, DeviceText, ErrorBody, Goodbye, GoodbyeReason, Hello,
     Message, OsVersion, PairRejectReason, Platform, PowerSource, StringLimitError,
+};
+pub use screen::{
+    CAP_SCREEN, EncoderName, ScreenControl, ScreenPhase, ScreenQuality, ScreenReason, ScreenStart,
+    ScreenStatus,
 };

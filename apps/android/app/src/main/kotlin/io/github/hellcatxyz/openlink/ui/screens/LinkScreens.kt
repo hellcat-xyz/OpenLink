@@ -164,6 +164,8 @@ class HomeFeatures(
     val onNotifications: () -> Unit,
     val onClipboard: () -> Unit,
     val onFiles: () -> Unit,
+    val screen: String,
+    val onScreen: () -> Unit,
 )
 
 @Composable
@@ -258,6 +260,14 @@ fun HomeScreen(
                             subtitle = features.files,
                             icon = HugeIcons.Folder,
                             onClick = features.onFiles,
+                            trailing = { Icon(HugeIcons.ArrowRight, null, tint = OpenLinkTheme.colors.textMuted) },
+                        )
+                        RowDivider()
+                        ListRow(
+                            title = "Screen sharing",
+                            subtitle = features.screen,
+                            icon = HugeIcons.View,
+                            onClick = features.onScreen,
                             trailing = { Icon(HugeIcons.ArrowRight, null, tint = OpenLinkTheme.colors.textMuted) },
                         )
                     }

@@ -1,0 +1,16 @@
+{
+  "note": "PC asks the phone to share its screen",
+  "state": "established",
+  "payload": "{\"type\":\"screen_start\",\"id\":7,\"body\":{\"stream\":\"AAECAwQFBgcICQoLDA0ODw\",\"token\":\"EBESExQVFhcYGRobHB0eHw\",\"short_side\":1080,\"fps\":60,\"bitrate\":10000000}}",
+  "canonical": {
+    "type": "screen_start",
+    "id": 7,
+    "body": {
+      "stream": "AAECAwQFBgcICQoLDA0ODw",
+      "token": "EBESExQVFhcYGRobHB0eHw",
+      "short_side": 1080,
+      "fps": 60,
+      "bitrate": 10000000
+    }
+  }
+}

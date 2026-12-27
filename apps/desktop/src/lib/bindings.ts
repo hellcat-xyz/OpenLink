@@ -50,6 +50,18 @@ export const commands = {
 	getMediaArtwork: (device: string, art: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("get_media_artwork", { device, art }, options),
 	/** Rings the phone for up to 30 seconds, or stops ringing when seconds is absent. */
 	ringPhone: (device: string, seconds: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("ring_phone", { device, seconds }, options),
+	/** The current stream state. Later changes arrive as the `screen` event. */
+	getScreen: (options?: InvokeOptions) => __TAURI_INVOKE<ScreenStateView_Serialize>("get_screen", undefined, options),
+	/** Asks the phone to share its screen and returns the local viewer generation. */
+	startScreen: (device: string, quality: ScreenQualityInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<number>("start_screen", { device, quality }, options),
+	/** Waits for one binary video packet. An empty response ends this viewer generation. */
+	readScreenPacket: (viewer: number, options?: InvokeOptions) => __TAURI_INVOKE<ScreenPacket>("read_screen_packet", { viewer }, options),
+	/** Stops mirroring. */
+	stopScreen: (viewer: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("stop_screen", { viewer }, options),
+	/** Asks the phone for an IDR picture (the decoder needs to resynchronize). Rate limited. */
+	requestScreenKeyframe: (viewer: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("request_screen_keyframe", { viewer }, options),
+	/** Changes the quality bounds of the running stream. */
+	setScreenQuality: (viewer: number, quality: ScreenQualityInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_screen_quality", { viewer, quality }, options),
 	/** Marks notifications as seen on this PC; without keys, all of the device. */
 	markNotificationsSeen: (device: string, keys: string[] | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_notifications_seen", { device, keys }, options),
 	/** Hides a notification on this PC; it stays on the phone. */
@@ -275,6 +287,8 @@ export type DeviceFeaturesView_Deserialize = {
 	supports_media: boolean,
 	/**  The phone's app supports ringing. */
 	supports_ring: boolean,
+	/**  The phone's app supports screen sharing. */
+	supports_screen: boolean,
 	/**  Media sessions. */
 	media: MediaView_Deserialize,
 	/**  Ring state. */
@@ -311,6 +325,8 @@ export type DeviceFeaturesView_Serialize = {
 	supports_media: boolean,
 	/**  The phone's app supports ringing. */
 	supports_ring: boolean,
+	/**  The phone's app supports screen sharing. */
+	supports_screen: boolean,
 	/**  Media sessions. */
 	media: MediaView_Serialize,
 	/**  Ring state. */
@@ -485,6 +501,8 @@ export type EffectiveView = {
 	media: boolean,
 	/**  The phone can be rung. */
 	ring: boolean,
+	/**  The phone's screen can be viewed. */
+	screen: boolean,
 };
 
 /**  Engine availability. */
@@ -925,6 +943,8 @@ export type PeerFeaturesView_Deserialize = {
 	media_send: boolean,
 	/**  Accepts ring requests. */
 	ring_receive: boolean,
+	/**  Shares its screen. */
+	screen_send: boolean,
 	/**  `granted`, `not_granted`, `disconnected`, `unknown`, or none. */
 	notification_access?: string | null,
 };
@@ -949,6 +969,8 @@ export type PeerFeaturesView_Serialize = {
 	media_send: boolean,
 	/**  Accepts ring requests. */
 	ring_receive: boolean,
+	/**  Shares its screen. */
+	screen_send: boolean,
 	/**  `granted`, `not_granted`, `disconnected`, `unknown`, or none. */
 	notification_access: string | null,
 };
@@ -975,6 +997,8 @@ export type PermissionsView = {
 	media: boolean,
 	/**  Allow ringing the phone. */
 	ring: boolean,
+	/**  Allow viewing the phone's screen (each session needs consent on the phone). */
+	screen: boolean,
 };
 
 /**  QR module matrix, row-major, `1` dark. */
@@ -1024,6 +1048,136 @@ export type RingStateView_Serialize = {
 	ends_ms: number,
 	/**  Waiting for the phone's answer. */
 	pending: boolean,
+};
+
+/**  One viewer packet as a raw binary IPC response. */
+export type ScreenPacket = unknown;
+
+/**  Quality presets. The phone treats them as upper bounds and reports what it achieves. */
+export type ScreenPreset = 
+/**  720p-class, 60 fps, 5 Mbit/s. */
+"performance" | 
+/**  1080p-class, 60 fps, 10 Mbit/s. */
+"balanced" | 
+/**  720p-class, 30 fps, 3 Mbit/s. */
+"battery_saver" | 
+/**  The custom values. */
+"custom";
+
+/**  Requested quality. */
+export type ScreenQualityInput = ScreenQualityInput_Serialize | ScreenQualityInput_Deserialize;
+
+/**  Requested quality. */
+export type ScreenQualityInput_Deserialize = {
+	/**  Preset. */
+	preset: ScreenPreset,
+	/**  Custom: shorter side in pixels (360 to 1440). */
+	short_side?: number | null,
+	/**  Custom: frames per second (15 to 60). */
+	fps?: number | null,
+	/**  Custom: bitrate in kbit/s (1000 to 20000). */
+	bitrate_kbps?: number | null,
+};
+
+/**  Requested quality. */
+export type ScreenQualityInput_Serialize = {
+	/**  Preset. */
+	preset: ScreenPreset,
+	/**  Custom: shorter side in pixels (360 to 1440). */
+	short_side: number | null,
+	/**  Custom: frames per second (15 to 60). */
+	fps: number | null,
+	/**  Custom: bitrate in kbit/s (1000 to 20000). */
+	bitrate_kbps: number | null,
+};
+
+/**  The active or last stream, for the UI. */
+export type ScreenStateView = ScreenStateView_Serialize | ScreenStateView_Deserialize;
+
+/**  The active or last stream, for the UI. */
+export type ScreenStateView_Deserialize = {
+	/**  Device id, when a stream exists. */
+	device?: string | null,
+	/**  `requested`, `waiting`, `starting`, `streaming`, `ended`, or `idle`. */
+	phase: string,
+	/**  Why it ended (wire reason). */
+	reason?: string | null,
+	/**  Requested shorter side, fps and bitrate. */
+	requested_short_side: number,
+	/**  Requested frame rate. */
+	requested_fps: number,
+	/**  Requested bitrate, bits per second. */
+	requested_bitrate: number,
+	/**  Encoded width reported by the phone. */
+	width?: number | null,
+	/**  Encoded height reported by the phone. */
+	height?: number | null,
+	/**  Frame-rate bound reported by the phone. */
+	fps?: number | null,
+	/**  Current encoder target bitrate reported by the phone. */
+	target_bitrate?: number | null,
+	/**  Phone encoder name. */
+	encoder?: string | null,
+	/**  Whether Android reports the encoder as hardware accelerated. */
+	hardware_encoder?: boolean | null,
+	/**  Pictures received. */
+	frames: number | null,
+	/**  IDR pictures received. */
+	keyframes: number | null,
+	/**  Pictures dropped on this PC before decoding. */
+	dropped: number | null,
+	/**  Measured received bitrate, bits per second. */
+	received_bitrate: number,
+	/**  Measured received pictures per second. */
+	received_fps: number,
+	/**
+	 *  One-way queueing delay (phone encoder → PC) above its minimum of the last 5 to 10 s, ms.
+	 *  Not glass-to-glass latency.
+	 */
+	queue_delay_ms: number,
+};
+
+/**  The active or last stream, for the UI. */
+export type ScreenStateView_Serialize = {
+	/**  Device id, when a stream exists. */
+	device: string | null,
+	/**  `requested`, `waiting`, `starting`, `streaming`, `ended`, or `idle`. */
+	phase: string,
+	/**  Why it ended (wire reason). */
+	reason: string | null,
+	/**  Requested shorter side, fps and bitrate. */
+	requested_short_side: number,
+	/**  Requested frame rate. */
+	requested_fps: number,
+	/**  Requested bitrate, bits per second. */
+	requested_bitrate: number,
+	/**  Encoded width reported by the phone. */
+	width: number | null,
+	/**  Encoded height reported by the phone. */
+	height: number | null,
+	/**  Frame-rate bound reported by the phone. */
+	fps: number | null,
+	/**  Current encoder target bitrate reported by the phone. */
+	target_bitrate: number | null,
+	/**  Phone encoder name. */
+	encoder: string | null,
+	/**  Whether Android reports the encoder as hardware accelerated. */
+	hardware_encoder: boolean | null,
+	/**  Pictures received. */
+	frames: number | null,
+	/**  IDR pictures received. */
+	keyframes: number | null,
+	/**  Pictures dropped on this PC before decoding. */
+	dropped: number | null,
+	/**  Measured received bitrate, bits per second. */
+	received_bitrate: number,
+	/**  Measured received pictures per second. */
+	received_fps: number,
+	/**
+	 *  One-way queueing delay (phone encoder → PC) above its minimum of the last 5 to 10 s, ms.
+	 *  Not glass-to-glass latency.
+	 */
+	queue_delay_ms: number,
 };
 
 /**

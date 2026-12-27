@@ -12,6 +12,8 @@
     <!-- The connection runs in a connectedDevice foreground service with a visible notification. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- Screen sharing: a mediaProjection foreground service, only while a stream runs. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <!-- A normal permission; satisfies the connectedDevice runtime prerequisite. -->
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -62,7 +64,6 @@
             android:exported="true"
             android:label="Send to PC"
             android:excludeFromRecents="true"
-            android:launchMode="singleTask"
             android:taskAffinity=""
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -78,7 +79,6 @@
             android:exported="true"
             android:label="Send files to PC"
             android:excludeFromRecents="true"
-            android:launchMode="singleTask"
             android:taskAffinity=""
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -102,6 +102,22 @@
              immutable PendingIntent reaches it. -->
         <receiver
             android:name=".clipboard.CopyReceiver"
+            android:exported="false" />
+
+        <!-- Screen sharing: capture service (only while sharing), consent dialog host, and the
+             Decline/Stop notification actions. None is exported. -->
+        <service
+            android:name=".screen.ScreenCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+        <activity
+            android:name=".screen.ScreenConsentActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <receiver
+            android:name=".screen.ScreenActionReceiver"
             android:exported="false" />
 
         <!-- Stop ringing action of the Find my phone notification. Not exported. -->

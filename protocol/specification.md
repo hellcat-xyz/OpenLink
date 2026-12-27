@@ -409,6 +409,7 @@ Capabilities say what a side implements. Whether a feature may be used is decide
 | `reply_send`, `reply_receive` | boolean | no | v0.2 (§11.8). Absent means `false`; encoders emit them only when `true` |
 | `media_send`, `media_receive` | boolean | no | v0.2 (§11.9). Phone sends media sessions / PC accepts and may control them |
 | `ring_send`, `ring_receive` | boolean | no | v0.2 (§11.10). PC may ring / phone accepts ring requests |
+| `screen_send`, `screen_receive` | boolean | no | v0.3 (§11.11). Phone may share its screen / PC accepts it |
 | `notification_access` | string | no | Phone only, 1–32 bytes: `granted`, `not_granted`, `disconnected` (granted but the listener is not bound); unknown values decode as `unknown` |
 
 Effective access, recomputed on every change:
@@ -582,6 +583,56 @@ Effective iff both list `ring` ∧ PC `ring_send` ∧ phone `ring_receive`.
 `ring_request` (PC → phone): `request`, `seconds` (1–30). `ring_stop` (PC → phone): `request`. `ring_state` (phone → PC): `request` (0–4294967295), `state` (`idle`, `ringing`, `suppressed`, `failed`), `remaining_s` (optional, 0–30), `reason` (optional: `timeout`, `stopped_remote`, `stopped_local`, `revoked`, `disconnected`, `silent_mode`, `do_not_disturb`, `volume_zero`, `focus_denied`, `rate_limited`, `unsupported`, `error`; unknown values decode as `error`).
 
 The phone plays the user's ringtone with ringtone audio attributes, so ringer mode, Do Not Disturb and ring volume apply unchanged; it changes no volume or sound setting. If Android would keep the phone quiet it answers `suppressed` with the reason and plays nothing. At most one ring exists; a request while ringing answers the current state; requests closer than 2 s answer `failed`/`rate_limited`. A ring ends on timeout, on `ring_stop`, on the local Stop action, on revocation and when the session ends, always releasing audio focus and the player, and reports `idle` with the reason when the session still exists. The phone shows a notification with Stop while ringing. `ringing` means the player started; it does not prove the sound was heard.
+
+### 11.11 `screen`: screen mirroring, view only (*v0.3*)
+
+The PC shows the phone's screen. Nothing flows from the PC to the phone except control messages; there is no remote input, no audio and no recording on either side.
+
+Effective iff both list `screen` ∧ phone `screen_send` ∧ PC `screen_receive` (new `feature_state` flags, §11.4; absent means `false`, emitted only when `true`). Effective access only allows the PC to *ask*: every stream additionally needs the phone user's MediaProjection consent, given on the phone each time. At most one stream exists per PC and per phone.
+
+#### 11.11.1 Control messages (on `openlink/1`)
+
+| Message | Direction | Body |
+|---|---|---|
+| `screen_start` | PC → phone | `stream`, `token` (16-byte keys as in §11.7), `short_side` (144–2160), `fps` (1–60), `bitrate` (100 000–50 000 000 bit/s) |
+| `screen_status` | phone → PC | `stream`, `state` (`waiting`, `starting`, `streaming`; unknown values decode as `unknown`), optional `width`/`height` (2–4096, together or not at all), `fps` (1–60), `bitrate`, `encoder` (1–64 bytes, display only), `hardware` (boolean, as reported by Android) |
+| `screen_control` | PC → phone | `stream`, optional `keyframe` (boolean, encoded only when `true`), optional `short_side`/`fps`/`bitrate` (a complete set or none) |
+| `screen_stop` | both | `stream`, `reason`: `denied`, `stopped_local`, `stopped_remote`, `ended_by_system`, `revoked`, `disconnected`, `timeout`, `encoder_failed`, `network`, `busy`, `unsupported`, `failed` (unknown values decode as `failed`) |
+
+The quality in `screen_start` and `screen_control` is an upper bound. The phone never upscales, keeps the aspect ratio, and reports what it actually encodes in `screen_status`, again after every change (rotation, adaptation, new bounds). A new `screen_start` replaces any earlier stream. The phone answers `screen_start` with `screen_status` `waiting` while its user decides, `starting` after consent, and `screen_stop` `denied` when the user declines. A PC that receives `screen_status` for a stream it does not know answers `screen_stop`. The PC ends a stream that is not connected within 60 s of `screen_start` (`timeout`); the phone gives up after 55 s.
+
+Revocation of `screen_send` or `screen_receive`, unpairing, the end of the session, the PC viewer closing, Android ending the projection and any failure end the stream at once: capture, encoder and video connection are released, and the side that ended it sends `screen_stop` when the session still exists.
+
+#### 11.11.2 Video connection (`openlink-screen/1`)
+
+After consent the phone opens a TLS connection with ALPN `openlink-screen/1` and the same identity verification as `openlink/1` (§7). It writes a 36-byte header: ASCII `OLS1`, the 16 stream-id bytes, the 16 token bytes. The PC accepts it only if, under the same lock as revocation: the TLS-authenticated device owns the stream, the session that sent `screen_start` is still established, screen sharing is effective, the stream is waiting for its connection, the deadline has not passed and the token matches (constant-time). A match is single use. Anything else closes the connection without an answer; a refused attempt does not consume the claim.
+
+#### 11.11.3 Frames
+
+Then the phone writes frames, phone → PC only. Each frame is a 24-byte big-endian header followed by `length` payload bytes:
+
+```text
+u8 version (1) | u8 flags | u16 generation | u16 width | u16 height
+| u32 sequence | u64 pts_us | u32 length
+```
+
+- `flags`: `0x00` dependent picture, `0x01` IDR picture, `0x02` codec configuration, or `0x04` idle keepalive. Other values are an error.
+- `width`, `height`: even, 2–4096, the coded size of the generation.
+- `generation`: changes whenever the encoder is reconfigured (rotation, resize, quality).
+- `sequence`: 0 for the first frame of the connection, +1 per frame. The phone drops frames only before numbering them, so a gap is an error.
+- `pts_us`: capture time in microseconds on the phone's monotonic clock; non-decreasing for pictures within a connection. Only its change over time is meaningful.
+- `length`: 1–4096 bytes for configuration, 1 byte to 2 MiB for pictures, or zero for a keepalive. The receiver checks the header before reading the payload.
+- Payload is H.264 Annex B. A configuration frame holds the SPS and PPS (profile known to H.264 Annex A, level non-zero) and starts a generation. The next picture MUST contain an IDR NAL unit of that generation and size. Pictures of another generation or size are an error.
+- An idle keepalive has zero generation, width, height, PTS and length. It consumes one sequence number and leaves decoder configuration and picture counters alone. The phone sends one after roughly a second without a picture. Older peers without the `screen` capability continue to use the existing control protocol.
+
+Invalid framing ends the stream with `failed`. Five seconds without a complete frame header, or roughly five seconds of keepalives without an initial picture, ends the stream with `network`.
+
+On the phone, the frame queue holds at most 8 entries or 1 MiB. Reaching either limit or finding a picture older than 120 ms discards queued pictures and waits for an IDR. The phone requests an IDR and reduces bitrate by 40% at most once per 500 ms, with a floor of 25% of the requested bitrate or 500 kbit/s, whichever is higher. Continued congestion at the floor can reduce the shorter side to half its target. After 4 s without congestion, bitrate increases by 15% at most once every 2 s. Resolution can recover after bitrate reaches its target and the link has been clean for 20 s.
+
+The PC reads at line speed. Its viewer queue holds 4 packets, and the webview requests one binary IPC response at a time. A full queue triggers a new IDR request and drops dependent pictures until an IDR is available. The viewer also drops pictures waiting locally for more than 150 ms and resumes at a fresh IDR. Network queueing estimates the change in one-way arrival time from the minimum over the preceding 5–10 s. It excludes the constant part of glass-to-glass latency. The PC ends the stream with `network` when that estimate exceeds 3 s. Keyframe requests are rate limited to one every 500 ms on the PC and 300 ms on the phone.
+
+The phone captures only through MediaProjection with Android's consent and its foreground service of type `mediaProjection`, which shows an ongoing notification with Stop for the whole stream. Content that apps protect (`FLAG_SECURE`, DRM) is captured as Android delivers it (black); nothing tries to work around it. Neither side writes video to storage.
+
 ## 12. Versioning
 
 - The major version changes only for incompatible changes. It is carried in ALPN (`openlink/<major>`) and in `hello.protocol`.
@@ -598,6 +649,6 @@ All fixture files are JSON.
 - `invalid/*.json`: `{"note", "state": "awaiting_hello"|"established", "payload": "<payload text>", "expect": {"code", "fatal", "reply_to"?}}`.
 - `frames/*.json`: `{"note", "hex": "<bytes of a connection's inbound stream>", "expect": [...]}`. The expectations are the results of reading frames from the start of the stream, in order: `{"payload": "<text>"}` for a frame whose payload decodes, `{"decode": "<code>"}` for a frame that is read but whose payload fails decoding, or `{"error": "<code>"|"truncated"}` for a framing error, which ends the list. If the list ends without an error, the stream ends cleanly. The first-frame limit applies to the first frame of each fixture.
 - M2 adds pairing vectors: fixed fingerprints, secret and nonce with the expected `proof` and SAS.
-- M4 adds `feature_state`, `notification_*`, `clipboard_*` and `file_*` vectors, generated by `scripts/gen-m4-fixtures.mjs` (synthetic data only), and `files/*.json`: `{"note", "transfer", "token", "header_hex", "files_hex", "stream_hex", "ack_hex"}`, a data-connection header and sender stream (§11.7.3) that a receiver must accept and confirm.
+- M4 adds `feature_state`, `notification_*`, `clipboard_*` and `file_*` vectors, generated by `scripts/gen-m4-fixtures.mjs` (synthetic data only). v0.3 adds `screen_*` vectors from `scripts/gen-screen-fixtures.mjs`; the binary video framing (§11.11.3) is covered by unit and loopback tests on both sides, and `files/*.json`: `{"note", "transfer", "token", "header_hex", "files_hex", "stream_hex", "ack_hex"}`, a data-connection header and sender stream (§11.7.3) that a receiver must accept and confirm.
 
 A change to this specification that affects the wire format MUST update the fixtures in the same commit.

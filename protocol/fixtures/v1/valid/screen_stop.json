@@ -1,0 +1,13 @@
+{
+  "note": "Stream ended",
+  "state": "established",
+  "payload": "{\"type\":\"screen_stop\",\"id\":7,\"body\":{\"stream\":\"AAECAwQFBgcICQoLDA0ODw\",\"reason\":\"stopped_local\"}}",
+  "canonical": {
+    "type": "screen_stop",
+    "id": 7,
+    "body": {
+      "stream": "AAECAwQFBgcICQoLDA0ODw",
+      "reason": "stopped_local"
+    }
+  }
+}

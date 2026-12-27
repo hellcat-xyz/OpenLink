@@ -216,6 +216,7 @@ pub fn start(app: AppHandle) {
         let mut snapshots = engine.subscribe();
         let features = engine.subscribe_features();
         let files = engine.subscribe_files();
+        let screen = engine.subscribe_screen();
         if let Some(dir) = crate::files::download_dir(&app) {
             engine.set_download_dir(dir);
         }
@@ -225,6 +226,7 @@ pub fn start(app: AppHandle) {
         }
         let bridge = crate::feature_bridge::start(&app, &backend, features);
         crate::files::start(&app, files);
+        crate::screen::start(&app, screen);
         let _ = backend.bridge.set(std::sync::Arc::clone(&bridge));
         let mut listening = false;
         loop {

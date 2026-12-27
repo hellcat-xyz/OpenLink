@@ -1,0 +1,10 @@
+{
+  "note": "A start needs the single-use token",
+  "state": "established",
+  "payload": "{\"type\":\"screen_start\",\"id\":7,\"body\":{\"stream\":\"AAECAwQFBgcICQoLDA0ODw\",\"short_side\":1080,\"fps\":60,\"bitrate\":10000000}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

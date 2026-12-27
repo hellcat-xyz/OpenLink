@@ -301,6 +301,7 @@ const ALL: DevicePermissions = DevicePermissions {
     notification_reply: false,
     media: false,
     ring: false,
+    screen: false,
 };
 
 async fn setup() -> R<(Pc, Identity, SessionHandle, String)> {

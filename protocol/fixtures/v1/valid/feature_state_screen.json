@@ -1,0 +1,20 @@
+{
+  "note": "v0.3 screen flag; false optional flags are omitted",
+  "state": "established",
+  "payload": "{\"type\":\"feature_state\",\"id\":7,\"body\":{\"notifications_send\":false,\"notifications_receive\":false,\"dismiss_send\":false,\"dismiss_receive\":false,\"clipboard_send\":false,\"clipboard_receive\":false,\"files_send\":false,\"files_receive\":false,\"screen_send\":true,\"screen_receive\":false}}",
+  "canonical": {
+    "type": "feature_state",
+    "id": 7,
+    "body": {
+      "notifications_send": false,
+      "notifications_receive": false,
+      "dismiss_send": false,
+      "dismiss_receive": false,
+      "clipboard_send": false,
+      "clipboard_receive": false,
+      "files_send": false,
+      "files_receive": false,
+      "screen_send": true
+    }
+  }
+}

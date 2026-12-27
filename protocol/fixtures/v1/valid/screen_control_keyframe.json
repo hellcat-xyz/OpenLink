@@ -1,0 +1,13 @@
+{
+  "note": "IDR request only",
+  "state": "established",
+  "payload": "{\"type\":\"screen_control\",\"id\":7,\"body\":{\"stream\":\"AAECAwQFBgcICQoLDA0ODw\",\"keyframe\":true}}",
+  "canonical": {
+    "type": "screen_control",
+    "id": 7,
+    "body": {
+      "stream": "AAECAwQFBgcICQoLDA0ODw",
+      "keyframe": true
+    }
+  }
+}

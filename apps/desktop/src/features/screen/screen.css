@@ -1,0 +1,159 @@
+.screen-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  flex: 1;
+}
+
+/* The video area: always a dark neutral surround, in both themes, so the phone image reads as
+   a screen and not as page content. */
+.screen-stage {
+  --stage-bg: #0b0b0d;
+  --stage-text: #d4d4d8;
+  --stage-muted: #8a8a94;
+  position: relative;
+  flex: 1;
+  min-height: 240px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--stage-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--stage-text);
+}
+
+.screen-stage[hidden] {
+  display: none;
+}
+
+.screen-stage.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  border: 0;
+  border-radius: 0;
+}
+
+.screen-canvas {
+  display: block;
+  image-rendering: auto;
+}
+
+/* Fit: the canvas fills the stage box and the picture is letterboxed inside it, so the
+   intrinsic video size never grows the layout. */
+.screen-stage.is-fit .screen-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.screen-stage.is-actual {
+  overflow: auto;
+  place-items: start center;
+}
+
+.screen-canvas[hidden] {
+  display: none;
+}
+
+.screen-idle,
+.screen-waiting {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 340px;
+  padding: var(--space-6);
+  text-align: center;
+}
+
+.screen-idle-text,
+.screen-waiting-text {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--stage-muted);
+  line-height: 1.5;
+}
+
+.screen-waiting-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  color: var(--stage-text);
+}
+
+.screen-ended {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+  color: var(--stage-text);
+}
+
+.screen-toolbar {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  background: rgb(20 20 23 / 0.82);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.06);
+  opacity: 0.35;
+  transition: opacity var(--duration-base) var(--ease-out);
+}
+
+.screen-toolbar .icon-btn {
+  color: var(--stage-text);
+}
+
+.screen-stage:hover .screen-toolbar,
+.screen-toolbar:focus-within,
+.screen-stage:not([data-live]) .screen-toolbar {
+  opacity: 1;
+}
+
+.screen-stats {
+  position: absolute;
+  left: var(--space-2);
+  top: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  min-width: 260px;
+  border-radius: var(--radius-md);
+  background: rgb(20 20 23 / 0.86);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.06);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  color: var(--stage-text);
+}
+
+.screen-stats div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.screen-stats dt {
+  color: var(--stage-muted);
+}
+
+.screen-stats dd {
+  margin: 0;
+  text-align: right;
+}
+
+.screen-stats-note {
+  margin: var(--space-1) 0 0;
+  max-width: 260px;
+  color: var(--stage-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen-toolbar {
+    transition: none;
+  }
+}

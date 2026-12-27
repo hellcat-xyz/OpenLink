@@ -41,6 +41,8 @@ pub struct PermissionsView {
     pub media: bool,
     /// Allow ringing the phone.
     pub ring: bool,
+    /// Allow viewing the phone's screen (each session needs consent on the phone).
+    pub screen: bool,
 }
 
 impl From<DevicePermissions> for PermissionsView {
@@ -56,6 +58,7 @@ impl From<DevicePermissions> for PermissionsView {
             notification_reply: p.notification_reply,
             media: p.media,
             ring: p.ring,
+            screen: p.screen,
         }
     }
 }
@@ -73,6 +76,7 @@ impl From<PermissionsView> for DevicePermissions {
             notification_reply: p.notification_reply,
             media: p.media,
             ring: p.ring,
+            screen: p.screen,
         }
     }
 }
@@ -98,6 +102,8 @@ pub struct PeerFeaturesView {
     pub media_send: bool,
     /// Accepts ring requests.
     pub ring_receive: bool,
+    /// Shares its screen.
+    pub screen_send: bool,
     /// `granted`, `not_granted`, `disconnected`, `unknown`, or none.
     pub notification_access: Option<String>,
 }
@@ -123,6 +129,8 @@ pub struct EffectiveView {
     pub media: bool,
     /// The phone can be rung.
     pub ring: bool,
+    /// The phone's screen can be viewed.
+    pub screen: bool,
 }
 
 /// Reply state of one notification.
@@ -290,6 +298,8 @@ pub struct DeviceFeaturesView {
     pub supports_media: bool,
     /// The phone's app supports ringing.
     pub supports_ring: bool,
+    /// The phone's app supports screen sharing.
+    pub supports_screen: bool,
     /// Media sessions.
     pub media: MediaView,
     /// Ring state.
@@ -406,6 +416,7 @@ pub fn from_snapshot(s: &FeaturesSnapshot) -> FeaturesView {
                 supports_replies: d.support.replies,
                 supports_media: d.support.media,
                 supports_ring: d.support.ring,
+                supports_screen: d.support.screen,
                 media: media_view(&d.ext.media),
                 ring: RingStateView {
                     phase: d.ext.ring.phase.as_str().to_owned(),
@@ -423,6 +434,7 @@ pub fn from_snapshot(s: &FeaturesSnapshot) -> FeaturesView {
                     reply_receive: p.reply_receive,
                     media_send: p.media_send,
                     ring_receive: p.ring_receive,
+                    screen_send: p.screen_send,
                     notification_access: p.notification_access.map(access),
                 }),
                 effective: EffectiveView {
@@ -435,6 +447,7 @@ pub fn from_snapshot(s: &FeaturesSnapshot) -> FeaturesView {
                     reply: d.effective.reply,
                     media: d.effective.media,
                     ring: d.effective.ring,
+                    screen: d.effective.screen,
                 },
                 synced: d.synced,
                 unseen: d.unseen,

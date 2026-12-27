@@ -1,0 +1,10 @@
+{
+  "note": "width and height come together",
+  "state": "established",
+  "payload": "{\"type\":\"screen_status\",\"id\":7,\"body\":{\"stream\":\"AAECAwQFBgcICQoLDA0ODw\",\"state\":\"streaming\",\"width\":1080}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

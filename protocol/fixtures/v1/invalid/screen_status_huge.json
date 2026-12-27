@@ -1,0 +1,10 @@
+{
+  "note": "Dimensions are at most 4096",
+  "state": "established",
+  "payload": "{\"type\":\"screen_status\",\"id\":7,\"body\":{\"stream\":\"AAECAwQFBgcICQoLDA0ODw\",\"state\":\"streaming\",\"width\":8192,\"height\":4096}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

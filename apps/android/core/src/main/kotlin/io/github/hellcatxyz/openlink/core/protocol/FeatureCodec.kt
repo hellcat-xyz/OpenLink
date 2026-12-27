@@ -100,6 +100,8 @@ internal object FeatureCodec {
                 mediaReceive = obj.optionalBoolean("media_receive"),
                 ringSend = obj.optionalBoolean("ring_send"),
                 ringReceive = obj.optionalBoolean("ring_receive"),
+                screenSend = obj.optionalBoolean("screen_send"),
+                screenReceive = obj.optionalBoolean("screen_receive"),
                 notificationAccess = access?.let(NotificationAccess::fromWire),
             ),
         )
@@ -208,6 +210,8 @@ internal object FeatureCodec {
             if (s.mediaReceive) put("media_receive", true)
             if (s.ringSend) put("ring_send", true)
             if (s.ringReceive) put("ring_receive", true)
+            if (s.screenSend) put("screen_send", true)
+            if (s.screenReceive) put("screen_receive", true)
             s.notificationAccess?.let { put("notification_access", it.wire) }
         }
         Message.NotificationSnapshotRequest -> null

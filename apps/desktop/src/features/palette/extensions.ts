@@ -7,6 +7,7 @@ import {
   Folder01Icon,
   HelpCircleIcon,
   CallRinging02Icon,
+  ComputerPhoneSyncIcon,
   MusicNote03Icon,
   NextIcon,
   PauseIcon,
@@ -169,6 +170,17 @@ export function usePaletteExtensions(): PaletteAction[] {
     if (session?.can_next) {
       actions.push({ id: "media-next", group: "Media", icon: NextIcon, label: "Next track", keywords: ["skip", "music"], run: () => commands.mediaControl(device.id, session.id, "next", null) });
     }
+  }
+  actions.push({ id: "open-screen", group: "Navigate", icon: ComputerPhoneSyncIcon, label: "Open Screen", keywords: ["mirror", "screen", "display", "cast"], hint: "Ctrl+7", run: () => navigate("screen") });
+  if (device && device.connection === "connected" && f?.effective.screen) {
+    actions.push({
+      id: "mirror-screen",
+      group: "Devices",
+      icon: ComputerPhoneSyncIcon,
+      label: `Mirror ${device.display_name}'s screen`,
+      keywords: ["mirror", "screen", "view", "cast", "display"],
+      run: () => navigate("screen"),
+    });
   }
   if (device && device.connection === "connected" && f?.effective.ring) {
     const ringing = f.ring.phase === "ringing";

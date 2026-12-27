@@ -152,6 +152,10 @@ pub struct FeatureState {
     pub ring_send: bool,
     /// The sender accepts ring requests (phone).
     pub ring_receive: bool,
+    /// The sender shares its screen (phone).
+    pub screen_send: bool,
+    /// The sender accepts screen sharing (PC).
+    pub screen_receive: bool,
     /// Phone only: notification-listener access.
     pub notification_access: Option<NotificationAccess>,
 }

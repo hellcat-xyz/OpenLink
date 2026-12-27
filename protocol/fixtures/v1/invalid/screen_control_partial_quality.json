@@ -1,0 +1,10 @@
+{
+  "note": "Quality fields come as a complete set",
+  "state": "established",
+  "payload": "{\"type\":\"screen_control\",\"id\":7,\"body\":{\"stream\":\"AAECAwQFBgcICQoLDA0ODw\",\"fps\":30}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

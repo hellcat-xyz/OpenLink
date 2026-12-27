@@ -327,6 +327,7 @@ public val Message.capability: String?
         is ExtMessage.MediaControlResult,
         -> Capabilities.MEDIA
         is ExtMessage.RingRequest, is ExtMessage.RingStop, is ExtMessage.RingState -> Capabilities.RING
+        is ScreenMessage -> Capabilities.SCREEN
         else -> null
     }
 
@@ -341,6 +342,7 @@ public object Capabilities {
     public const val REPLIES: String = "replies"
     public const val MEDIA: String = "media"
     public const val RING: String = "ring"
+    public const val SCREEN: String = "screen"
 }
 
 /** `pair_rejected.reason`. Unknown values decode as [INTERNAL]. */

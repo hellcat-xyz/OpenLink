@@ -1,0 +1,13 @@
+{
+  "note": "Waiting for Android's consent; video fields absent",
+  "state": "established",
+  "payload": "{\"type\":\"screen_status\",\"id\":7,\"body\":{\"stream\":\"AAECAwQFBgcICQoLDA0ODw\",\"state\":\"waiting\"}}",
+  "canonical": {
+    "type": "screen_status",
+    "id": 7,
+    "body": {
+      "stream": "AAECAwQFBgcICQoLDA0ODw",
+      "state": "waiting"
+    }
+  }
+}

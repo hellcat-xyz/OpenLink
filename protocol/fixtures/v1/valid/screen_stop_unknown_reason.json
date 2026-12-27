@@ -1,0 +1,13 @@
+{
+  "note": "Unknown reasons decode as failed",
+  "state": "established",
+  "payload": "{\"type\":\"screen_stop\",\"id\":7,\"body\":{\"stream\":\"AAECAwQFBgcICQoLDA0ODw\",\"reason\":\"cosmic_ray\"}}",
+  "canonical": {
+    "type": "screen_stop",
+    "id": 7,
+    "body": {
+      "stream": "AAECAwQFBgcICQoLDA0ODw",
+      "reason": "failed"
+    }
+  }
+}

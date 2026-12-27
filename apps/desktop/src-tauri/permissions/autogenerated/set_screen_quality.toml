@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-screen-quality"
+description = "Enables the set_screen_quality command without any pre-configured scope."
+commands.allow = ["set_screen_quality"]
+
+[[permission]]
+identifier = "deny-set-screen-quality"
+description = "Denies the set_screen_quality command without any pre-configured scope."
+commands.deny = ["set_screen_quality"]

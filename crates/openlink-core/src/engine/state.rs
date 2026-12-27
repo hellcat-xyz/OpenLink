@@ -177,6 +177,7 @@ pub(super) struct Shared {
     write_lock: tokio::sync::Mutex<()>,
     pub(super) features_tx: watch::Sender<super::FeaturesSnapshot>,
     pub(super) files_tx: watch::Sender<super::FilesSnapshot>,
+    pub(super) screen_tx: watch::Sender<super::screen::ScreenSnapshot>,
 }
 
 fn hello(config: &EngineConfig, capabilities: &[&str]) -> Result<Hello, EngineError> {
@@ -289,6 +290,7 @@ impl Shared {
                     crate::protocol::CAP_REPLIES,
                     crate::protocol::CAP_MEDIA,
                     crate::protocol::CAP_RING,
+                    crate::protocol::CAP_SCREEN,
                 ],
             )?,
             pairing_hello: hello(config, &[])?,
@@ -301,6 +303,7 @@ impl Shared {
             write_lock: tokio::sync::Mutex::new(()),
             features_tx: watch::channel(super::FeaturesSnapshot::default()).0,
             files_tx: watch::channel(super::FilesSnapshot::default()).0,
+            screen_tx: watch::channel(super::screen::ScreenSnapshot::default()).0,
         });
         shared.publish();
         Ok((shared, rx))
@@ -847,6 +850,7 @@ fn build_snapshot(shared: &Shared, state: &State) -> Snapshot {
 
 mod feature_ops;
 pub(super) mod file_ops;
+pub(super) mod screen_ops;
 
 #[cfg(test)]
 mod tests {

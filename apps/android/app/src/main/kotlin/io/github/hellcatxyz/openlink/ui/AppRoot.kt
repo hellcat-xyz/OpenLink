@@ -41,7 +41,7 @@ import io.github.hellcatxyz.openlink.ui.theme.OpenLinkTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Destinations. Home is the root; the others are pushed on top of it. */
-enum class Route { HOME, SCANNER, PAIRING, MANUAL, SETTINGS, PERMISSIONS, NOTIFICATIONS, CLIPBOARD, FILES }
+enum class Route { HOME, SCANNER, PAIRING, MANUAL, SETTINGS, PERMISSIONS, NOTIFICATIONS, CLIPBOARD, FILES, SCREEN }
 
 class Navigator(initial: List<Route>) {
     val stack = mutableStateListOf<Route>().apply { addAll(initial) }
@@ -80,6 +80,7 @@ fun AppRoot(app: OpenLinkApplication, requestedRoute: MutableStateFlow<Route?> =
     val received by app.clipboard.received.collectAsStateWithLifecycle()
     val mirrored by app.notifications.mirrored.collectAsStateWithLifecycle()
     val transfers by app.files.transfers.collectAsStateWithLifecycle()
+    val screenState by app.screen.state.collectAsStateWithLifecycle()
     LaunchedEffect(requested, onboarded) {
         val route = requested ?: return@LaunchedEffect
         if (onboarded && pcs.isNotEmpty()) navigator.push(route)
@@ -142,6 +143,14 @@ fun AppRoot(app: OpenLinkApplication, requestedRoute: MutableStateFlow<Route?> =
                         onNotifications = { navigator.push(Route.NOTIFICATIONS) },
                         onClipboard = { navigator.push(Route.CLIPBOARD) },
                         onFiles = { navigator.push(Route.FILES) },
+                        screen = when {
+                            screenState is io.github.hellcatxyz.openlink.screen.ScreenUi.Requested -> "The PC wants to view your screen"
+                            screenState is io.github.hellcatxyz.openlink.screen.ScreenUi.Streaming -> "Sharing"
+                            effective.screen -> "Ready"
+                            pcs.firstOrNull()?.permissions?.shareScreen == true -> "On, not active right now"
+                            else -> "Off"
+                        },
+                        onScreen = { navigator.push(Route.SCREEN) },
                     ),
                 )
                 Route.SCANNER -> ScannerScreen(
@@ -207,6 +216,7 @@ fun AppRoot(app: OpenLinkApplication, requestedRoute: MutableStateFlow<Route?> =
                 Route.NOTIFICATIONS -> NotificationsScreen(app, onBack = { navigator.pop() })
                 Route.CLIPBOARD -> ClipboardScreen(app, onBack = { navigator.pop() })
                 Route.FILES -> io.github.hellcatxyz.openlink.ui.screens.FilesScreen(app, onBack = { navigator.pop() })
+                Route.SCREEN -> io.github.hellcatxyz.openlink.ui.screens.ScreenShareScreen(app, onBack = { navigator.pop() })
             }
         }
         if (confirmForget) {

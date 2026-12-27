@@ -11,6 +11,7 @@ mod feature_commands;
 mod features_view;
 mod files;
 mod keystore;
+mod screen;
 mod settings;
 mod toast;
 mod tray;
@@ -72,6 +73,12 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             feature_commands::media_control,
             feature_commands::get_media_artwork,
             feature_commands::ring_phone,
+            screen::get_screen,
+            screen::start_screen,
+            screen::read_screen_packet,
+            screen::stop_screen,
+            screen::request_screen_keyframe,
+            screen::set_screen_quality,
             feature_commands::mark_notifications_seen,
             feature_commands::hide_notification,
             feature_commands::refresh_notifications,
@@ -100,6 +107,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         .typ::<features_view::FeaturesView>()
         .typ::<files::FilesView>()
         .typ::<files::DroppedFiles>()
+        .typ::<screen::ScreenStateView>()
 }
 
 /// Applies a theme preference to the native window frame. The web content follows through
@@ -182,6 +190,7 @@ fn main() {
             });
             app.manage(backend::Backend::new(commands::computer_name()));
             app.manage(files::DropStore::default());
+            app.manage(screen::ScreenState::default());
             let handle = app.handle().clone();
             tray::create(&handle)?;
             backend::start(handle.clone());
@@ -196,7 +205,10 @@ fn main() {
         })
         .on_window_event(|window, event| match event {
             WindowEvent::DragDrop(drop) => files::on_drag_drop(window.app_handle(), drop),
-            WindowEvent::Destroyed => window::on_destroyed(window.app_handle()),
+            WindowEvent::Destroyed => {
+                screen::viewer_gone(window.app_handle());
+                window::on_destroyed(window.app_handle());
+            }
             WindowEvent::CloseRequested { api, .. } => {
                 let app = window.app_handle();
                 let Some(state) = app.try_state::<AppState>() else {
@@ -212,6 +224,7 @@ fn main() {
                     quit(app);
                 } else if !settings.background_memory_saver {
                     api.prevent_close();
+                    screen::viewer_gone(app);
                     let _ = window.hide();
                 }
                 // Otherwise the window closes and is destroyed; the process keeps running.

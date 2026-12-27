@@ -129,6 +129,12 @@ export function DeviceControlDevices() {
             label="Ring phone"
             description="Play the phone's ringtone for up to 30 seconds. Silent mode and Do Not Disturb still apply."
           />
+          <PermissionToggle
+            device={device}
+            field="screen"
+            label="Screen mirroring"
+            description="View the phone's screen here. The phone asks for consent every time; nothing is recorded."
+          />
         </div>
       ))}
     </>

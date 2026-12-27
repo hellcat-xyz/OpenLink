@@ -1,0 +1,10 @@
+{
+  "note": "fps is 1 to 60",
+  "state": "established",
+  "payload": "{\"type\":\"screen_start\",\"id\":7,\"body\":{\"stream\":\"AAECAwQFBgcICQoLDA0ODw\",\"token\":\"EBESExQVFhcYGRobHB0eHw\",\"short_side\":1080,\"fps\":0,\"bitrate\":10000000}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

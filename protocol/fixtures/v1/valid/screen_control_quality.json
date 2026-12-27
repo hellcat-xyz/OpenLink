@@ -1,0 +1,15 @@
+{
+  "note": "New quality bounds; keyframe false is omitted",
+  "state": "established",
+  "payload": "{\"type\":\"screen_control\",\"id\":7,\"body\":{\"stream\":\"AAECAwQFBgcICQoLDA0ODw\",\"keyframe\":false,\"short_side\":720,\"fps\":30,\"bitrate\":3000000}}",
+  "canonical": {
+    "type": "screen_control",
+    "id": 7,
+    "body": {
+      "stream": "AAECAwQFBgcICQoLDA0ODw",
+      "short_side": 720,
+      "fps": 30,
+      "bitrate": 3000000
+    }
+  }
+}
