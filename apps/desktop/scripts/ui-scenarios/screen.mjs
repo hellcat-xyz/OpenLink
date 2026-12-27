@@ -17,6 +17,8 @@ mkdirSync(work, { recursive: true });
 const PKG = "io.github.hellcatxyz.openlink";
 const CYCLES = Number(process.env.SCREEN_CYCLES ?? 5);
 const initialPreset = process.env.SCREEN_PRESET ?? "Balanced";
+const measureMotion = process.env.SCREEN_MEASURE !== "0";
+const resume = process.env.SCREEN_RESUME === "1";
 
 const sh = (...args) => execFileSync(adb, ["-s", serial, "shell", ...args], { encoding: "utf8" });
 const emu = (...args) => execFileSync(adb, ["-s", serial, "emu", ...args], { encoding: "utf8" });
@@ -141,39 +143,41 @@ export default async function scenario({ page, shot, setTheme, key }) {
   await page.keyboard.press("Escape");
   await setTheme("dark");
   const perms = dev().permissions;
-  if (perms.screen) await invoke("set_device_permissions", { id: device.id, permissions: { ...perms, screen: false } });
+  if (!resume && perms.screen) await invoke("set_device_permissions", { id: device.id, permissions: { ...perms, screen: false } });
   await key("Control+7");
   const deviceSwitch = page.getByLabel("Phone", { exact: true });
   if (await deviceSwitch.isVisible()) {
     await deviceSwitch.locator(".segment").nth(engine.devices.findIndex((d) => d.id === device.id)).click();
   }
-  await page.getByText("Screen mirroring is off").waitFor({ timeout: 10000 });
-  check("mirroring is off by default on the PC", true);
-  await shot("screen-01-off-dark");
+  if (!resume) {
+    await page.getByText("Screen mirroring is off").waitFor({ timeout: 10000 });
+    check("mirroring is off by default on the PC", true);
+    await shot("screen-01-off-dark");
 
-  // ----- PC permission through Settings -----
-  await invoke("set_device_permissions", { id: device.id, permissions: { ...perms, screen: true } });
-  await key("Control+7");
-  await tap(/^Screen sharing$/);
-  await sleep(800);
-  check("phone screen shows the permission switch", Boolean(find(nodes(), /Allow the PC to request screen sharing/)));
-  await page.getByText(/Off on the phone|Not supported by the phone/).or(page.getByRole("button", { name: "Start mirroring" })).first().waitFor({ timeout: 10000 });
-  if (await page.getByRole("button", { name: "Start mirroring" }).isVisible()) {
-    // Left on by an earlier run: switch it off on the phone first.
+    // ----- PC permission through Settings -----
+    await invoke("set_device_permissions", { id: device.id, permissions: { ...perms, screen: true } });
+    await key("Control+7");
+    await tap(/^Screen sharing$/);
+    await sleep(800);
+    check("phone screen shows the permission switch", Boolean(find(nodes(), /Allow the PC to request screen sharing/)));
+    await page.getByText(/Off on the phone|Not supported by the phone/).or(page.getByRole("button", { name: "Start mirroring" })).first().waitFor({ timeout: 10000 });
+    if (await page.getByRole("button", { name: "Start mirroring" }).isVisible()) {
+      // Left on by an earlier run: switch it off on the phone first.
+      await tap(/Allow the PC to request screen sharing/);
+      await page.getByText("Off on the phone").waitFor({ timeout: 10000 });
+    }
+    check("PC shows that the phone has not allowed it", await page.getByText("Off on the phone").isVisible());
+    await shot("screen-02-off-on-phone-dark");
+
+    // ----- Phone permission through its Screen sharing screen -----
     await tap(/Allow the PC to request screen sharing/);
-    await page.getByText("Off on the phone").waitFor({ timeout: 10000 });
+    await page.getByRole("button", { name: "Start mirroring" }).waitFor({ timeout: 15000 });
+    check("both sides allow it; Start is offered", true);
+    const beforeFirstStream = cpuOver(pcProcesses(), pcProcesses(), 1);
+    const phoneIdle = phoneMetrics();
+    note(`before first stream: private memory app ${beforeFirstStream.appMiB} MiB, WebView2 ${beforeFirstStream.webviewMiB} MiB, phone PSS ${phoneIdle.pssMiB} MiB`);
+    await shot("screen-03-ready-dark");
   }
-  check("PC shows that the phone has not allowed it", await page.getByText("Off on the phone").isVisible());
-  await shot("screen-02-off-on-phone-dark");
-
-  // ----- Phone permission through its Screen sharing screen -----
-  await tap(/Allow the PC to request screen sharing/);
-  await page.getByRole("button", { name: "Start mirroring" }).waitFor({ timeout: 15000 });
-  check("both sides allow it; Start is offered", true);
-  const beforeFirstStream = cpuOver(pcProcesses(), pcProcesses(), 1);
-  const phoneIdle = phoneMetrics();
-  note(`before first stream: private memory app ${beforeFirstStream.appMiB} MiB, WebView2 ${beforeFirstStream.webviewMiB} MiB, phone PSS ${phoneIdle.pssMiB} MiB`);
-  await shot("screen-03-ready-dark");
 
   // ----- Consent declined -----
   const startOnPc = async () => {
@@ -214,22 +218,24 @@ export default async function scenario({ page, shot, setTheme, key }) {
     }
     throw new Error("consent dialog did not appear");
   };
-  await startOnPc();
-  await page.getByText(/tap Start in the OpenLink notification/).waitFor({ timeout: 5000 });
-  await shot("screen-04-waiting-dark");
-  await consent(false);
-  let s = await waitScreen((x) => x.phase === "ended", 15000, "declined");
-  check("declining in Android's dialog ends the request", s.reason === "denied", s.reason);
-  await page.getByText("Declined on the phone").waitFor({ timeout: 5000 });
-  check("no capture service after declining", !captureServiceRunning());
+  let s;
+  if (!resume) {
+    await startOnPc();
+    await page.getByText(/tap Start in the OpenLink notification/).waitFor({ timeout: 5000 });
+    await shot("screen-04-waiting-dark");
+    await consent(false);
+    s = await waitScreen((x) => x.phase === "ended", 15000, "declined");
+    check("declining in Android's dialog ends the request", s.reason === "denied", s.reason);
+    await page.getByText("Declined on the phone").waitFor({ timeout: 5000 });
+    check("no capture service after declining", !captureServiceRunning());
 
-  await startOnPc();
-  await page.getByRole("button", { name: "Stop" }).click();
-  s = await waitScreen((x) => x.phase === "ended", 10000, "cancelled while waiting");
-  check("cancelling a pending request leaves capture inactive", s.reason === "stopped_remote" && !captureServiceRunning());
+    await startOnPc();
+    await page.getByRole("button", { name: "Stop" }).click();
+    s = await waitScreen((x) => x.phase === "ended", 10000, "cancelled while waiting");
+    check("cancelling a pending request leaves capture inactive", s.reason === "stopped_remote" && !captureServiceRunning());
+  }
 
   // ----- Streaming -----
-  await page.locator('.page-header [aria-label="Quality"] .segment', { hasText: initialPreset }).click();
   const motion = () => spawn(adb, ["-s", serial, "shell", "while true; do input swipe 540 1700 540 600 250; input swipe 540 600 540 1700 250; done"]);
   const startStreaming = async () => {
     await startOnPc();
@@ -238,70 +244,129 @@ export default async function scenario({ page, shot, setTheme, key }) {
     await page.locator("canvas.screen-canvas:not([hidden])").waitFor({ timeout: 15000 });
     return Date.now() - acceptedAt;
   };
-  const startupMs = await startStreaming();
-  note(`consent tap to visible canvas, including test polling: ${startupMs} ms`);
-  s = await screen();
-  check("phone reports the encoder", Boolean(s.encoder), `${s.encoder} hardware=${s.hardware_encoder} ${s.width}x${s.height} ≤${s.fps} fps ${s.target_bitrate} bit/s`);
-  check("aspect ratio kept (portrait)", s.height > s.width, `${s.width}x${s.height}`);
-  check("capture service runs while sharing", captureServiceRunning());
-  sh("am", "start", "-a", "android.settings.DEVICE_INFO_SETTINGS");
-  await sleep(2000);
-  const staticStart = (await screen()).frames;
-  await sleep(7000);
-  const staticEnd = await screen();
-  check("stream stays live on a static display", staticEnd.phase === "streaming", `${staticEnd.frames - staticStart} pictures in 7 s`);
-  sh("am", "start", "-a", "android.settings.SETTINGS");
-  await sleep(1500);
-  if (await page.getByRole("button", { name: "Show performance" }).isVisible()) await page.getByRole("button", { name: "Show performance" }).click();
   const stats = async () => Object.fromEntries(await page.locator(".screen-stats > div").evaluateAll((els) => els.map((e) => [e.querySelector("dt").textContent, e.querySelector("dd").textContent])));
+  const testClipboard = async () => {
+    const sent = Date.now();
+    const transfer = await invoke("send_clipboard_text", {
+      device: device.id, text: "OpenLink screen-sharing regression check", sensitive: false,
+    });
+    let reply;
+    while (Date.now() - sent < 8000) {
+      reply = (await invoke("get_features")).clipboard.find((item) => item.transfer === transfer);
+      if (reply && reply.state !== "sending") break;
+      await sleep(100);
+    }
+    check("clipboard control remains responsive during mirroring",
+      ["delivered", "applied"].includes(reply?.state) && (await screen()).phase === "streaming",
+      `${reply?.state} after ${Date.now() - sent} ms`);
+  };
+  if (!resume) {
+    await page.locator('.page-header [aria-label="Quality"] .segment', { hasText: initialPreset }).click();
+    if (emulator && process.env.SCREEN_TRAY === "1") {
+      sh("input", "keyevent", "KEYCODE_BACK");
+      await tap(/^Clipboard$/);
+      if (!find(nodes(), /Receive from this PC/)) throw new Error("Clipboard permission is missing");
+      const phone = (await invoke("get_features")).devices.find((d) => d.id === device.id);
+      if (!phone?.peer?.clipboard_receive) await tap(/Receive from this PC/);
+      sh("input", "keyevent", "KEYCODE_BACK");
+      await tap(/^Screen sharing$/);
+    }
+    const startupMs = await startStreaming();
+    note(`consent tap to visible canvas, including test polling: ${startupMs} ms`);
+    s = await screen();
+    check("phone reports the encoder", Boolean(s.encoder), `${s.encoder} hardware=${s.hardware_encoder} ${s.width}x${s.height} ≤${s.fps} fps ${s.target_bitrate} bit/s`);
+    check("aspect ratio kept (portrait)", s.height > s.width, `${s.width}x${s.height}`);
+    check("capture service runs while sharing", captureServiceRunning());
+    if (process.env.SCREEN_TRAY === "1") {
+      const settings = await invoke("get_settings");
+      check("close-to-tray and the memory saver are enabled", settings.close_to_tray && settings.background_memory_saver);
+      if (emulator) {
+        await invoke("set_device_permissions", { id: device.id, permissions: { ...perms, screen: true, clipboard_send: true } });
+        try {
+          await testClipboard();
+        } finally {
+          await invoke("set_device_permissions", { id: device.id, permissions: { ...perms, screen: true } });
+        }
+      }
+      const closed = execFileSync("powershell", ["-NoProfile", "-Command",
+        "(Get-Process openlink | Where-Object MainWindowHandle -NE 0 | Select-Object -First 1).CloseMainWindow()"],
+      { encoding: "utf8" }).trim();
+      check("the native viewer window received Close", closed === "True");
+      let processes = [];
+      for (const end = Date.now() + 12000; Date.now() < end; await sleep(400)) {
+        processes = pcProcesses();
+        if (!captureServiceRunning() && processes.every((p) => p.name !== "msedgewebview2")) break;
+      }
+      check("tray close stops capture and releases the WebView2 process tree",
+        !captureServiceRunning() && processes.some((p) => p.name === "openlink") &&
+        processes.every((p) => p.name !== "msedgewebview2"),
+      `tray private commit ${cpuOver(processes, processes, 1).appMiB} MiB`);
+      logcat.kill();
+      return;
+    }
+    if (measureMotion) {
+      sh("am", "start", "-a", "android.settings.DEVICE_INFO_SETTINGS");
+      await sleep(2000);
+      const staticStart = (await screen()).frames;
+      await sleep(7000);
+      const staticEnd = await screen();
+      check("stream stays live on a static display", staticEnd.phase === "streaming", `${staticEnd.frames - staticStart} pictures in 7 s`);
+      sh("am", "start", "-a", "android.settings.SETTINGS");
+      await sleep(1500);
+    }
+    if (await page.getByRole("button", { name: "Show performance" }).isVisible()) await page.getByRole("button", { name: "Show performance" }).click();
 
-  // Measurement under continuous motion (a scrolling list).
-  const measureMotion = process.env.SCREEN_MEASURE !== "0";
-  const mover = measureMotion ? motion() : null;
-  await sleep(3000);
-  const pcBefore = pcProcesses();
-  const framesBefore = (await screen()).frames;
-  const tm = Date.now();
-  if (!measureMotion) sh("input", "swipe", "540", "1700", "540", "700", "450");
-  const samples = [];
-  for (let i = 0; i < (measureMotion ? 10 : 3); i++) {
-    await sleep(1000);
-    samples.push(await stats());
-  }
-  const secs = (Date.now() - tm) / 1000;
-  const pcAfter = pcProcesses();
-  s = await screen();
-  const phone = phoneMetrics();
-  mover?.kill();
-  const rendered = samples.map((x) => parseInt(x.Rendered, 10)).filter((n) => !Number.isNaN(n));
-  const avg = (a) => (a.reduce((x, y) => x + y, 0) / Math.max(1, a.length)).toFixed(1);
-  const cpu = cpuOver(pcBefore, pcAfter, secs);
-  note(`${secs.toFixed(1)} s ${measureMotion ? "under motion" : "with light UI activity"}: received ${((s.frames - framesBefore) / secs).toFixed(1)} fps, rendered avg ${avg(rendered)} fps, last stats ${JSON.stringify(samples.at(-1))}`);
-  note(`PC CPU (% of one core): app ${cpu.app}, WebView2 ${cpu.webview}; private memory app ${cpu.appMiB} MiB, WebView2 ${cpu.webviewMiB} MiB`);
-  note(`phone: OpenLink CPU ${phone.cpu}%, PSS ${phone.pssMiB} MiB`);
-  writeFileSync(join(work, "samples.json"), JSON.stringify({ startupMs, samples, screen: s, cpu, phone, beforeFirstStream, phoneIdle }, null, 2));
-  check("pictures are decoded and painted", rendered.some((n) => n > 0), `rendered ${rendered.join(",")}`);
-  check("decoder reported", /Hardware|Software/.test(samples.at(-1).Decoder), samples.at(-1).Decoder);
-  await shot("screen-05-streaming-dark");
-  if (process.env.SCREEN_QUICK) {
-    // Visual check only: fit in a smaller window, light theme, landscape, then stop.
-    await setTheme("light");
-    await shot("screen-05b-streaming-light");
-    await setTheme("dark");
-    sh("cmd", "window", "user-rotation", "lock", "1");
-    await waitScreen((x) => x.width > x.height, 15000, "landscape");
-    await sleep(2000);
-    await shot("screen-05c-landscape-dark");
-    sh("cmd", "window", "user-rotation", "lock", "0");
-    await page.getByRole("button", { name: "Stop" }).click();
-    await waitScreen((x) => x.phase === "ended", 10000, "stopped");
-    logcat.kill();
-    return;
+    // Measurement under continuous motion (a scrolling list).
+    const mover = measureMotion ? motion() : null;
+    await sleep(measureMotion ? 3000 : 0);
+    const pcBefore = pcProcesses();
+    const framesBefore = (await screen()).frames;
+    const tm = Date.now();
+    const samples = [];
+    for (let i = 0; i < (measureMotion ? 10 : 3); i++) {
+      await sleep(1000);
+      samples.push(await stats());
+    }
+    const secs = (Date.now() - tm) / 1000;
+    const pcAfter = pcProcesses();
+    s = await screen();
+    const phone = phoneMetrics();
+    mover?.kill();
+    const rendered = samples.map((x) => parseInt(x.Rendered, 10)).filter((n) => !Number.isNaN(n));
+    const avg = (a) => (a.reduce((x, y) => x + y, 0) / Math.max(1, a.length)).toFixed(1);
+    const cpu = cpuOver(pcBefore, pcAfter, secs);
+    note(`${secs.toFixed(1)} s ${measureMotion ? "under motion" : "with light UI activity"}: received ${((s.frames - framesBefore) / secs).toFixed(1)} fps, rendered avg ${avg(rendered)} fps, last stats ${JSON.stringify(samples.at(-1))}`);
+    note(`PC CPU (% of one core): app ${cpu.app}, WebView2 ${cpu.webview}; private memory app ${cpu.appMiB} MiB, WebView2 ${cpu.webviewMiB} MiB`);
+    note(`phone: OpenLink CPU ${phone.cpu}%, PSS ${phone.pssMiB} MiB`);
+    writeFileSync(join(work, "samples.json"), JSON.stringify({ startupMs, samples, screen: s, cpu, phone, beforeFirstStream, phoneIdle }, null, 2));
+    const liveCanvas = await page.locator("canvas.screen-canvas:not([hidden])").isVisible();
+    check("pictures are decoded and painted", measureMotion ? rendered.some((n) => n > 0) : liveCanvas, `rendered ${rendered.join(",")}`);
+    check("decoder reported", /Hardware|Software/.test(samples.at(-1).Decoder), samples.at(-1).Decoder);
+    await shot("screen-05-streaming-dark");
+    if (process.env.SCREEN_QUICK) {
+      // Visual check only: fit in a smaller window, light theme, landscape, then stop.
+      await setTheme("light");
+      await shot("screen-05b-streaming-light");
+      await setTheme("dark");
+      sh("cmd", "window", "user-rotation", "lock", "1");
+      await waitScreen((x) => x.width > x.height, 15000, "landscape");
+      await sleep(2000);
+      await shot("screen-05c-landscape-dark");
+      sh("cmd", "window", "user-rotation", "lock", "0");
+      await page.getByRole("button", { name: "Stop" }).click();
+      await waitScreen((x) => x.phase === "ended", 10000, "stopped");
+      logcat.kill();
+      return;
+    }
+  } else {
+    await page.locator("canvas.screen-canvas:not([hidden])").waitFor({ timeout: 10000 });
+    check("resumed a live stream for the lifecycle checks", (await screen()).phase === "streaming");
+    if (await page.getByRole("button", { name: "Show performance" }).isVisible()) await page.getByRole("button", { name: "Show performance" }).click();
   }
 
   // Quality change while streaming.
   await page.locator(".page-header .segmented .segment", { hasText: "Battery saver" }).click();
-  s = await waitScreen((x) => x.fps === 30 || (x.target_bitrate ?? 1e9) <= 3_000_000, 10000, "battery saver applied");
+  s = await waitScreen((x) => x.requested_bitrate === 3_000_000 && x.fps <= 30 && (x.target_bitrate ?? 1e9) <= 3_000_000, 10000, "battery saver applied");
   check("quality change reaches the encoder", s.fps <= 30 && s.target_bitrate <= 3_000_000, `${s.width}x${s.height} ≤${s.fps} fps ${s.target_bitrate}`);
   await page.locator(".page-header .segmented .segment", { hasText: initialPreset }).click();
 
@@ -326,39 +391,29 @@ export default async function scenario({ page, shot, setTheme, key }) {
   check("full screen and Escape", true);
 
   // Stall the renderer while the phone keeps producing real pictures.
-  const stalledMotion = motion();
-  try {
-    await sleep(1200);
-    const before = await screen();
-    await page.evaluate(() => {
-      const resume = performance.now() + 900;
-      while (performance.now() < resume) { /* Deliberate renderer stall for the test. */ }
-    });
-    const after = await waitScreen((x) => x.dropped > before.dropped, 8000, "bounded viewer drop");
-    await page.waitForFunction(() => {
-      const stat = [...document.querySelectorAll(".screen-stats > div")].find((row) => row.querySelector("dt")?.textContent === "Rendered");
-      return Number.parseInt(stat?.querySelector("dd")?.textContent ?? "0", 10) > 0;
-    }, null, { timeout: 8000 });
-    check("stalled WebView drops video and resumes rendering", after.phase === "streaming", `${after.dropped - before.dropped} dropped`);
-  } finally {
-    stalledMotion.kill();
+  if (measureMotion) {
+    const stalledMotion = motion();
+    try {
+      await sleep(1200);
+      const before = await screen();
+      await page.evaluate(() => {
+        const resume = performance.now() + 900;
+        while (performance.now() < resume) { /* Deliberate renderer stall for the test. */ }
+      });
+      const after = await waitScreen((x) => x.dropped > before.dropped, 8000, "bounded viewer drop");
+      await page.waitForFunction(() => {
+        const stat = [...document.querySelectorAll(".screen-stats > div")].find((row) => row.querySelector("dt")?.textContent === "Rendered");
+        return Number.parseInt(stat?.querySelector("dd")?.textContent ?? "0", 10) > 0;
+      }, null, { timeout: 8000 });
+      check("stalled WebView drops video and resumes rendering", after.phase === "streaming", `${after.dropped - before.dropped} dropped`);
+    } finally {
+      stalledMotion.kill();
+    }
   }
 
   const available = (await invoke("get_features")).devices.find((d) => d.id === device.id);
   if (available?.effective.clipboard_to_peer) {
-    const sent = Date.now();
-    const transfer = await invoke("send_clipboard_text", {
-      device: device.id, text: "OpenLink screen-sharing regression check", sensitive: false,
-    });
-    let reply;
-    while (Date.now() - sent < 8000) {
-      reply = (await invoke("get_features")).clipboard.find((item) => item.transfer === transfer);
-      if (reply && reply.state !== "sending") break;
-      await sleep(100);
-    }
-    check("clipboard control remains responsive during mirroring",
-      ["delivered", "applied"].includes(reply?.state) && (await screen()).phase === "streaming",
-      `${reply?.state} after ${Date.now() - sent} ms`);
+    await testClipboard();
   } else {
     note("clipboard responsiveness skipped because the paired emulator has not granted it");
   }

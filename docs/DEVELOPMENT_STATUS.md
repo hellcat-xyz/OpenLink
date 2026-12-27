@@ -4,8 +4,57 @@ Single source of truth for progress, risks, open questions and recorded results.
 
 ## Current state
 
-- **Phase:** v0.2.0-alpha.1 in development on branch `feat/v0.2.0-alpha.1-reply-media-ring`: notification replies, media controls, ring phone. Not released, not tagged, not pushed; version numbers still read 0.1.0-alpha.1. The v0.1.0-alpha.1 downloads are unchanged.
-- **Next step:** owner runs the physical-phone checklist below on the Galaxy A26; then version bump and release preparation for v0.2.0-alpha.1.
+- **Phase:** v0.3 screen mirroring implementation and API 37 emulator verification on branch `feat/v0.3-screen-mirroring`.
+- **Next step:** physical-device acceptance, including 60 fps, real Wi-Fi congestion and glass-to-glass latency. See the [verification report](SCREEN_MIRRORING_VERIFICATION.md) and [physical-device checklist](SCREEN_MIRRORING_ACCEPTANCE.md).
+
+## v0.3 takeover, 2026-12-27
+
+- Recovered the capture, transport, viewer, protocol fixtures and ACL entries from the branch's unstaged and untracked files. There were no staged changes or merge in progress. Existing final Rust logs passed after an earlier validator test failure. Existing Android tests and the installer, debug APK and unsigned APK builds succeeded. The historical emulator measurements below predate the takeover changes.
+- The app still uses Android's consent dialog, one MediaProjection VirtualDisplay, a surface-input H.264 codec, pinned TLS 1.3, WebCodecs and a canvas. Each WebView reads one raw binary packet at a time from the four-packet engine queue. The viewer generation binds IPC reads and controls to the stream that opened them.
+- Android binds service starts and notification actions to their original consent request. Stop closes the underlying socket during connect, TLS negotiation or streaming, releases resources on the capture thread, and clears the active request. The binary video protocol now sends an idle keepalive when Android has no picture to encode. Queue limits apply both when a picture is queued and when it is taken for delivery. The decoder reports its acceleration preference, and device diagnostics are needed to identify the selected implementation.
+- The first sustained-motion release runs on the emulator hit the 3 s network queueing cutoff in Balanced and Performance. Receiver feedback now progressively lowers the encoder ceiling while keeping the selected preset. The loopback test reproduces the receiver-side delay and verifies the new encoder ceiling. See the [verification report](SCREEN_MIRRORING_VERIFICATION.md) for the live-run results.
+- The Windows x64 NSIS installer, Android debug APK and Android unsigned release APK were rebuilt. The report records their paths and checksums, the release Windows run against the debug APK, GPU counter evidence and the verified lifecycle cases. The builds used repository version `0.1.0-alpha.1`.
+- Physical verification uses [the acceptance checklist](SCREEN_MIRRORING_ACCEPTANCE.md). It covers 60 fps, actual decoder acceleration, real Wi-Fi congestion and glass-to-glass latency.
+
+## v0.3 screen mirroring work before takeover, 2026-12-27
+
+Resume notes (kept current so an interrupted session can continue):
+
+- Architecture: Android MediaProjection → one VirtualDisplay → MediaCodec H.264 encoder with Surface input (hardware preferred, low-latency keys, no B-frames, 250 ms repeat of a static picture) → bounded `FrameQueue` (8 frames / 1 MiB / 120 ms, drop to next IDR) → dedicated `openlink-screen/1` mutual-TLS connection with a single-use token → engine validator and 4-packet viewer queue → raw binary Tauri `Channel` (no JSON/events/base64) → WebCodecs `VideoDecoder` (prefer-hardware, then software, reported) → newest frame painted on a canvas per animation frame. Specification §11.11, fixtures from `scripts/gen-screen-fixtures.mjs`.
+- Code: core `protocol/screen.rs`, `protocol/screen_frame.rs`, `engine/screen.rs`, `engine/state/screen_ops.rs`; desktop `src-tauri/src/screen.rs`, `src/lib/screen.ts`, `src/features/screen/`; Android `core/screen/ScreenStream.kt`, `core/protocol/ScreenMessages.kt`, `app/screen/` (`ScreenShare`, `ScreenCapture`, `ScreenCaptureService`, `ScreenConsentActivity`), `ui/screens/ScreenShareScreen.kt`.
+- Session of 2026-12-27 (after a crash of the previous session, which left everything uncommitted and unbuilt): fixed the two compile/lint errors, validator now advances only on accepted frames, Kotlin `encodeSize` rounds instead of truncating, `FrameQueue` pool bounded on the drop path; added `crates/openlink-core/tests/screen.rs` (5 loopback tests: token, replay, foreign identity, unknown stream, oversize/malformed frames, revocation, phone stop, viewer gone), `ScreenStreamTest` (6 JVM tests), spec §11.11, 18 fixtures; the old fixture `feature_state_unknown_access_and_field` used `screen_send` as its unknown field and now uses `future_send`.
+- Verified so far: `cargo clippy --workspace --all-targets -D warnings` clean; `cargo test -p openlink-core` lib 64, screen 5, fixtures 7 passed; `gradlew :core:test :app:assembleDebug` passed (ScreenStreamTest 6); IPC ACL checker (47 commands) and `tsc --noEmit` clean.
+- End-to-end scenario: `apps/desktop/scripts/ui-scenarios/screen.mjs` (results in `target/ui/screen-e2e/`, screenshots in `target/ui/screen/`; `SCREEN_QUICK=1` stops after the visual checks).
+
+Fixes found by the end-to-end runs (2026-12-27):
+
+- The PC skipped every non-IDR picture while its delay estimate was above 400 ms, and the estimate's baseline was broken (it was reset every frame). On the emulator this rendered 0.8 fps out of 28 received. The PC now never skips by delay (it reads at line speed, so skipping cannot reduce lateness); the estimate uses a 5–10 s sliding minimum; only > 3 s ends the stream.
+- Fit to window did not letterbox: the canvas's intrinsic size grew the grid. The canvas is now positioned inside the stage with `object-fit: contain`.
+- Rotation produced a landscape stream with the old portrait projection in a corner. Rotation callbacks are now debounced (150 ms) and, 600 ms after a resize, the virtual display's surface is detached, resized and re-attached, which makes Android recompute the mirror projection.
+- Stopping or revoking on the phone was reported as `network` because the video connection closed before `screen_stop` arrived. A closed connection now waits up to 1.5 s for the phone's reason.
+- The consent activity was `singleTask`; with an earlier instance alive, a new Start did nothing and a late result could decline a newer request. It is now a standard activity bound to the stream id it was opened for.
+
+End-to-end results, API 37 emulator (`sdk_gphone64_x86_64`, software encoder `c2.android.avc.encoder`, the only AVC encoder of the emulator) with the desktop dev build on this PC:
+
+| Check | Result |
+|---|---|
+| Off by default on PC and phone; PC explains "Off on the phone"; Start offered only when both allow | PASS |
+| Declining in Android's real MediaProjection dialog | PASS, `denied`, no capture service left |
+| Streaming 896×2016 (Balanced, aspect kept), PC decoder WebCodecs `prefer-hardware` accepted (`avc1.42C029`) | PASS; decode 1.0–2.3 ms per picture. Actual decoder acceleration was not verified. |
+| Frame rate under continuous scrolling, 10 s, 6 runs | received 12–33 fps, rendered 10–29 fps; limited by the emulator's software encoder (≤ 34 fps reported by the codec at this size, ≤ 54 at 720×1600). 60 fps not reached on this setup |
+| PC CPU while streaming (% of one core) | app 10–19 %, all WebView2 processes 28–59 % |
+| Phone (emulator) OpenLink process while streaming | 11–54 % CPU, PSS 91–98 MiB |
+| Quality preset change while streaming (Battery saver) | PASS, encoder 720×1600 ≤ 30 fps 3 Mbit/s |
+| Rotation to landscape and back | PASS, 2016×896, picture correct and letterboxed (after the fix above) |
+| Full screen, Escape | PASS |
+| Congestion | not reproducible: `adb emu network speed` did not slow the host-NAT path (no drops, bitrate unchanged). Covered by `ScreenStreamTest` and the engine tests only |
+| Revocation on the PC / on the phone / Stop on the phone | PASS `revoked` / `revoked` / `stopped_local`; capture service gone within 5 s |
+| 5 start/stop cycles | PASS; app private memory 12.5 → 12.4 MiB, WebView2 727 → 743 MiB, phone PSS 98.2 → 97.7 MiB; no media projection left |
+| Idle after mirroring, Screen page open | app 0.6 % CPU, WebView2 0.3 % |
+| Session stays up while mirroring | PASS |
+| Network loss (airplane mode) | PASS, `network` after 6.7–7.2 s, capture stopped, phone reconnects |
+
+Not measured: glass-to-glass latency (no camera setup; the "network queueing" figure is not latency), a hardware phone encoder, 60 fps, real Wi-Fi congestion, WebView2 memory before the first stream (the WebView2 total includes the dev build's DevTools and Vite client), the release build, the physical Galaxy A26.
 
 ## v0.2.0-alpha.1 work, 2026-12-26
 
