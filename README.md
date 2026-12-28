@@ -22,25 +22,25 @@
 
 OpenLink shows your phone's notifications, battery and device details on your PC, and moves
 text and files between the two. You can also reply to supported notifications, control media,
-ring your phone and mirror its screen. It is a free, open-source alternative to Microsoft Phone Link.
+ring your phone, mirror its screen and browse its photo and video library. It is a free, open-source alternative to Microsoft Phone Link.
 
 The two devices talk to each other directly, encrypted with TLS 1.3, after you pair them once
 with a QR code. There is no account to create, no cloud service in between and no telemetry.
 Everything works on a local network without an internet connection.
 
 <p align="center">
-  <b>OpenLink v0.2.0-alpha.1</b><br>
-  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.2.0-alpha.1/OpenLink-windows-x64-setup.exe">Download for Windows</a> ·
-  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.2.0-alpha.1/OpenLink-android.apk">Download for Android</a> ·
-  <a href="https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.2.0-alpha.1">Release notes</a> ·
+  <b>OpenLink v0.3.0-alpha.1</b><br>
+  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.3.0-alpha.1/OpenLink-windows-x64-setup.exe">Download for Windows</a> ·
+  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.3.0-alpha.1/OpenLink-android.apk">Download for Android</a> ·
+  <a href="https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.3.0-alpha.1">Release notes</a> ·
   <a href="#building-from-source">Build from source</a>
 </p>
 
 ## Features
 
-- **Phone Gallery (v0.3 preview).** Browse Android photos, videos and real folders from Windows,
+- **Phone Gallery.** Browse Android photos, videos and real folders from Windows,
   open photos at full resolution, play and seek compatible videos, and download originals.
-  Build both apps from source for Gallery. The public download above is v0.2.0-alpha.1.
+
 - **Screen mirroring.** View your Android screen on Windows over the local network. Approve each
   session on the phone and choose what to share. The viewer offers three quality presets,
   fullscreen and performance stats.
@@ -78,7 +78,7 @@ Everything works on a local network without an internet connection.
 
 ### Additional Gallery screenshots
 
-<img src="docs/assets/gallery-photo.png" alt="OpenLink photo viewer with image details" loading="lazy">
+[Full-resolution photo viewer with image details](docs/assets/gallery-photo.png)
 
 ### Phone Gallery
 
@@ -96,19 +96,21 @@ Everything works on a local network without an internet connection.
 <img src="docs/assets/media-dark.png" alt="OpenLink Media showing the Evening Tide demo track, Coastal Notes artwork, progress, and playback controls" loading="lazy">
 
 <details>
-  <summary>Notification replies, file transfers and Android settings</summary>
+  <summary>Notification replies, clipboard, file transfers and device settings</summary>
 
   <p><img src="docs/assets/notifications-reply-dark.png" alt="OpenLink Notifications showing a Field Notes reminder with a reply being composed" loading="lazy"></p>
   <p><img src="docs/assets/files-dark.png" alt="OpenLink Files showing the completed Coastal Notes image transfer from Android" loading="lazy"></p>
-  <p align="center"><img src="docs/assets/android-screen-sharing.png" width="340" alt="OpenLink on Android showing screen-sharing permission and readiness for the connected demo PC" loading="lazy"></p>
+  <p><img src="docs/assets/clipboard-dark.png" alt="OpenLink Clipboard showing synthetic text shared from the Android emulator" loading="lazy"></p>
+  <p><img src="docs/assets/settings-dark.png" alt="OpenLink device settings with per-device phone controls" loading="lazy"></p>
+  <p align="center"><img src="docs/assets/android-screen-sharing.png" width="340" alt="OpenLink on Android showing screen-sharing permission and readiness for the connected PC" loading="lazy"></p>
 </details>
 
 ## Status
 
-Source builds include Gallery in v0.3.0-alpha.1. Published downloads may be older; check the release version before installing.
+Gallery is available in v0.3.0-alpha.1. Update both apps before using it.
 
 OpenLink is in public alpha. Keep backups of files you transfer. See the
-[published release notes](https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.2.0-alpha.1) and
+[published release notes](https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.3.0-alpha.1) and
 [development status](docs/DEVELOPMENT_STATUS.md) for test coverage and open issues.
 
 | Platform | Minimum supported | Tested on |
@@ -121,9 +123,9 @@ Versions between the minimum and the tested ones are expected to work but have n
 ## Installation
 
 1. Download `OpenLink-windows-x64-setup.exe` and `OpenLink-android.apk` from the
-   [release page](https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.2.0-alpha.1),
+   [release page](https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.3.0-alpha.1),
    or [build from source](#building-from-source). Check the public downloads against
-   [`SHA256SUMS.txt`](https://github.com/hellcat-xyz/OpenLink/releases/download/v0.2.0-alpha.1/SHA256SUMS.txt).
+   [`SHA256SUMS.txt`](https://github.com/hellcat-xyz/OpenLink/releases/download/v0.3.0-alpha.1/SHA256SUMS.txt).
 2. **Windows:** run the installer. It is not code-signed yet, so SmartScreen shows "Windows
    protected your PC" with an unknown publisher: select **More info › Run anyway**.
 3. **Android:** open the APK on the phone. Android asks you to allow installs from the app you
