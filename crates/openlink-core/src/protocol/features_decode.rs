@@ -24,7 +24,7 @@ fn required_bool(obj: &Map<String, Value>, key: &'static str) -> BodyResult<bool
         .ok_or((MALFORMED, key))
 }
 
-fn optional_bool(obj: &Map<String, Value>, key: &'static str) -> BodyResult<bool> {
+pub(super) fn optional_bool(obj: &Map<String, Value>, key: &'static str) -> BodyResult<bool> {
     match obj.get(key) {
         None => Ok(false),
         Some(v) => v.as_bool().ok_or((MALFORMED, key)),

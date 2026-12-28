@@ -110,7 +110,7 @@ internal class GallerySession(
             for (ignored in changed) {
                 delay(250)
                 while (changed.tryReceive().isSuccess) { /* coalesce bursts */ }
-                control.send(GalleryMessage.Changed) { allowed() && !lease.signal.isCanceled }
+                control.send(GalleryMessage.Changed()) { allowed() && !lease.signal.isCanceled }
             }
         }
         try {

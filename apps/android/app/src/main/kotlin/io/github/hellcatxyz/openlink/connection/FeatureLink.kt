@@ -112,7 +112,7 @@ internal class FeatureLink(
                     files.cancelGallery()
                     recompute()
                     session.send(Message.Features(localState()))
-                    if (effective.gallery) session.send(io.github.hellcatxyz.openlink.core.protocol.GalleryMessage.Changed)
+                    if (effective.gallery) session.send(io.github.hellcatxyz.openlink.core.protocol.GalleryMessage.Changed(reset = true))
                 }
             }
             // Feature messages dropped under backpressure: the snapshot repairs the PC's view.

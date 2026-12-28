@@ -52,6 +52,7 @@ pub(in crate::engine) struct DeviceFeatureState {
     pub screen: Option<super::screen_ops::ScreenSession>,
     pub gallery: Option<super::gallery_ops::PendingGallery>,
     pub gallery_revision: u32,
+    pub gallery_epoch: u32,
 }
 
 impl Default for DeviceFeatureState {
@@ -70,6 +71,7 @@ impl Default for DeviceFeatureState {
             screen: None,
             gallery: None,
             gallery_revision: 0,
+            gallery_epoch: 0,
         }
     }
 }
@@ -116,7 +118,7 @@ fn send_state(device: &mut Device, now: u64) {
 /// again, notifications become stale, queued feature messages and sends in flight are cancelled.
 pub(super) fn reset_session(device: &mut Device, clipboard: &mut ClipboardBook) {
     device.feat.gallery = None;
-    device.feat.gallery_revision = device.feat.gallery_revision.wrapping_add(1);
+    device.feat.gallery_epoch = device.feat.gallery_epoch.wrapping_add(1);
     device.feat.support = PeerSupport::default();
     device.feat.peer = None;
     device.feat.state_unsent = false;
@@ -182,7 +184,7 @@ fn transition(
     }
     if before.gallery && !after.gallery {
         device.feat.gallery = None;
-        device.feat.gallery_revision = device.feat.gallery_revision.wrapping_add(1);
+        device.feat.gallery_epoch = device.feat.gallery_epoch.wrapping_add(1);
     }
     if before.screen && !after.screen {
         super::screen_ops::end(device, crate::protocol::ScreenReason::Revoked, true);
@@ -242,8 +244,13 @@ fn handle(
     let eff = effective(device);
     let id = device.stored.id.clone();
     match message {
-        Message::GalleryChanged if eff.gallery => {
-            device.feat.gallery_revision = device.feat.gallery_revision.wrapping_add(1);
+        Message::GalleryChanged { reset } if eff.gallery => {
+            if reset {
+                device.feat.gallery = None;
+                device.feat.gallery_epoch = device.feat.gallery_epoch.wrapping_add(1);
+            } else {
+                device.feat.gallery_revision = device.feat.gallery_revision.wrapping_add(1);
+            }
             true
         }
         Message::FeatureState(peer) => {
@@ -408,6 +415,7 @@ fn build(state: &State) -> FeaturesSnapshot {
                 unseen: u32::try_from(store.unseen()).unwrap_or(u32::MAX),
                 icon_revision: device.feat.icon_revision,
                 gallery_revision: device.feat.gallery_revision,
+                gallery_epoch: device.feat.gallery_epoch,
                 ext: ExtView {
                     replies: store
                         .entries()

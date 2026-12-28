@@ -219,6 +219,12 @@ async fn lease_requires_a_grant_and_one_authenticated_claim() {
     set_grant(&engine, &handle, false).await;
     assert!(gallery.closed());
     assert_closed(&mut active).await;
+    set_grant(&engine, &handle, true).await;
+    let reopened = engine.open_gallery(&id).unwrap();
+    let mut replacement = claim(&engine, &phone, addr, token(&mut handle).await).await;
+    engine.forget(&id).await.unwrap();
+    assert!(reopened.closed());
+    assert_closed(&mut replacement).await;
     engine.shutdown().await;
 }
 

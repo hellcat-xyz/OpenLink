@@ -55,7 +55,7 @@ pub fn encode_value(envelope: &Envelope) -> Value {
             "plugged": battery.plugged.as_str(),
         })),
         Message::GalleryOpen { token } => Some(json!({ "token": token.to_wire() })),
-        Message::GalleryChanged => None,
+        Message::GalleryChanged { reset } => reset.then(|| json!({ "reset": true })),
         other => super::features_encode::body(other)
             .or_else(|()| super::files_codec::body(other))
             .or_else(|()| super::ext::body(other))

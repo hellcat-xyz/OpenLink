@@ -10,7 +10,7 @@ public sealed interface GalleryMessage : Message {
         }
     }
 
-    public data object Changed : GalleryMessage {
+    public data class Changed(val reset: Boolean = false) : GalleryMessage {
         override val typeName: String get() = "gallery_changed"
     }
 }

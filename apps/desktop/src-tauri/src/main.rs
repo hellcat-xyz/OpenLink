@@ -10,6 +10,7 @@ mod feature_bridge;
 mod feature_commands;
 mod features_view;
 mod files;
+mod gallery;
 mod keystore;
 mod screen;
 mod settings;
@@ -74,6 +75,14 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             feature_commands::get_media_artwork,
             feature_commands::ring_phone,
             screen::get_screen,
+            gallery::gallery_start,
+            gallery::gallery_stop,
+            gallery::gallery_list,
+            gallery::gallery_thumbnail,
+            gallery::gallery_read,
+            gallery::gallery_download,
+            gallery::gallery_video,
+            gallery::gallery_close_video,
             screen::start_screen,
             screen::read_screen_packet,
             screen::stop_screen,
@@ -174,6 +183,7 @@ fn main() {
         // Native file and folder pickers, used only from Rust commands; the web view has no
         // dialog or filesystem permission.
         .plugin(tauri_plugin_dialog::init())
+        .register_asynchronous_uri_scheme_protocol("gallery", gallery::protocol)
         .invoke_handler(specta.invoke_handler())
         .setup(move |app| {
             specta.mount_events(app)?;
@@ -191,6 +201,7 @@ fn main() {
             app.manage(backend::Backend::new(commands::computer_name()));
             app.manage(files::DropStore::default());
             app.manage(screen::ScreenState::default());
+            app.manage(gallery::GalleryState::default());
             let handle = app.handle().clone();
             tray::create(&handle)?;
             backend::start(handle.clone());
@@ -207,6 +218,7 @@ fn main() {
             WindowEvent::DragDrop(drop) => files::on_drag_drop(window.app_handle(), drop),
             WindowEvent::Destroyed => {
                 screen::viewer_gone(window.app_handle());
+                gallery::viewer_gone(window.app_handle());
                 window::on_destroyed(window.app_handle());
             }
             WindowEvent::CloseRequested { api, .. } => {
@@ -225,6 +237,7 @@ fn main() {
                 } else if !settings.background_memory_saver {
                     api.prevent_close();
                     screen::viewer_gone(app);
+                    gallery::viewer_gone(app);
                     let _ = window.hide();
                 }
                 // Otherwise the window closes and is destroyed; the process keeps running.

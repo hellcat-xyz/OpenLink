@@ -5,6 +5,7 @@ import {
   ComputerPhoneSyncIcon,
   DashboardSquare01Icon,
   Folder01Icon,
+  Image01Icon,
   MusicNote03Icon,
   Notification03Icon,
   Search01Icon,
@@ -29,6 +30,7 @@ const NAV: { view: View; label: string; icon: IconSvgElement; shortcut: string[]
   { view: "files", label: "Files", icon: Folder01Icon, shortcut: ["Ctrl", "5"] },
   { view: "media", label: "Media", icon: MusicNote03Icon, shortcut: ["Ctrl", "6"] },
   { view: "screen", label: "Screen", icon: ComputerPhoneSyncIcon, shortcut: ["Ctrl", "7"] },
+  { view: "gallery", label: "Gallery", icon: Image01Icon, shortcut: ["Ctrl", "8"] },
 ];
 
 /** Incoming file offers waiting for this PC's user. */
@@ -132,6 +134,9 @@ function useGlobalShortcuts() {
       } else if (key === "7") {
         event.preventDefault();
         navigate("screen");
+      } else if (key === "8") {
+        event.preventDefault();
+        navigate("gallery");
       } else if (key === ",") {
         event.preventDefault();
         navigate("settings");

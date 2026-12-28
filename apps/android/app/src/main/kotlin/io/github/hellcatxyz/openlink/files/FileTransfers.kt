@@ -95,8 +95,9 @@ class FileTransfers(private val context: Context) {
     private class Entry(
         @Volatile var ui: TransferUi,
         val token: String? = null,
-        val galleryAllowed: (() -> Boolean)? = null,
+        @Volatile var galleryAllowed: (() -> Boolean)? = null,
     ) {
+        val fromGallery = galleryAllowed != null
         val progress = Progress()
         val cancelled = AtomicBoolean()
         @Volatile var socket: SSLSocket? = null
@@ -174,7 +175,8 @@ class FileTransfers(private val context: Context) {
         e.cancelled.set(true)
         runCatching { e.socket?.close() }
         e.ui = e.ui.copy(phase = phase, message = message, speedBps = 0, deadlineMs = null)
-        if (e.galleryAllowed == null) releaseGrants(e.ui)
+        e.galleryAllowed = null
+        if (!e.fromGallery) releaseGrants(e.ui)
     }
 
     // ----- Sending -----
@@ -230,7 +232,7 @@ class FileTransfers(private val context: Context) {
         )
         synchronized(lock) {
             if (galleryAllowed != null && (!galleryAllowed() ||
-                    entries.values.count { !it.ui.phase.finished && it.galleryAllowed != null } >= MAX_ACTIVE)) {
+                    entries.values.count { !it.ui.phase.finished && it.fromGallery } >= MAX_ACTIVE)) {
                 return Result.failure(IOException("Gallery transfer is unavailable."))
             }
             entries[id] = Entry(ui, galleryAllowed = galleryAllowed)
@@ -350,7 +352,7 @@ class FileTransfers(private val context: Context) {
 
     internal fun cancelGallery() {
         val stopped = synchronized(lock) {
-            entries.values.filter { !it.ui.phase.finished && it.galleryAllowed != null }.onEach {
+            entries.values.filter { !it.ui.phase.finished && it.fromGallery }.onEach {
                 stop(it, Phase.CANCELLED, "Gallery access ended.")
             }
         }
@@ -412,7 +414,8 @@ class FileTransfers(private val context: Context) {
                     if (failure == null) {
                         val files = received?.let { sink -> e.ui.files.mapIndexed { i, f -> f.copy(uri = sink.publishedUri(i)) } } ?: e.ui.files
                         e.ui = e.ui.copy(phase = Phase.COMPLETED, files = files, bytes = e.progress.bytes.get(), filesDone = e.ui.files.size, speedBps = 0, message = null)
-                        if (e.galleryAllowed == null) releaseGrants(e.ui)
+                        e.galleryAllowed = null
+                        if (!e.fromGallery) releaseGrants(e.ui)
                     } else {
                         val reason = (failure as? FileStreamException)?.reason ?: FileCancelReason.FAILED
                         stop(e, Phase.FAILED, cancelText(reason))
