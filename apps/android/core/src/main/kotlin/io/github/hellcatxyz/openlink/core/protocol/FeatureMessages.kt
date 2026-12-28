@@ -62,6 +62,7 @@ public data class FeatureState(
     val ringReceive: Boolean = false,
     val screenSend: Boolean = false,
     val screenReceive: Boolean = false,
+    val gallerySend: Boolean = false,
     val notificationAccess: NotificationAccess? = null,
 )
 

@@ -106,6 +106,7 @@ class ConnectionManager(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val discovery = Discovery(context)
+    internal val galleryAccess = io.github.hellcatxyz.openlink.gallery.GalleryAccess(context)
     private val policy = ReconnectPolicy()
     private val wake = Channel<Unit>(Channel.CONFLATED)
 
@@ -236,7 +237,10 @@ class ConnectionManager(
                 val connectScreen: ScreenConnector = { connecting ->
                     TlsTransport.connect(address.address, address.port, expected, me.keyManager(), Alpn.SCREEN, onConnecting = connecting)
                 }
-                when (val end = runSession(pc, text, socket, connectTo, connectScreen)) {
+                val connectGallery: ScreenConnector = { connecting ->
+                    TlsTransport.connect(address.address, address.port, expected, me.keyManager(), Alpn.GALLERY, onConnecting = connecting)
+                }
+                when (val end = runSession(pc, text, socket, connectTo, connectScreen, connectGallery)) {
                     SessionEnd.Unpaired -> {
                         trust.remove(pc.id)
                         _link.value = LinkState.NotPaired
@@ -284,11 +288,12 @@ class ConnectionManager(
         socket: javax.net.ssl.SSLSocket,
         connectTo: suspend (String) -> javax.net.ssl.SSLSocket,
         connectScreen: ScreenConnector,
+        connectGallery: ScreenConnector,
     ): SessionEnd {
         val fileConnection: suspend () -> javax.net.ssl.SSLSocket = { connectTo(Alpn.FILE) }
         val config = SessionConfig(
             localHello = hello(
-                listOf(Capabilities.DEVICE_INFO, Capabilities.BATTERY, Capabilities.FEATURES, Capabilities.NOTIFICATIONS, Capabilities.CLIPBOARD, Capabilities.FILES, Capabilities.REPLIES, Capabilities.MEDIA, Capabilities.RING, Capabilities.SCREEN),
+                listOf(Capabilities.DEVICE_INFO, Capabilities.BATTERY, Capabilities.FEATURES, Capabilities.NOTIFICATIONS, Capabilities.CLIPBOARD, Capabilities.FILES, Capabilities.REPLIES, Capabilities.MEDIA, Capabilities.RING, Capabilities.SCREEN, Capabilities.GALLERY),
             ),
         )
         val active = ClientSession.start(socket, config)
@@ -310,8 +315,15 @@ class ConnectionManager(
             files.attach(active, established.peer.deviceName, fileConnection)
             screen.attach(active, established.peer.deviceName, connectScreen)
             val peerState = scope.launch { active.peerFeatures.collect { _peerFeatures.value = if (Capabilities.FEATURES in peerCaps) it else null } }
+            val gallery = io.github.hellcatxyz.openlink.gallery.GallerySession(
+                context.contentResolver, active, galleryAccess,
+                { Capabilities.GALLERY in peerCaps && Capabilities.FEATURES in peerCaps &&
+                    trust.pcs.value.any { it.id == pc.id && it.permissions.shareGallery } &&
+                    !active.peerUnpaired.value && active.state.value is SessionState.Established },
+                connectGallery, files,
+            )
             val features = scope.launch {
-                FeatureLink(active, pc.id, peerCaps, trust, notifications, clipboard, files, media, ringer, screen) { _effective.value = it }.run()
+                FeatureLink(active, pc.id, peerCaps, trust, notifications, clipboard, files, media, ringer, screen, gallery, galleryAccess) { _effective.value = it }.run()
             }
             val reason = active.awaitClosed()
             reporter.cancel()

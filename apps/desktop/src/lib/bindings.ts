@@ -52,6 +52,14 @@ export const commands = {
 	ringPhone: (device: string, seconds: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("ring_phone", { device, seconds }, options),
 	/** The current stream state. Later changes arrive as the `screen` event. */
 	getScreen: (options?: InvokeOptions) => __TAURI_INVOKE<ScreenStateView_Serialize>("get_screen", undefined, options),
+	galleryStart: (device: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("gallery_start", { device }, options),
+	galleryStop: (viewer: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("gallery_stop", { viewer }, options),
+	galleryList: (viewer: number, query: Query_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<GalleryPage_Serialize>("gallery_list", { viewer, query }, options),
+	galleryThumbnail: (viewer: number, id: string, options?: InvokeOptions) => __TAURI_INVOKE<GalleryBytes>("gallery_thumbnail", { viewer, id }, options),
+	galleryRead: (viewer: number, id: string, offset: number | null, length: number, options?: InvokeOptions) => __TAURI_INVOKE<GalleryBytes>("gallery_read", { viewer, id, offset, length }, options),
+	galleryDownload: (viewer: number, ids: string[], album: string | null, offset: number, options?: InvokeOptions) => __TAURI_INVOKE<GalleryOffer_Serialize>("gallery_download", { viewer, ids, album, offset }, options),
+	galleryVideo: (viewer: number, id: string, size: number | null, mime: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("gallery_video", { viewer, id, size, mime }, options),
+	galleryCloseVideo: (viewer: number, url: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("gallery_close_video", { viewer, url }, options),
 	/** Asks the phone to share its screen and returns the local viewer generation. */
 	startScreen: (device: string, quality: ScreenQualityInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<number>("start_screen", { device, quality }, options),
 	/** Waits for one binary video packet. An empty response ends this viewer generation. */
@@ -159,6 +167,13 @@ export const tauriEvents = {
 };
 
 /* Types */
+export type Album = {
+	id: string,
+	name: string,
+	cover: string,
+	count: number,
+};
+
 /**  Static information about this PC and build. */
 export type AppInfo = {
 	/**  Application version. */
@@ -289,6 +304,12 @@ export type DeviceFeaturesView_Deserialize = {
 	supports_ring: boolean,
 	/**  The phone's app supports screen sharing. */
 	supports_screen: boolean,
+	/**  The phone supports browsing its gallery. */
+	supports_gallery: boolean,
+	/**  Changes when the authorized gallery catalog changes. */
+	gallery_revision: number,
+	/**  Changes when all previously visible gallery media must be discarded. */
+	gallery_epoch: number,
 	/**  Media sessions. */
 	media: MediaView_Deserialize,
 	/**  Ring state. */
@@ -327,6 +348,12 @@ export type DeviceFeaturesView_Serialize = {
 	supports_ring: boolean,
 	/**  The phone's app supports screen sharing. */
 	supports_screen: boolean,
+	/**  The phone supports browsing its gallery. */
+	supports_gallery: boolean,
+	/**  Changes when the authorized gallery catalog changes. */
+	gallery_revision: number,
+	/**  Changes when all previously visible gallery media must be discarded. */
+	gallery_epoch: number,
 	/**  Media sessions. */
 	media: MediaView_Serialize,
 	/**  Ring state. */
@@ -503,6 +530,8 @@ export type EffectiveView = {
 	ring: boolean,
 	/**  The phone's screen can be viewed. */
 	screen: boolean,
+	/**  The phone has enabled Gallery access. */
+	gallery: boolean,
 };
 
 /**  Engine availability. */
@@ -617,6 +646,36 @@ export type FilesView_Serialize = {
 	download_dir: string | null,
 };
 
+export type GalleryBytes = unknown;
+
+export type GalleryOffer = GalleryOffer_Serialize | GalleryOffer_Deserialize;
+
+export type GalleryOffer_Deserialize = {
+	transfer: string,
+	next?: number | null,
+};
+
+export type GalleryOffer_Serialize = {
+	transfer: string,
+	next: number | null,
+};
+
+export type GalleryPage = GalleryPage_Serialize | GalleryPage_Deserialize;
+
+export type GalleryPage_Deserialize = {
+	items?: Media[],
+	albums?: Album[],
+	next?: number | null,
+	scope: string,
+};
+
+export type GalleryPage_Serialize = {
+	items: Media[],
+	albums: Album[],
+	next: number | null,
+	scope: string,
+};
+
 /**  Listener state. */
 export type ListenerView = 
 /**  Binding. */
@@ -640,6 +699,20 @@ export type LocalView = {
 	name: string,
 	/**  LAN addresses. */
 	addresses: string[],
+};
+
+export type Media = {
+	id: string,
+	name: string,
+	album: string,
+	mime: string,
+	video: boolean,
+	size: number,
+	width: number,
+	height: number,
+	added: number,
+	captured: number,
+	duration: number,
 };
 
 /**  One media session. */
@@ -1007,6 +1080,24 @@ export type QrView = {
 	size: number,
 	/**  `size * size` characters of `0`/`1`. */
 	modules: string,
+};
+
+export type Query = Query_Serialize | Query_Deserialize;
+
+export type Query_Deserialize = {
+	view: string,
+	album?: string | null,
+	search: string,
+	sort: string,
+	offset: number,
+};
+
+export type Query_Serialize = {
+	view: string,
+	album: string | null,
+	search: string,
+	sort: string,
+	offset: number,
 };
 
 /**  Reply state of one notification. */

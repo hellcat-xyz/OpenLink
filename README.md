@@ -38,6 +38,9 @@ Everything works on a local network without an internet connection.
 
 ## Features
 
+- **Phone Gallery (v0.3 preview).** Browse Android photos, videos and real folders from Windows,
+  open photos at full resolution, play and seek compatible videos, and download originals.
+  Build both apps from source for Gallery. The public download above is v0.2.0-alpha.1.
 - **Screen mirroring.** View your Android screen on Windows over the local network. Approve each
   session on the phone and choose what to share. The viewer offers three quality presets,
   fullscreen and performance stats.
@@ -73,6 +76,17 @@ Everything works on a local network without an internet connection.
 
 ## Screenshots
 
+### Additional Gallery screenshots
+
+<img src="docs/assets/gallery-photo.png" alt="OpenLink photo viewer with image details" loading="lazy">
+
+### Phone Gallery
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/gallery-light.png">
+  <img src="docs/assets/gallery-dark.png" alt="OpenLink Gallery showing an Android MediaStore album with photo thumbnails, search, sorting and an album download button" loading="lazy">
+</picture>
+
 ### Screen mirroring
 
 <img src="docs/assets/screen-mirroring-dark.png" alt="OpenLink mirroring the Android emulator’s Display settings on Windows" loading="lazy">
@@ -90,6 +104,8 @@ Everything works on a local network without an internet connection.
 </details>
 
 ## Status
+
+Source builds include Gallery in v0.3.0-alpha.1. Published downloads may be older; check the release version before installing.
 
 OpenLink is in public alpha. Keep backups of files you transfer. See the
 [published release notes](https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.2.0-alpha.1) and
@@ -140,6 +156,12 @@ For screen mirroring, enable it for the paired device on Windows and under **Scr
 on Android. On the PC, open **Screen** and select **Start mirroring**, then approve the system
 prompt on the phone. Use **Stop** on either device to end the session.
 
+For Gallery, open **Gallery access** in OpenLink on Android, enable access for the paired PC,
+and choose the media Android may share. Then open **Gallery** on Windows. Use Ctrl+click or
+Space to select items and Shift to extend a selection. Downloads use **Files** and require
+file sending on Android, file receiving on Windows, and approval of each offer.
+See [Gallery permissions and troubleshooting](docs/GALLERY.md).
+
 ## Privacy and security
 
 - No accounts, servers, telemetry, analytics or advertisements. OpenLink makes no requests to
@@ -167,6 +189,8 @@ commit on that PC. See the [verification report](docs/SCREEN_MIRRORING_VERIFICAT
 test setup and measurements.
 
 ## Known limitations
+
+- **Notification mirroring requires Android 12 or later.** Android 10 and 11 cannot expose the notification privacy override through the public API used by OpenLink.
 
 - **Phone-to-PC clipboard needs OpenLink in the foreground.** Android lets only the app on
   screen or the keyboard read the clipboard, so OpenLink cannot read what you copy while it is

@@ -145,6 +145,15 @@ pub fn decode(payload: &[u8], state: ConnState) -> Result<Envelope, DecodeError>
             "file_offer" => super::files_codec::decode_file_offer(body),
             "file_response" => super::files_codec::decode_file_response(body),
             "file_cancel" => super::files_codec::decode_file_cancel(body),
+            "gallery_open" => object_or_empty(body).and_then(|o| {
+                let token = super::Key16::from_wire(required_str(o, "token")?)
+                    .ok_or((ErrorCode::MalformedMessage, "token"))?;
+                Ok(Message::GalleryOpen { token })
+            }),
+            "gallery_changed" => object_or_empty(body).and_then(|o| {
+                let reset = fd::optional_bool(o, "reset")?;
+                Ok(Message::GalleryChanged { reset })
+            }),
             "screen_start" => super::screen::decode_screen_start(body),
             "screen_status" => super::screen::decode_screen_status(body),
             "screen_control" => super::screen::decode_screen_control(body),

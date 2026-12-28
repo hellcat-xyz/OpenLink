@@ -88,7 +88,8 @@ private fun ShareScreen(app: OpenLinkApplication, text: String?, onClose: () -> 
     val sent by app.clipboard.sent.collectAsStateWithLifecycle()
     var transfer by rememberSaveable { mutableStateOf<String?>(null) }
     var problem by rememberSaveable { mutableStateOf<String?>(null) }
-    val pc = app.trust.pcs.value.firstOrNull()
+    val pcs by app.trust.pcs.collectAsStateWithLifecycle()
+    val pc = pcs.firstOrNull()
     ScreenScaffold(title = "Send to PC", onBack = onClose) {
         when {
             text.isNullOrEmpty() -> Banner("Nothing to send", "OpenLink accepts plain text from other apps.", Tone.NEUTRAL, HugeIcons.Info)

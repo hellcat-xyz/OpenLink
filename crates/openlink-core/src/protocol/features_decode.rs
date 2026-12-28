@@ -24,7 +24,7 @@ fn required_bool(obj: &Map<String, Value>, key: &'static str) -> BodyResult<bool
         .ok_or((MALFORMED, key))
 }
 
-fn optional_bool(obj: &Map<String, Value>, key: &'static str) -> BodyResult<bool> {
+pub(super) fn optional_bool(obj: &Map<String, Value>, key: &'static str) -> BodyResult<bool> {
     match obj.get(key) {
         None => Ok(false),
         Some(v) => v.as_bool().ok_or((MALFORMED, key)),
@@ -87,6 +87,7 @@ pub(super) fn decode_feature_state(body: Option<&Value>) -> BodyResult<Message> 
         ring_receive: optional_bool(obj, "ring_receive")?,
         screen_send: optional_bool(obj, "screen_send")?,
         screen_receive: optional_bool(obj, "screen_receive")?,
+        gallery_send: optional_bool(obj, "gallery_send")?,
         notification_access,
     }))
 }

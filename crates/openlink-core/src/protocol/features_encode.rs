@@ -63,6 +63,7 @@ fn feature_state(state: &FeatureState) -> Value {
         ("ring_receive", state.ring_receive),
         ("screen_send", state.screen_send),
         ("screen_receive", state.screen_receive),
+        ("gallery_send", state.gallery_send),
     ] {
         if on {
             body.insert(name.into(), true.into());

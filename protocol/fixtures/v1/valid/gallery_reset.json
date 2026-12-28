@@ -1,0 +1,5 @@
+{
+  "state": "established",
+  "payload": "{\"type\":\"gallery_changed\",\"id\":10,\"body\":{\"reset\":true}}",
+  "canonical": { "type": "gallery_changed", "id": 10, "body": { "reset": true } }
+}

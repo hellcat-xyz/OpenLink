@@ -48,6 +48,7 @@ public object Alpn {
 
     /** Screen-mirroring video connections (§11.11.3). */
     public const val SCREEN: String = "openlink-screen/1"
+    public const val GALLERY: String = "openlink-gallery/1"
 }
 
 /** The PC presented a certificate other than the pinned one. */

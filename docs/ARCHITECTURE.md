@@ -204,3 +204,25 @@ Specification §11.7, decisions D-12 and D-26, threat T27.
 - **Core modules:** `files/names.rs` (sanitization), `files/stream.rs` (header, pipelined send and receive, finalization), `files/book.rs` (per-device transfer table and state machine). Kotlin: `core/files/FileStream.kt` (same stream and names), app `files/FileTransfers.kt` (MediaStore, SAF, share sheet, notifications).
 - **UI updates** come from a `watch` snapshot published on change and at most four times a second while bytes flow (250 ms tick); the desktop bridge forwards it as the `files` event; Android samples counters every 500 ms. No per-chunk events.
 - **Desktop glue** (`src-tauri/src/files.rs`): native pickers (`tauri-plugin-dialog`, Rust side only), native drag and drop (window `DragDrop` events), Open and Show in folder by transfer id and index.
+
+## 15. Phone Gallery
+
+- **Authorization.** Android stores an off-by-default Gallery grant per PC and intersects it
+  with current OS visual media access. The existing control session negotiates `gallery` and
+  issues a single-use lease token. The Rust listener admits Gallery traffic only through the
+  pinned TLS channel described in [protocol §11.12](../protocol/specification.md#1112-gallery-read-only-phone-media-v03).
+- **MediaStore.** A socket worker reads bounded metadata pages with provider selection and sort
+  arguments. It uses a lazy folder index of at most 4,096 entries. A bounded handle table maps
+  session-scoped IDs to typed MediaStore locators. Reads revalidate locators against the currently
+  authorized collection. The worker registers its observer only for the lease and reports
+  catalog changes without polling the library.
+- **Windows.** The lazily loaded Gallery route renders only visible rows and retains at most
+  768 catalog entries at a time. It limits thumbnail IPC to two requests and its in-memory
+  thumbnail cache to 16 MiB or 256 entries. The tray and other views do not open a Gallery lease.
+- **Preview.** Binary IPC carries thumbnails and bounded photo chunks. WebView2 video uses a
+  private Tauri URI on the main webview, with a random per-viewer URL, no-store responses and
+  ranges up to 2 MiB. The Gallery channel has one active operation and a four-request queue.
+  Android and WebView2 use their existing image and video decoders.
+- **Downloads.** MediaStore content URIs enter the existing file-offer engine. Normal transfer
+  permission, acceptance, integrity checks, destination naming and cancellation still apply.
+  Revocation stops pending Gallery offers and active Gallery-origin transfers.

@@ -95,7 +95,9 @@ class FileTransfers(private val context: Context) {
     private class Entry(
         @Volatile var ui: TransferUi,
         val token: String? = null,
+        @Volatile var galleryAllowed: (() -> Boolean)? = null,
     ) {
+        val fromGallery = galleryAllowed != null
         val progress = Progress()
         val cancelled = AtomicBoolean()
         @Volatile var socket: SSLSocket? = null
@@ -173,7 +175,8 @@ class FileTransfers(private val context: Context) {
         e.cancelled.set(true)
         runCatching { e.socket?.close() }
         e.ui = e.ui.copy(phase = phase, message = message, speedBps = 0, deadlineMs = null)
-        releaseGrants(e.ui)
+        e.galleryAllowed = null
+        if (!e.fromGallery) releaseGrants(e.ui)
     }
 
     // ----- Sending -----
@@ -202,14 +205,19 @@ class FileTransfers(private val context: Context) {
     }
 
     /** Offers [files] to the PC. The user's grant for each URI is kept until the transfer ends. */
-    suspend fun send(files: List<PickedFile>): Result<String> {
+    suspend fun send(files: List<PickedFile>): Result<String> = offer(files, null)
+
+    internal suspend fun sendGallery(files: List<PickedFile>, allowed: () -> Boolean): Result<String> =
+        offer(files, allowed)
+
+    private suspend fun offer(files: List<PickedFile>, galleryAllowed: (() -> Boolean)?): Result<String> {
         val active = session ?: return Result.failure(IOException("Not connected to the PC."))
         if (!effective.filesToPc) return Result.failure(IOException("Sending files is off here or receiving is off on the PC."))
         if (files.isEmpty()) return Result.failure(IOException("No files selected."))
         if (files.size > FileLimits.MAX_FILES) return Result.failure(IOException("Send at most ${FileLimits.MAX_FILES} files at a time."))
         val total = files.fold(0L) { a, f -> a + f.size }
         if (total > FeatureLimits.MAX_SAFE_INTEGER) return Result.failure(IOException("The files are too large."))
-        files.forEach { f ->
+        if (galleryAllowed == null) files.forEach { f ->
             // Keeps read access after the picker or share sheet closes; released when the transfer ends.
             runCatching { context.grantUriPermission(context.packageName, f.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         }
@@ -222,10 +230,18 @@ class FileTransfers(private val context: Context) {
             phase = Phase.WAITING_FOR_PC,
             deadlineMs = System.currentTimeMillis() + ANSWER_TIMEOUT_MS,
         )
-        synchronized(lock) { entries[id] = Entry(ui) }
+        synchronized(lock) {
+            if (galleryAllowed != null && (!galleryAllowed() ||
+                    entries.values.count { !it.ui.phase.finished && it.fromGallery } >= MAX_ACTIVE)) {
+                return Result.failure(IOException("Gallery transfer is unavailable."))
+            }
+            entries[id] = Entry(ui, galleryAllowed = galleryAllowed)
+        }
         prune()
         publish()
-        active.send(Message.FileOffer(id, files.map { OfferedFile(it.name.take(200), it.size) }))
+        active.send(Message.FileOffer(id, files.map { OfferedFile(it.name.take(200), it.size) })) {
+            galleryAllowed?.invoke() != false
+        }
         return Result.success(id)
     }
 
@@ -334,6 +350,18 @@ class FileTransfers(private val context: Context) {
         publish()
     }
 
+    internal fun cancelGallery() {
+        val stopped = synchronized(lock) {
+            entries.values.filter { !it.ui.phase.finished && it.fromGallery }.onEach {
+                stop(it, Phase.CANCELLED, "Gallery access ended.")
+            }
+        }
+        if (stopped.isEmpty()) return
+        publish()
+        val active = session ?: return
+        scope.launch { stopped.forEach { active.send(Message.FileCancel(it.ui.id, FileCancelReason.REVOKED)) } }
+    }
+
     private fun prune() {
         synchronized(lock) {
             val finished = entries.values.filter { it.ui.phase.finished }
@@ -352,7 +380,10 @@ class FileTransfers(private val context: Context) {
             val result = runCatching {
                 val socket = connect()
                 e.socket = socket
-                if (e.cancelled.get()) throw FileStreamException(FileCancelReason.CANCELLED, "cancelled")
+                if (e.cancelled.get() || e.galleryAllowed?.invoke() == false) {
+                    socket.close()
+                    throw FileStreamException(FileCancelReason.CANCELLED, "cancelled")
+                }
                 socket.soTimeout = STALL_MS
                 socket.use { s ->
                     val output = s.outputStream
@@ -367,7 +398,9 @@ class FileTransfers(private val context: Context) {
                                 override fun open(): InputStream = f.uri?.let { resolver.openInputStream(it) } ?: throw IOException("The file is no longer available")
                             }
                         }
-                        FileStream.send(input, output, sources, e.progress, { e.cancelled.get() }, beforeAck = { s.soTimeout = ACK_MS })
+                        FileStream.send(input, output, sources, e.progress, {
+                            e.cancelled.get() || e.galleryAllowed?.invoke() == false
+                        }, beforeAck = { s.soTimeout = ACK_MS })
                     } else {
                         val sink = DownloadsSink(e.ui.files)
                         received = sink
@@ -381,7 +414,8 @@ class FileTransfers(private val context: Context) {
                     if (failure == null) {
                         val files = received?.let { sink -> e.ui.files.mapIndexed { i, f -> f.copy(uri = sink.publishedUri(i)) } } ?: e.ui.files
                         e.ui = e.ui.copy(phase = Phase.COMPLETED, files = files, bytes = e.progress.bytes.get(), filesDone = e.ui.files.size, speedBps = 0, message = null)
-                        releaseGrants(e.ui)
+                        e.galleryAllowed = null
+                        if (!e.fromGallery) releaseGrants(e.ui)
                     } else {
                         val reason = (failure as? FileStreamException)?.reason ?: FileCancelReason.FAILED
                         stop(e, Phase.FAILED, cancelText(reason))

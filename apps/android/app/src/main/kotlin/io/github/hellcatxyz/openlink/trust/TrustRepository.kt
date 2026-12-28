@@ -51,6 +51,8 @@ data class PcPermissions(
     val allowRing: Boolean = false,
     /** Let this PC request screen sharing (each session still needs Android's consent). */
     val shareScreen: Boolean = false,
+    /** Lets this PC browse media Android authorized for OpenLink. */
+    val shareGallery: Boolean = false,
 ) {
     fun toPolicy() = io.github.hellcatxyz.openlink.core.features.PhonePermissions(
         shareNotifications = shareNotifications,
@@ -63,6 +65,7 @@ data class PcPermissions(
         shareMedia = shareMedia,
         allowRing = allowRing,
         shareScreen = shareScreen,
+        shareGallery = shareGallery,
     )
 }
 
@@ -150,6 +153,7 @@ class TrustRepository(context: Context) {
                 clipboardReceive = current.clipboardReceive && next.clipboardReceive,
                 clipboardAutoSend = current.clipboardAutoSend && next.clipboardAutoSend,
                 clipboardAutoCopy = current.clipboardAutoCopy && next.clipboardAutoCopy,
+                shareGallery = current.shareGallery && next.shareGallery,
             )
             _pcs.value = _pcs.value.map { if (it.id == id) it.copy(permissions = revokedOnly) else it }
             false

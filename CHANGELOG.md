@@ -4,6 +4,17 @@ All notable changes are listed here. Versions follow [SemVer](https://semver.org
 
 ## [Unreleased]
 
+## [0.3.0-alpha.1]
+
+See the [release notes](docs/release-notes/v0.3.0-alpha.1.md).
+
+### Added
+
+- Browse authorized Android photos, videos and albums from Windows with Gallery.
+- View full-size photos on demand and play compatible videos through a seekable connection.
+- Download individual items, selections and albums through the existing Files workflow.
+- Per-device Gallery permission on Android, including selected-media access where supported.
+
 ## [0.2.0-alpha.1]
 
 Release notes: [docs/release-notes/v0.2.0-alpha.1.md](docs/release-notes/v0.2.0-alpha.1.md).

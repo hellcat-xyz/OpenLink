@@ -20,6 +20,7 @@ public data class PhonePermissions(
     val allowRing: Boolean = false,
     /** Let the PC request screen sharing (every session still needs Android's consent). */
     val shareScreen: Boolean = false,
+    val shareGallery: Boolean = false,
 )
 
 /** Access in effect for one session (specification §11.4). */
@@ -34,10 +35,15 @@ public data class PhoneEffective(
     val media: Boolean = false,
     val ring: Boolean = false,
     val screen: Boolean = false,
+    val gallery: Boolean = false,
 )
 
 /** The phone's `feature_state` for its PC. Notifications are sent only with granted listener access. */
-public fun localFeatureState(permissions: PhonePermissions, access: NotificationAccess): FeatureState {
+public fun localFeatureState(
+    permissions: PhonePermissions,
+    access: NotificationAccess,
+    mediaAccess: Boolean = false,
+): FeatureState {
     val share = permissions.shareNotifications && access == NotificationAccess.GRANTED
     return FeatureState(
         notificationsSend = share,
@@ -53,6 +59,7 @@ public fun localFeatureState(permissions: PhonePermissions, access: Notification
         mediaSend = permissions.shareMedia && access == NotificationAccess.GRANTED,
         ringReceive = permissions.allowRing,
         screenSend = permissions.shareScreen,
+        gallerySend = permissions.shareGallery && mediaAccess,
         notificationAccess = access,
     )
 }
@@ -78,5 +85,6 @@ public fun phoneEffective(local: FeatureState, peerCapabilities: List<String>, p
         media = Capabilities.MEDIA in peerCapabilities && local.mediaSend && peer.mediaReceive,
         ring = Capabilities.RING in peerCapabilities && local.ringReceive && peer.ringSend,
         screen = Capabilities.SCREEN in peerCapabilities && local.screenSend && peer.screenReceive,
+        gallery = Capabilities.GALLERY in peerCapabilities && local.gallerySend,
     )
 }

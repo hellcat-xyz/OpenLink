@@ -22,6 +22,14 @@ pub type WireFileName = BoundedString<1, { limits::MAX_FILE_NAME_LEN }>;
 pub struct Key16(pub [u8; 16]);
 
 impl Key16 {
+    /// Generates a random key using the operating system's secure random source.
+    pub fn random() -> Option<Self> {
+        use aws_lc_rs::rand::{SecureRandom, SystemRandom};
+        let mut bytes = [0; 16];
+        SystemRandom::new().fill(&mut bytes).ok()?;
+        Some(Self(bytes))
+    }
+
     /// Parses exactly 22 base64url characters that decode to 16 bytes in canonical form.
     pub fn from_wire(text: &str) -> Option<Self> {
         if text.len() != 22 {

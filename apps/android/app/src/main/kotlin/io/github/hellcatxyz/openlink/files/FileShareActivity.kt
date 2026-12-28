@@ -83,7 +83,8 @@ private fun FileShareScreen(app: OpenLinkApplication, uris: List<Uri>, onClose: 
     val link by app.connections.link.collectAsStateWithLifecycle()
     val effective by app.connections.effective.collectAsStateWithLifecycle()
     var problem by rememberSaveable { mutableStateOf<String?>(null) }
-    val pc = app.trust.pcs.value.firstOrNull()
+    val pcs by app.trust.pcs.collectAsStateWithLifecycle()
+    val pc = pcs.firstOrNull()
     val described = androidx.compose.runtime.remember(uris) { app.files.describe(uris) }
     ScreenScaffold(title = "Send files to PC", onBack = onClose) {
         val files = described.getOrNull()

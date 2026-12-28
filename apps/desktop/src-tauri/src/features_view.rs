@@ -131,6 +131,8 @@ pub struct EffectiveView {
     pub ring: bool,
     /// The phone's screen can be viewed.
     pub screen: bool,
+    /// The phone has enabled Gallery access.
+    pub gallery: bool,
 }
 
 /// Reply state of one notification.
@@ -300,6 +302,12 @@ pub struct DeviceFeaturesView {
     pub supports_ring: bool,
     /// The phone's app supports screen sharing.
     pub supports_screen: bool,
+    /// The phone supports browsing its gallery.
+    pub supports_gallery: bool,
+    /// Changes when the authorized gallery catalog changes.
+    pub gallery_revision: u32,
+    /// Changes when all previously visible gallery media must be discarded.
+    pub gallery_epoch: u32,
     /// Media sessions.
     pub media: MediaView,
     /// Ring state.
@@ -417,6 +425,9 @@ pub fn from_snapshot(s: &FeaturesSnapshot) -> FeaturesView {
                 supports_media: d.support.media,
                 supports_ring: d.support.ring,
                 supports_screen: d.support.screen,
+                supports_gallery: d.support.gallery,
+                gallery_revision: d.gallery_revision,
+                gallery_epoch: d.gallery_epoch,
                 media: media_view(&d.ext.media),
                 ring: RingStateView {
                     phase: d.ext.ring.phase.as_str().to_owned(),
@@ -448,6 +459,7 @@ pub fn from_snapshot(s: &FeaturesSnapshot) -> FeaturesView {
                     media: d.effective.media,
                     ring: d.effective.ring,
                     screen: d.effective.screen,
+                    gallery: d.effective.gallery,
                 },
                 synced: d.synced,
                 unseen: d.unseen,

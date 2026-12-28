@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Tooltip } from "radix-ui";
 import { ToastProvider } from "./components/overlays";
 import { AppShell } from "./features/shell/AppShell";
@@ -12,6 +13,8 @@ import { ScreenPage } from "./features/screen/ScreenPage";
 import { CommandPalette } from "./features/palette/CommandPalette";
 import { PairingDialog } from "./features/pairing/PairingDialog";
 import { useApp } from "./lib/app";
+
+const GalleryPage = lazy(() => import("./features/gallery/GalleryPage").then((module) => ({ default: module.GalleryPage })));
 
 function CurrentView() {
   const view = useApp((state) => state.view);
@@ -30,6 +33,8 @@ function CurrentView() {
       return <MediaPage />;
     case "screen":
       return <ScreenPage />;
+    case "gallery":
+      return <Suspense fallback={null}><GalleryPage /></Suspense>;
     case "settings":
       return <SettingsPage />;
   }
