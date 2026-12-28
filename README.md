@@ -12,12 +12,12 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-informational" alt="Windows 10 and 11">
   <img src="https://img.shields.io/badge/Android-10%2B-informational" alt="Android 10 and later">
-  <img src="https://img.shields.io/badge/status-in%20development-orange" alt="Status: in development">
+  <img src="https://img.shields.io/badge/status-public%20alpha-orange" alt="Status: public alpha">
 </p>
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/overview-light.png">
-  <img src="docs/assets/overview-dark.png" alt="OpenLink on Windows: Overview of a connected Android phone with battery, device details and feature status">
+  <img src="docs/assets/overview-dark.png" alt="OpenLink Overview on Windows with a connected Android emulator, battery, media playback, and sharing controls">
 </picture>
 
 OpenLink shows your phone's notifications, battery and device details on your PC, and moves
@@ -29,16 +29,20 @@ with a QR code. There is no account to create, no cloud service in between and n
 Everything works on a local network without an internet connection.
 
 <p align="center">
-  <b>Current public downloads · OpenLink v0.1.0-alpha.1</b><br>
-  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.1.0-alpha.1/OpenLink-windows-x64-setup.exe">Download for Windows</a> ·
-  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.1.0-alpha.1/OpenLink-android.apk">Download for Android</a> ·
-  <a href="https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.1.0-alpha.1">Release notes</a> ·
+  <b>OpenLink v0.2.0-alpha.1</b><br>
+  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.2.0-alpha.1/OpenLink-windows-x64-setup.exe">Download for Windows</a> ·
+  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.2.0-alpha.1/OpenLink-android.apk">Download for Android</a> ·
+  <a href="https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.2.0-alpha.1">Release notes</a> ·
   <a href="#building-from-source">Build from source</a>
 </p>
 
-## Features in v0.2.0-alpha.1
+## Features
 
-These features are in the current source. The download links above still serve v0.1.0-alpha.1.
+- **Screen mirroring.** View your Android screen on Windows over the local network. Approve each
+  session on the phone and choose what to share. The viewer offers three quality presets,
+  fullscreen and performance stats.
+- **Media controls.** See the title, artist, artwork and progress for what is playing on your
+  phone. Play, pause, skip or seek when the player supports it. Audio stays on the phone.
 
 - **Secure pairing.** Scan a QR code on the PC with the phone, then compare a six-digit code on
   both screens.
@@ -50,16 +54,10 @@ These features are in the current source. The download links above still serve v
   the phone.
 - **Notification replies.** Answer a notification from the PC when the
   app offers a plain-text reply action on the notification (Android's `RemoteInput`). The PC
-  shows "Reply submitted" when the app accepted the text; it cannot confirm delivery.
-- **Media controls.** See what is playing on the phone (title, artist,
-  artwork, progress) and play, pause, skip or seek when the player supports it. Audio stays on
-  the phone.
+  shows "Reply submitted" when Android accepts the reply action. Delivery is unconfirmed.
 - **Ring phone.** Ring the connected phone for up to 30 seconds from
   Overview or Devices. Silent mode, Do Not Disturb and the ring volume are respected, so the
   phone may stay quiet; the PC then says why.
-- **Screen mirroring.** View your Android screen on Windows over the local network. Approve each
-  session on the phone and choose what to share in Android's capture dialog. The viewer offers
-  three quality presets, fullscreen and performance stats.
 - **Text sharing in both directions.** Send the Windows clipboard or typed text to the phone,
   and share text from the phone to the PC. Optionally, every copy on Windows is sent to one phone
   automatically, and copies on the phone are sent while OpenLink is open on it.
@@ -73,16 +71,28 @@ These features are in the current source. The download links above still serve v
 - **Tray app.** Runs in the Windows notification area and releases its window while in the tray.
   Dark, light and system themes, a command palette (Ctrl+K) and keyboard shortcuts.
 
-<p align="center">
-  <img src="docs/assets/files-dark.png" width="49%" alt="Files page with drop zone and transfer list">
-  <img src="docs/assets/settings-dark.png" width="49%" alt="General settings with tray and startup options">
-</p>
+## Screenshots
+
+### Screen mirroring
+
+<img src="docs/assets/screen-mirroring-dark.png" alt="OpenLink mirroring the Android emulator’s Display settings on Windows" loading="lazy">
+
+### Media controls
+
+<img src="docs/assets/media-dark.png" alt="OpenLink Media showing the Evening Tide demo track, Coastal Notes artwork, progress, and playback controls" loading="lazy">
+
+<details>
+  <summary>Notification replies, file transfers and Android settings</summary>
+
+  <p><img src="docs/assets/notifications-reply-dark.png" alt="OpenLink Notifications showing a Field Notes reminder with a reply being composed" loading="lazy"></p>
+  <p><img src="docs/assets/files-dark.png" alt="OpenLink Files showing the completed Coastal Notes image transfer from Android" loading="lazy"></p>
+  <p align="center"><img src="docs/assets/android-screen-sharing.png" width="340" alt="OpenLink on Android showing screen-sharing permission and readiness for the connected demo PC" loading="lazy"></p>
+</details>
 
 ## Status
 
-OpenLink is in public alpha. The source is at v0.2.0-alpha.1 and the public downloads are still
-at v0.1.0-alpha.1. Keep backups of files you transfer. See the
-[upcoming release notes](docs/release-notes/v0.2.0-alpha.1.md) and
+OpenLink is in public alpha. Keep backups of files you transfer. See the
+[published release notes](https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.2.0-alpha.1) and
 [development status](docs/DEVELOPMENT_STATUS.md) for test coverage and open issues.
 
 | Platform | Minimum supported | Tested on |
@@ -95,9 +105,9 @@ Versions between the minimum and the tested ones are expected to work but have n
 ## Installation
 
 1. Download `OpenLink-windows-x64-setup.exe` and `OpenLink-android.apk` from the
-   [current public release](https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.1.0-alpha.1),
-   or [build from source](#building-from-source). Check public downloads against `SHA256SUMS.txt`
-   (`Get-FileHash <file>` in PowerShell). An unsigned Android build needs signing before installation.
+   [release page](https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.2.0-alpha.1),
+   or [build from source](#building-from-source). Check the public downloads against
+   [`SHA256SUMS.txt`](https://github.com/hellcat-xyz/OpenLink/releases/download/v0.2.0-alpha.1/SHA256SUMS.txt).
 2. **Windows:** run the installer. It is not code-signed yet, so SmartScreen shows "Windows
    protected your PC" with an unknown publisher: select **More info › Run anyway**.
 3. **Android:** open the APK on the phone. Android asks you to allow installs from the app you
@@ -151,15 +161,10 @@ The pairing protocol and the threats it addresses are described in
 
 ## Measured footprint
 
-Measured on one test PC (Windows 11, Intel Core 5 210H, WebView2 159); details and method in
-[docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md#measurements-2026-12-24).
-
-| | |
-|---|---|
-| In the tray, phone connected | about 5 MB private working set (`openlink.exe`; the window's WebView2 processes are closed). Including shared pages, the working set is about 33 MB. |
-| Window open, idle | about 83 MB private working set, most of it WebView2 |
-| Android release APK | about 4.1 MB (R8-shrunk) |
-| File transfer | TLS 1.3 stream per transfer. On loopback, 1 GiB took about 3 s; this shows protocol overhead only, not Wi-Fi speed. |
+The published Android APK is about 4 MB. Closing the Windows viewer to the tray released its
+WebView2 processes in the emulator test setup. The remaining tray process used 8 MiB of private
+commit on that PC. See the [verification report](docs/SCREEN_MIRRORING_VERIFICATION.md) for the
+test setup and measurements.
 
 ## Known limitations
 
