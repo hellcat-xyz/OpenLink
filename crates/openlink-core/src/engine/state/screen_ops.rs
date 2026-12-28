@@ -53,10 +53,13 @@ const STOP_GRACE: Duration = Duration::from_millis(1500);
 const BASELINE_WINDOW: Duration = Duration::from_secs(5);
 /// Queueing delay that ends the stream (TCP head-of-line blocking that does not drain).
 const STALE_MS: u64 = 3_000;
+/// Continue draining and validating TCP at this delay, but stop displaying stale pictures.
+const MAX_DISPLAY_BACKLOG_MS: u64 = 500;
 /// Minimum interval between IDR requests.
 const KEYFRAME_INTERVAL_MS: u64 = 500;
-const RECEIVER_PRESSURE_MS: u64 = 350;
+const RECEIVER_PRESSURE_MS: u64 = 250;
 const RECEIVER_QUIET_MS: u64 = 150;
+const RECEIVER_FEEDBACK_INTERVAL: Duration = Duration::from_millis(250);
 const RECEIVER_STEP_INTERVAL_MS: u64 = 2_000;
 const RECEIVER_RECOVERY_MS: u64 = 12_000;
 
@@ -96,13 +99,11 @@ impl ReceiverQuality {
                 .try_into()
                 .unwrap_or(requested.short_side)
                 .max(144),
-            fps: requested.fps.min(if step == 0 {
-                60
-            } else if step == 1 {
-                45
+            fps: if step == Self::SCALE.len() - 1 {
+                requested.fps.min(30)
             } else {
-                30
-            }),
+                requested.fps
+            },
             bitrate: (u64::from(requested.bitrate) * u64::from(scale) / 100)
                 .try_into()
                 .unwrap_or(requested.bitrate)
@@ -518,7 +519,7 @@ enum Exit {
     ViewerGone,
     Network,
     Malformed(screen_frame::FrameError),
-    Stale,
+    Stale(u64),
 }
 
 /// Serves one `openlink-screen/1` connection from the authenticated device `fp`.
@@ -573,7 +574,10 @@ pub(in crate::engine) async fn serve_video(
             }
             Some(ScreenReason::Network)
         }
-        Exit::Stale => Some(ScreenReason::Network),
+        Exit::Stale(delay_ms) => {
+            tracing::info!(device = %fp, delay_ms, "screen delivery backlog did not drain");
+            Some(ScreenReason::Network)
+        }
         Exit::Malformed(error) => {
             tracing::info!(device = %fp, %error, "screen stream rejected");
             Some(ScreenReason::Failed)
@@ -602,10 +606,12 @@ async fn receive(
     let mut codec = String::new();
     let mut config_pending = false;
     let mut resync = false;
+    let mut network_behind = false;
     let start = Instant::now();
     // (window start, minimum of the previous window, minimum of the current window)
     let mut minimum = (Instant::now(), i64::MAX, i64::MAX);
     let mut window = (Instant::now(), 0u64, 0u32);
+    let mut last_feedback = start;
     let mut delay_ms = 0;
     loop {
         match tokio::time::timeout(FRAME_TIMEOUT, stream.read_exact(&mut header)).await {
@@ -662,7 +668,11 @@ async fn receive(
             window.1 += len as u64;
             window.2 += 1;
             if delay_ms > STALE_MS {
-                return Exit::Stale;
+                return Exit::Stale(delay_ms);
+            }
+            if last_feedback.elapsed() >= RECEIVER_FEEDBACK_INTERVAL {
+                last_feedback = Instant::now();
+                feedback(Some(delay_ms));
             }
         }
         if window.0.elapsed() >= Duration::from_secs(1) {
@@ -681,14 +691,23 @@ async fn receive(
                     Ordering::Relaxed,
                 );
             }
-            if window.2 > 0 {
-                feedback(Some(delay_ms));
-            }
             window = (Instant::now(), 0, 0);
             shared.publish_screen();
         }
         if accepted == Accepted::Keepalive {
             continue;
+        }
+        if delay_ms >= MAX_DISPLAY_BACKLOG_MS {
+            network_behind = true;
+            resync = true;
+            stats.dropped.fetch_add(1, Ordering::Relaxed);
+            continue;
+        }
+        if network_behind {
+            network_behind = false;
+            if !h.is_key() {
+                feedback(None);
+            }
         }
 
         if h.is_key() {
@@ -769,7 +788,9 @@ mod tests {
         assert_eq!(quality.observe(10_000, 450), Some(1));
         let ceiling = ReceiverQuality::bounds(requested, 1);
         assert_eq!(ceiling.short_side, 810);
-        assert_eq!(ceiling.fps, 45);
+        assert_eq!(ceiling.fps, 60);
+        assert_eq!(ReceiverQuality::bounds(requested, 2).fps, 60);
+        assert_eq!(ReceiverQuality::bounds(requested, 3).fps, 30);
         assert_eq!(ceiling.bitrate, 37_500_000);
 
         quality.step = 1;

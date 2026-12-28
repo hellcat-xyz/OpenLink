@@ -413,8 +413,16 @@ async fn receiver_backlog_lowers_the_phone_ceiling_without_changing_the_preset()
     })
     .await?;
     assert!(ceiling.short_side < QUALITY.short_side && ceiling.bitrate < QUALITY.bitrate);
+    assert_eq!(ceiling.fps, QUALITY.fps);
     let requested = wait(&mut pc.screen, |s| s.session.as_ref().map(|v| v.requested)).await?;
     assert_eq!(requested, QUALITY);
+
+    // A fresh delta can't repair the skipped stale picture. The next IDR can.
+    frame(&mut s, 0, 3, 1_101_000, &[0, 0, 1, 0x41, 1]).await?;
+    frame(&mut s, FLAG_KEY, 4, 1_117_000, &[0, 0, 1, 0x65, 1]).await?;
+    let picture = packet(&mut rx).await?;
+    assert_eq!(picture[1], 1);
+    assert_eq!(u32::from_be_bytes(picture[8..12].try_into()?), 4);
     Ok(())
 }
 

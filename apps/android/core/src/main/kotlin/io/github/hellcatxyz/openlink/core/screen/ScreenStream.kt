@@ -106,15 +106,41 @@ public class FrameQueue(
     /** Age of the oldest queued frame, ns. */
     public fun oldestAgeNs(): Long = lock.withLock { queue.peekFirst()?.let { clock() - it.queuedNs } ?: 0 }
 
-    /** A frame from the pool with room for [size] bytes. */
-    public fun obtain(size: Int): EncodedFrame = lock.withLock {
-        val f = pool.pollFirst()
-        if (f != null && f.data.size >= size) f else EncodedFrame(ByteArray(maxOf(size, 64 * 1024)))
+    /** Gets storage with space for a header before the payload, or skips an unusable delta. */
+    public fun obtain(size: Int, flags: Int): EncodedFrame? {
+        val needed = ScreenFrame.FRAME_HEADER_LEN + size
+        val reusable = lock.withLock {
+            if (closed) return null
+            if (awaitingKey && flags == 0) {
+                dropped++
+                return null
+            }
+            var fit: EncodedFrame? = null
+            var capacity = Int.MAX_VALUE
+            for (candidate in pool) {
+                if (candidate.data.size >= needed && candidate.data.size < capacity) {
+                    fit = candidate
+                    capacity = candidate.data.size
+                }
+            }
+            if (fit != null) pool.remove(fit)
+            fit
+        }
+        val minimum = if (flags == ScreenFrame.FLAG_CONFIG) ScreenFrame.MAX_CONFIG else 64 * 1024
+        return (reusable ?: EncodedFrame(ByteArray(ScreenFrame.FRAME_HEADER_LEN + maxOf(size, minimum))))
+            .apply { this.flags = flags }
     }
 
     /** Returns a written frame to the pool (at most a few are kept). */
     public fun recycle(f: EncodedFrame): Unit = lock.withLock {
-        if (!closed && pool.size < 4 && f.data.size <= maxBytes) pool.addLast(f)
+        if (closed || f.data.size - ScreenFrame.FRAME_HEADER_LEN > maxBytes) return
+        if (pool.size == 4) {
+            // Keep room for a burst of deltas and retain the largest IDR allocation.
+            val largest = pool.maxByOrNull { it.data.size } ?: return
+            if (largest.data.size >= f.data.size) return
+            pool.remove(largest)
+        }
+        pool.addLast(f)
     }
 
     /** A discarded encoder output invalidates every queued dependent picture. */

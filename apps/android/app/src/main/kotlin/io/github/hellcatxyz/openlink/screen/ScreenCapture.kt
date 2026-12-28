@@ -28,7 +28,6 @@ import io.github.hellcatxyz.openlink.core.screen.RateDecision
 import io.github.hellcatxyz.openlink.core.screen.RateController
 import io.github.hellcatxyz.openlink.core.screen.ScreenFrame
 import io.github.hellcatxyz.openlink.core.screen.encodeSize
-import java.io.BufferedOutputStream
 import java.io.IOException
 import java.net.Socket
 import java.util.concurrent.atomic.AtomicBoolean
@@ -121,7 +120,10 @@ class ScreenCapture(
     /** Publishes the underlying socket before blocking in connect or the TLS handshake. */
     fun connecting(socket: Socket) {
         tcp.set(socket)
-        if (stopped.get()) socket.close()
+        if (stopped.get()) {
+            tcp.compareAndSet(socket, null)
+            socket.close()
+        }
     }
 
     /** Starts capture on an authenticated socket. Called once. */
@@ -321,17 +323,17 @@ class ScreenCapture(
                         }
                         continue
                     }
-                    val buffer = e.codec.getOutputBuffer(index) ?: continue
-                    val f = queue.obtain(info.size)
-                    buffer.position(info.offset)
-                    buffer.limit(info.offset + info.size)
-                    buffer.get(f.data, 0, info.size)
-                    f.length = info.size
-                    f.flags = when {
+                    val flags = when {
                         config -> ScreenFrame.FLAG_CONFIG
                         info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0 -> ScreenFrame.FLAG_KEY
                         else -> 0
                     }
+                    val buffer = e.codec.getOutputBuffer(index) ?: continue
+                    val f = queue.obtain(info.size, flags) ?: continue
+                    buffer.position(info.offset)
+                    buffer.limit(info.offset + info.size)
+                    buffer.get(f.data, ScreenFrame.FRAME_HEADER_LEN, info.size)
+                    f.length = info.size
                     f.ptsUs = info.presentationTimeUs.coerceAtLeast(0)
                     f.generation = gen
                     f.width = e.width
@@ -410,7 +412,7 @@ class ScreenCapture(
             val frameHeader = ByteArray(ScreenFrame.FRAME_HEADER_LEN)
             var sequence = 0
             try {
-                val out = BufferedOutputStream(socket.outputStream, 16 * 1024)
+                val out = socket.outputStream
                 writeStartNs = System.nanoTime()
                 out.write(header)
                 out.flush()
@@ -423,9 +425,8 @@ class ScreenCapture(
                         ScreenFrame.keepalive(frameHeader, sequence++)
                         out.write(frameHeader)
                     } else {
-                        ScreenFrame.header(frameHeader, f, sequence++)
-                        out.write(frameHeader)
-                        out.write(f.data, 0, f.length)
+                        ScreenFrame.header(f.data, f, sequence++)
+                        out.write(f.data, 0, ScreenFrame.FRAME_HEADER_LEN + f.length)
                     }
                     // One flush per access unit, never per NAL unit.
                     out.flush()

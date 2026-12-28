@@ -19,6 +19,8 @@ const CYCLES = Number(process.env.SCREEN_CYCLES ?? 5);
 const initialPreset = process.env.SCREEN_PRESET ?? "Balanced";
 const measureMotion = process.env.SCREEN_MEASURE !== "0";
 const resume = process.env.SCREEN_RESUME === "1";
+const motionSeconds = Number(process.env.SCREEN_MOTION_SECONDS ?? 10);
+const benchOnly = process.env.SCREEN_BENCH_ONLY === "1";
 
 const sh = (...args) => execFileSync(adb, ["-s", serial, "shell", ...args], { encoding: "utf8" });
 const emu = (...args) => execFileSync(adb, ["-s", serial, "emu", ...args], { encoding: "utf8" });
@@ -87,6 +89,36 @@ function phoneMetrics() {
 const toFront = () => { sh("monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1"); execFileSync("powershell", ["-NoProfile", "-Command", "Start-Sleep -Milliseconds 800"]); };
 const captureServiceRunning = () => /ServiceRecord\{[^}]*ScreenCaptureService/.test(sh("dumpsys", "activity", "services", PKG));
 
+function gpuMetrics(pids, seconds) {
+  const ps = String.raw`
+    $pids = @(${pids.join(",")})
+    $readings = Get-Counter '\GPU Engine(*)\Utilization Percentage' -SampleInterval 1 -MaxSamples ${seconds}
+    $engines = foreach ($reading in $readings) {
+      $reading.CounterSamples | Where-Object { $_.InstanceName -match 'pid_(\d+)_.+engtype_(3d|videodecode|copy)$' -and [int]$Matches[1] -in $pids } |
+        Group-Object { ($_.InstanceName -split '_engtype_')[-1] } |
+        ForEach-Object { [pscustomobject]@{ engine = $_.Name; percent = ($_.Group | Measure-Object CookedValue -Sum).Sum } }
+    }
+    ConvertTo-Json -InputObject @($engines) -Compress
+  `;
+  return new Promise((resolve) => {
+    const child = spawn("powershell", ["-NoProfile", "-Command", ps]);
+    let stdout = "", stderr = "";
+    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.on("error", (error) => resolve({ error: String(error) }));
+    child.on("close", (code) => {
+      try { resolve(code === 0 && !stderr ? JSON.parse(stdout) : { error: stderr.trim() }); }
+      catch { resolve({ error: "GPU counters returned no valid data" }); }
+    });
+  });
+}
+
+function percentiles(samples) {
+  const sorted = samples.filter(Number.isFinite).sort((a, b) => a - b);
+  const at = (p) => sorted.length ? +sorted[Math.ceil(p * sorted.length) - 1].toFixed(2) : null;
+  return { p50: at(0.5), p95: at(0.95), p99: at(0.99) };
+}
+
 export default async function scenario({ page, shot, setTheme, key }) {
   await page.waitForLoadState("domcontentloaded");
   await page.waitForFunction(() => Boolean(window.__TAURI_INTERNALS__?.invoke && document.querySelector(".page-header")));
@@ -143,13 +175,14 @@ export default async function scenario({ page, shot, setTheme, key }) {
   await page.keyboard.press("Escape");
   await setTheme("dark");
   const perms = dev().permissions;
-  if (!resume && perms.screen) await invoke("set_device_permissions", { id: device.id, permissions: { ...perms, screen: false } });
+  if (!resume && !benchOnly && perms.screen) await invoke("set_device_permissions", { id: device.id, permissions: { ...perms, screen: false } });
   await key("Control+7");
   const deviceSwitch = page.getByLabel("Phone", { exact: true });
   if (await deviceSwitch.isVisible()) {
     await deviceSwitch.locator(".segment").nth(engine.devices.findIndex((d) => d.id === device.id)).click();
   }
-  if (!resume) {
+  let beforeFirstStream, phoneIdle;
+  if (!resume && !benchOnly) {
     await page.getByText("Screen mirroring is off").waitFor({ timeout: 10000 });
     check("mirroring is off by default on the PC", true);
     await shot("screen-01-off-dark");
@@ -173,10 +206,21 @@ export default async function scenario({ page, shot, setTheme, key }) {
     await tap(/Allow the PC to request screen sharing/);
     await page.getByRole("button", { name: "Start mirroring" }).waitFor({ timeout: 15000 });
     check("both sides allow it; Start is offered", true);
-    const beforeFirstStream = cpuOver(pcProcesses(), pcProcesses(), 1);
-    const phoneIdle = phoneMetrics();
+    beforeFirstStream = cpuOver(pcProcesses(), pcProcesses(), 1);
+    phoneIdle = phoneMetrics();
     note(`before first stream: private memory app ${beforeFirstStream.appMiB} MiB, WebView2 ${beforeFirstStream.webviewMiB} MiB, phone PSS ${phoneIdle.pssMiB} MiB`);
     await shot("screen-03-ready-dark");
+  }
+  if (benchOnly) {
+    if (!perms.screen) await invoke("set_device_permissions", { id: device.id, permissions: { ...perms, screen: true } });
+    await tap(/^Screen sharing$/);
+    if (!(await invoke("get_features")).devices.find((d) => d.id === device.id)?.peer?.screen_send) {
+      await tap(/Allow the PC to request screen sharing/);
+    }
+    await page.getByRole("button", { name: "Start mirroring" }).waitFor({ timeout: 15000 });
+    const idle = pcProcesses();
+    beforeFirstStream = cpuOver(idle, idle, 1);
+    phoneIdle = phoneMetrics();
   }
 
   // ----- Consent declined -----
@@ -219,7 +263,7 @@ export default async function scenario({ page, shot, setTheme, key }) {
     throw new Error("consent dialog did not appear");
   };
   let s;
-  if (!resume) {
+  if (!resume && !benchOnly) {
     await startOnPc();
     await page.getByText(/tap Start in the OpenLink notification/).waitFor({ timeout: 5000 });
     await shot("screen-04-waiting-dark");
@@ -271,6 +315,25 @@ export default async function scenario({ page, shot, setTheme, key }) {
       sh("input", "keyevent", "KEYCODE_BACK");
       await tap(/^Screen sharing$/);
     }
+    const probe = process.env.SCREEN_TRAY === "1" ? null : await page.evaluateHandle(() => {
+      const decoder = window.VideoDecoder;
+      const ready = new WeakMap();
+      window.VideoDecoder = new Proxy(decoder, {
+        construct(target, [init], newTarget) {
+          return Reflect.construct(target, [{
+            ...init,
+            output(frame) {
+              ready.set(frame, performance.now());
+              init.output(frame);
+            },
+          }], newTarget);
+        },
+      });
+      return {
+        age(frame, now) { return now - ready.get(frame); },
+        restore() { window.VideoDecoder = decoder; },
+      };
+    });
     const startupMs = await startStreaming();
     note(`consent tap to visible canvas, including test polling: ${startupMs} ms`);
     s = await screen();
@@ -288,8 +351,25 @@ export default async function scenario({ page, shot, setTheme, key }) {
           await invoke("set_device_permissions", { id: device.id, permissions: { ...perms, screen: true } });
         }
       }
+      // CloseMainWindow can select Tao's event window instead of the viewer.
       const closed = execFileSync("powershell", ["-NoProfile", "-Command",
-        "(Get-Process openlink | Where-Object MainWindowHandle -NE 0 | Select-Object -First 1).CloseMainWindow()"],
+        `
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class OpenLinkTrayTest {
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
+            [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint owner);
+            [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+          }
+'@
+          $viewer = [OpenLinkTrayTest]::FindWindow('Tauri Window', 'OpenLink')
+          [uint32]$owner = 0
+          $null = [OpenLinkTrayTest]::GetWindowThreadProcessId($viewer, [ref]$owner)
+          if ($owner -in @(Get-Process openlink | Select-Object -ExpandProperty Id)) {
+            [OpenLinkTrayTest]::PostMessage($viewer, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
+          }
+        `],
       { encoding: "utf8" }).trim();
       check("the native viewer window received Close", closed === "True");
       let processes = [];
@@ -304,7 +384,7 @@ export default async function scenario({ page, shot, setTheme, key }) {
       logcat.kill();
       return;
     }
-    if (measureMotion) {
+    if (measureMotion && !benchOnly) {
       sh("am", "start", "-a", "android.settings.DEVICE_INFO_SETTINGS");
       await sleep(2000);
       const staticStart = (await screen()).frames;
@@ -313,32 +393,87 @@ export default async function scenario({ page, shot, setTheme, key }) {
       check("stream stays live on a static display", staticEnd.phase === "streaming", `${staticEnd.frames - staticStart} pictures in 7 s`);
       sh("am", "start", "-a", "android.settings.SETTINGS");
       await sleep(1500);
+    } else if (measureMotion) {
+      sh("am", "start", "-a", "android.settings.SETTINGS");
     }
     if (await page.getByRole("button", { name: "Show performance" }).isVisible()) await page.getByRole("button", { name: "Show performance" }).click();
 
     // Measurement under continuous motion (a scrolling list).
-    const mover = measureMotion ? motion() : null;
-    await sleep(measureMotion ? 3000 : 0);
+    let mover = !benchOnly && measureMotion ? motion() : null;
+    if (!benchOnly && measureMotion) await sleep(3000);
     const pcBefore = pcProcesses();
     const framesBefore = (await screen()).frames;
+    let framesAfter = framesBefore;
+    const takePaints = await page.evaluateHandle((probe) => {
+      const canvas = document.querySelector("canvas.screen-canvas");
+      const ctx = canvas.getContext("2d");
+      const draw = ctx.drawImage;
+      const paints = [];
+      const ages = [];
+      const start = performance.now();
+      Object.defineProperty(ctx, "drawImage", {
+        configurable: true,
+        value(frame, ...args) {
+          const now = performance.now();
+          ages.push(probe.age(frame, now));
+          draw.call(this, frame, ...args);
+          paints.push(now);
+        },
+      });
+      return () => {
+        delete ctx.drawImage;
+        probe.restore();
+        return { paints, ages, ms: performance.now() - start };
+      };
+    }, probe);
+    const gpu = gpuMetrics(pcBefore.map((p) => p.id), measureMotion ? motionSeconds : 3);
     const tm = Date.now();
+    if (benchOnly && measureMotion) mover = motion();
     const samples = [];
-    for (let i = 0; i < (measureMotion ? 10 : 3); i++) {
-      await sleep(1000);
-      samples.push(await stats());
+    let paint;
+    try {
+      for (let i = 0; i < (measureMotion ? motionSeconds : 3); i++) {
+        await sleep(1000);
+        samples.push(await stats());
+        const current = await screen();
+        if (current.phase === "streaming") framesAfter = current.frames;
+      }
+    } finally {
+      paint = await takePaints.evaluate((finish) => finish());
+      await takePaints.dispose();
+      await probe.dispose();
     }
     const secs = (Date.now() - tm) / 1000;
-    const pcAfter = pcProcesses();
     s = await screen();
+    if (s.phase === "streaming") framesAfter = s.frames;
+    const pcAfter = pcProcesses();
     const phone = phoneMetrics();
     mover?.kill();
+    const gpuSamples = await gpu;
     const rendered = samples.map((x) => parseInt(x.Rendered, 10)).filter((n) => !Number.isNaN(n));
-    const avg = (a) => (a.reduce((x, y) => x + y, 0) / Math.max(1, a.length)).toFixed(1);
+    const receivedFps = (framesAfter - framesBefore) / secs;
+    const renderedFps = paint.paints.length * 1000 / paint.ms;
+    const frameTimeMs = percentiles(paint.paints.slice(1).map((t, i) => t - paint.paints[i]));
+    const renderQueueMs = percentiles(paint.ages);
+    const networkQueueMs = percentiles(samples.map((x) => parseInt(x["Network queueing"], 10)));
     const cpu = cpuOver(pcBefore, pcAfter, secs);
-    note(`${secs.toFixed(1)} s ${measureMotion ? "under motion" : "with light UI activity"}: received ${((s.frames - framesBefore) / secs).toFixed(1)} fps, rendered avg ${avg(rendered)} fps, last stats ${JSON.stringify(samples.at(-1))}`);
+    note(`${secs.toFixed(1)} s ${measureMotion ? "under motion" : "with light UI activity"}: received ${receivedFps.toFixed(1)} fps, rendered ${renderedFps.toFixed(1)} fps, frame times ${JSON.stringify(frameTimeMs)} ms, decoded-frame queue age ${JSON.stringify(renderQueueMs)} ms, estimated network queueing ${JSON.stringify(networkQueueMs)} ms`);
+    note(`last stats ${JSON.stringify(samples.at(-1))}`);
     note(`PC CPU (% of one core): app ${cpu.app}, WebView2 ${cpu.webview}; private memory app ${cpu.appMiB} MiB, WebView2 ${cpu.webviewMiB} MiB`);
     note(`phone: OpenLink CPU ${phone.cpu}%, PSS ${phone.pssMiB} MiB`);
-    writeFileSync(join(work, "samples.json"), JSON.stringify({ startupMs, samples, screen: s, cpu, phone, beforeFirstStream, phoneIdle }, null, 2));
+    writeFileSync(join(work, "samples.json"), JSON.stringify({ startupMs, receivedFps, renderedFps, frameTimeMs, renderQueueMs, networkQueueMs, samples, gpuSamples, screen: s, cpu, phone, beforeFirstStream, phoneIdle }, null, 2));
+    if (benchOnly) {
+      if (s.phase === "streaming") {
+        await page.getByRole("button", { name: "Stop" }).click();
+        await waitScreen((x) => x.phase === "ended", 10000, "stopped");
+      }
+      for (let i = 0; i < 20 && captureServiceRunning(); i++) await sleep(250);
+      check("capture service and projection are released", !captureServiceRunning() && !sh("dumpsys", "media_projection").includes(PKG));
+      note(`stream state at the end of the measurement: ${s.phase}${s.reason ? ` (${s.reason})` : ""}`);
+      logcat.kill();
+      writeFileSync(join(work, "logcat.txt"), lines.join("\n"));
+      return;
+    }
     const liveCanvas = await page.locator("canvas.screen-canvas:not([hidden])").isVisible();
     check("pictures are decoded and painted", measureMotion ? rendered.some((n) => n > 0) : liveCanvas, `rendered ${rendered.join(",")}`);
     check("decoder reported", /Hardware|Software/.test(samples.at(-1).Decoder), samples.at(-1).Decoder);

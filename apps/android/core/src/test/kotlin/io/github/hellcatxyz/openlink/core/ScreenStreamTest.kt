@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -41,11 +42,12 @@ class ScreenStreamTest {
 
     @Test
     fun frame_header_matches_the_wire_layout() {
-        val out = ByteArray(ScreenFrame.FRAME_HEADER_LEN)
-        val f = EncodedFrame(ByteArray(4), length = 4, flags = ScreenFrame.FLAG_KEY, ptsUs = 0x0102030405L, generation = 3, width = 720, height = 1600)
+        val body = byteArrayOf(0, 0, 1, 0x65)
+        val out = ByteArray(ScreenFrame.FRAME_HEADER_LEN) + body
+        val f = EncodedFrame(out, length = 4, flags = ScreenFrame.FLAG_KEY, ptsUs = 0x0102030405L, generation = 3, width = 720, height = 1600)
         ScreenFrame.header(out, f, 9)
         val expected = byteArrayOf(1, 1, 0, 3, 0x02, 0xD0.toByte(), 0x06, 0x40, 0, 0, 0, 9, 0, 0, 0, 0x01, 0x02, 0x03, 0x04, 0x05, 0, 0, 0, 4)
-        assertArrayEquals(expected, out)
+        assertArrayEquals(expected + body, out)
         assertThrows(IllegalArgumentException::class.java) { ScreenFrame.header(out, frame(ScreenFrame.FLAG_CONFIG, ScreenFrame.MAX_CONFIG + 1), 0) }
         val h = ScreenFrame.streamHeader("AAECAwQFBgcICQoLDA0ODw", "EBESExQVFhcYGRobHB0eHw")
         assertEquals(ScreenFrame.STREAM_HEADER_LEN, h.size)
@@ -69,6 +71,22 @@ class ScreenStreamTest {
         assertFalse(q.take(0)!!.isKey)
         assertNull(q.take(0))
         assertEquals(4, q.dropped)
+    }
+
+    @Test
+    fun encoder_queue_reuses_large_buffers_and_skips_unusable_deltas() {
+        val q = FrameQueue()
+        val deltas = List(4) { q.obtain(12_000, 0)!! }
+        val idr = q.obtain(180_000, ScreenFrame.FLAG_KEY)!!
+        deltas.forEach(q::recycle)
+        q.recycle(idr)
+        q.invalidatePictures()
+
+        assertNull(q.obtain(12_000, 0))
+        assertSame(idr, q.obtain(180_000, ScreenFrame.FLAG_KEY))
+        assertEquals(1, q.dropped)
+        q.close()
+        assertNull(q.obtain(180_000, ScreenFrame.FLAG_KEY))
     }
 
     @Test
