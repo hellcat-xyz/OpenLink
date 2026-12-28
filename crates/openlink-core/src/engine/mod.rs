@@ -588,6 +588,27 @@ impl Engine {
         self.inner.files_tx.subscribe()
     }
 
+    /// Webcam state, using the common AVC viewer snapshot.
+    pub fn subscribe_webcam(&self) -> watch::Receiver<screen::ScreenSnapshot> {
+        self.inner.webcam_tx.subscribe()
+    }
+    /// Request a camera preview from the selected phone.
+    pub fn start_webcam(
+        &self,
+        id: &str,
+        front: bool,
+    ) -> Result<screen::ViewerStream, CommandError> {
+        self.inner.start_webcam(id, front)
+    }
+    /// End camera preview.
+    pub fn stop_webcam(&self) {
+        self.inner.stop_webcam();
+    }
+    /// Request an IDR to recover the camera decoder.
+    pub fn webcam_keyframe(&self) {
+        self.inner.webcam_keyframe(None);
+    }
+
     /// Screen mirroring, published on change and once per second while streaming.
     pub fn subscribe_screen(&self) -> watch::Receiver<screen::ScreenSnapshot> {
         self.inner.screen_tx.subscribe()

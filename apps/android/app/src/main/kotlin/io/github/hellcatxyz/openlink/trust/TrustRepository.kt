@@ -51,6 +51,7 @@ data class PcPermissions(
     val allowRing: Boolean = false,
     /** Let this PC request screen sharing (each session still needs Android's consent). */
     val shareScreen: Boolean = false,
+    val shareWebcam: Boolean = false,
     /** Lets this PC browse media Android authorized for OpenLink. */
     val shareGallery: Boolean = false,
 ) {
@@ -65,6 +66,7 @@ data class PcPermissions(
         shareMedia = shareMedia,
         allowRing = allowRing,
         shareScreen = shareScreen,
+        shareWebcam = shareWebcam,
         shareGallery = shareGallery,
     )
 }
@@ -154,6 +156,7 @@ class TrustRepository(context: Context) {
                 clipboardAutoSend = current.clipboardAutoSend && next.clipboardAutoSend,
                 clipboardAutoCopy = current.clipboardAutoCopy && next.clipboardAutoCopy,
                 shareGallery = current.shareGallery && next.shareGallery,
+                shareWebcam = current.shareWebcam && next.shareWebcam,
             )
             _pcs.value = _pcs.value.map { if (it.id == id) it.copy(permissions = revokedOnly) else it }
             false

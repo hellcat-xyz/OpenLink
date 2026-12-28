@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-request-webcam-keyframe"
+description = "Enables the request_webcam_keyframe command without any pre-configured scope."
+commands.allow = ["request_webcam_keyframe"]
+
+[[permission]]
+identifier = "deny-request-webcam-keyframe"
+description = "Denies the request_webcam_keyframe command without any pre-configured scope."
+commands.deny = ["request_webcam_keyframe"]

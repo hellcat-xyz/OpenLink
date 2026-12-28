@@ -41,7 +41,7 @@ import io.github.hellcatxyz.openlink.ui.theme.OpenLinkTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Destinations. Home is the root; the others are pushed on top of it. */
-enum class Route { HOME, SCANNER, PAIRING, MANUAL, SETTINGS, PERMISSIONS, NOTIFICATIONS, CLIPBOARD, FILES, SCREEN, GALLERY }
+enum class Route { HOME, SCANNER, PAIRING, MANUAL, SETTINGS, PERMISSIONS, NOTIFICATIONS, CLIPBOARD, FILES, SCREEN, GALLERY, WEBCAM }
 
 class Navigator(initial: List<Route>) {
     val stack = mutableStateListOf<Route>().apply { addAll(initial) }
@@ -158,6 +158,8 @@ fun AppRoot(app: OpenLinkApplication, requestedRoute: MutableStateFlow<Route?> =
                             else -> "Off"
                         },
                         onGallery = { navigator.push(Route.GALLERY) },
+                        webcam = if (effective.webcam) "Ready" else "Off",
+                        onWebcam = { navigator.push(Route.WEBCAM) },
                     ),
                 )
                 Route.SCANNER -> ScannerScreen(
@@ -224,6 +226,7 @@ fun AppRoot(app: OpenLinkApplication, requestedRoute: MutableStateFlow<Route?> =
                 Route.CLIPBOARD -> ClipboardScreen(app, onBack = { navigator.pop() })
                 Route.FILES -> io.github.hellcatxyz.openlink.ui.screens.FilesScreen(app, onBack = { navigator.pop() })
                 Route.SCREEN -> io.github.hellcatxyz.openlink.ui.screens.ScreenShareScreen(app, onBack = { navigator.pop() })
+                Route.WEBCAM -> io.github.hellcatxyz.openlink.ui.screens.WebcamScreen(app, onBack = { navigator.pop() })
                 Route.GALLERY -> io.github.hellcatxyz.openlink.ui.screens.GalleryAccessScreen(app, onBack = { navigator.pop() })
             }
         }

@@ -1,0 +1,12 @@
+{
+  "note": "Independent webcam consent protocol",
+  "state": "established",
+  "payload": "{\"type\":\"webcam_approved\",\"id\":7,\"body\":{\"stream\":\"AAECAwQFBgcICQoLDA0ODw\"}}",
+  "canonical": {
+    "type": "webcam_approved",
+    "id": 7,
+    "body": {
+      "stream": "AAECAwQFBgcICQoLDA0ODw"
+    }
+  }
+}

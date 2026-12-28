@@ -154,6 +154,9 @@ pub fn decode(payload: &[u8], state: ConnState) -> Result<Envelope, DecodeError>
                 let reset = fd::optional_bool(o, "reset")?;
                 Ok(Message::GalleryChanged { reset })
             }),
+            "webcam_start" | "webcam_approved" | "webcam_stop" | "webcam_keyframe" => {
+                super::webcam::decode(known, body)
+            }
             "screen_start" => super::screen::decode_screen_start(body),
             "screen_status" => super::screen::decode_screen_status(body),
             "screen_control" => super::screen::decode_screen_control(body),

@@ -530,3 +530,123 @@ async fn viewer_going_away_ends_the_stream() -> R {
     assert_eq!(ended(&mut pc).await?, "stopped_remote");
     Ok(())
 }
+
+#[tokio::test]
+async fn webcam_requires_approval_then_streams_and_revokes() -> R {
+    use openlink_core::engine::webcam::{ALPN, Claim};
+    use openlink_core::protocol::CAP_WEBCAM;
+    let mut pc = start_pc().await?;
+    let phone = Identity::generate()?;
+    pair_phone(&mut pc, &phone).await?;
+    let id = phone.fingerprint().device_id();
+    let tls = connect(
+        pc.addr,
+        client_config(&phone, pc.engine.fingerprint(), ALPN_TRUSTED)?,
+    )
+    .await?;
+    let (mut handle, _task) = session::spawn(
+        tls,
+        SessionConfig::new(Role::Client, hello(&[CAP_FEATURES, CAP_WEBCAM])?),
+    );
+    wait(&mut pc.snapshot, |s| {
+        s.devices
+            .iter()
+            .find(|d| d.id == id && matches!(d.connection, ConnectionStatus::Connected { .. }))
+            .map(|_| ())
+    })
+    .await?;
+    send(
+        &handle,
+        Message::FeatureState(FeatureState {
+            webcam_send: true,
+            ..FeatureState::default()
+        }),
+    )
+    .await?;
+    wait(&mut pc.features, |s| {
+        s.devices
+            .iter()
+            .find(|d| d.id == id && d.support.webcam)
+            .map(|_| ())
+    })
+    .await?;
+    assert!(pc.engine.start_webcam(&id, false).is_err());
+    pc.engine
+        .set_permissions(
+            &id,
+            DevicePermissions {
+                webcam: true,
+                ..DevicePermissions::default()
+            },
+        )
+        .await?;
+    wait(&mut pc.features, |s| {
+        s.devices
+            .iter()
+            .find(|d| d.id == id && d.effective.webcam)
+            .map(|_| ())
+    })
+    .await?;
+    let mut viewer = pc.engine.start_webcam(&id, false)?;
+    let claim = recv(&mut handle, |m| match m {
+        Message::WebcamStart {
+            stream,
+            token,
+            front,
+        } => {
+            assert!(!front);
+            Some(Claim {
+                stream: *stream,
+                token: *token,
+            })
+        }
+        _ => None,
+    })
+    .await?;
+    let open = || async {
+        let mut s = connect(
+            pc.addr,
+            client_config(&phone, pc.engine.fingerprint(), ALPN)?,
+        )
+        .await?;
+        s.write_all(&claim.encode()).await?;
+        s.flush().await?;
+        R::Ok(s)
+    };
+    let mut early = open().await?;
+    assert!(
+        closed_by_pc(&mut early).await,
+        "claim accepted without consent"
+    );
+    send(
+        &handle,
+        Message::WebcamApproved {
+            stream: claim.stream,
+        },
+    )
+    .await?;
+    recv(&mut handle, |m| match m {
+        Message::WebcamApproved { stream } if *stream == claim.stream => Some(()),
+        _ => None,
+    })
+    .await?;
+    let mut s = open().await?;
+    frame(&mut s, FLAG_CONFIG, 0, 0, CONFIG).await?;
+    frame(&mut s, FLAG_KEY, 1, 1_000, &[0, 0, 1, 0x65, 1]).await?;
+    assert_eq!(packet(&mut viewer).await?[0], VIEWER_CONFIG);
+    assert_eq!(packet(&mut viewer).await?[0], VIEWER_PICTURE);
+    let mut replay = open().await?;
+    assert!(closed_by_pc(&mut replay).await);
+    pc.engine
+        .set_permissions(&id, DevicePermissions::default())
+        .await?;
+    assert!(tokio::time::timeout(WAIT, viewer.recv()).await?.is_none());
+    assert!(closed_by_pc(&mut s).await);
+    recv(&mut handle, |m| match m {
+        Message::WebcamStop { stream } if *stream == claim.stream => Some(()),
+        _ => None,
+    })
+    .await?;
+    assert!(pc.engine.start_webcam(&id, false).is_err());
+    Ok(())
+}

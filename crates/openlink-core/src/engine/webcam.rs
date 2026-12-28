@@ -1,5 +1,4 @@
-//! Webcam admission primitive. Not wired into the production listener or control
-//! session yet. The engine must serialize calls with its trust/session registry lock.
+//! Webcam admission primitive. The engine serializes calls with its trust/session registry lock.
 use std::time::{Duration, Instant};
 
 use subtle::ConstantTimeEq;
@@ -9,7 +8,7 @@ use tokio_util::sync::CancellationToken;
 use crate::identity::Fingerprint;
 use crate::protocol::Key16;
 
-/// Separate webcam ALPN; intentionally not advertised by the production listener yet.
+/// Separate webcam ALPN, authenticated independently of screen mirroring.
 pub const ALPN: &[u8] = b"openlink-webcam/1";
 /// Fixed-length webcam connection header.
 pub const HEADER_LEN: usize = 36;

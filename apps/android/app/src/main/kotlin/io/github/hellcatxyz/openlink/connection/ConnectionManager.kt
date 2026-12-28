@@ -103,6 +103,7 @@ class ConnectionManager(
     private val media: io.github.hellcatxyz.openlink.media.MediaHub,
     private val ringer: io.github.hellcatxyz.openlink.ring.Ringer,
     private val screen: io.github.hellcatxyz.openlink.screen.ScreenShare,
+    private val webcam: io.github.hellcatxyz.openlink.webcam.WebcamShare,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val discovery = Discovery(context)
@@ -240,7 +241,10 @@ class ConnectionManager(
                 val connectGallery: ScreenConnector = { connecting ->
                     TlsTransport.connect(address.address, address.port, expected, me.keyManager(), Alpn.GALLERY, onConnecting = connecting)
                 }
-                when (val end = runSession(pc, text, socket, connectTo, connectScreen, connectGallery)) {
+                val connectWebcam: ScreenConnector = { connecting ->
+                    TlsTransport.connect(address.address, address.port, expected, me.keyManager(), io.github.hellcatxyz.openlink.core.webcam.WebcamPreface.ALPN, onConnecting = connecting)
+                }
+                when (val end = runSession(pc, text, socket, connectTo, connectScreen, connectGallery, connectWebcam)) {
                     SessionEnd.Unpaired -> {
                         trust.remove(pc.id)
                         _link.value = LinkState.NotPaired
@@ -289,11 +293,12 @@ class ConnectionManager(
         connectTo: suspend (String) -> javax.net.ssl.SSLSocket,
         connectScreen: ScreenConnector,
         connectGallery: ScreenConnector,
+        connectWebcam: ScreenConnector,
     ): SessionEnd {
         val fileConnection: suspend () -> javax.net.ssl.SSLSocket = { connectTo(Alpn.FILE) }
         val config = SessionConfig(
             localHello = hello(
-                listOf(Capabilities.DEVICE_INFO, Capabilities.BATTERY, Capabilities.FEATURES, Capabilities.NOTIFICATIONS, Capabilities.CLIPBOARD, Capabilities.FILES, Capabilities.REPLIES, Capabilities.MEDIA, Capabilities.RING, Capabilities.SCREEN, Capabilities.GALLERY),
+                listOf(Capabilities.DEVICE_INFO, Capabilities.BATTERY, Capabilities.FEATURES, Capabilities.NOTIFICATIONS, Capabilities.CLIPBOARD, Capabilities.FILES, Capabilities.REPLIES, Capabilities.MEDIA, Capabilities.RING, Capabilities.SCREEN, Capabilities.GALLERY, Capabilities.WEBCAM),
             ),
         )
         val active = ClientSession.start(socket, config)
@@ -314,6 +319,10 @@ class ConnectionManager(
             clipboard.attach(active, established.peer.deviceName)
             files.attach(active, established.peer.deviceName, fileConnection)
             screen.attach(active, established.peer.deviceName, connectScreen)
+            webcam.attach(active, established.peer.deviceName, connectWebcam) {
+                trust.pcs.value.any { it.id == pc.id && it.permissions.shareWebcam } &&
+                    active.peerFeatures.value?.webcamReceive == true && Capabilities.WEBCAM in peerCaps
+            }
             val peerState = scope.launch { active.peerFeatures.collect { _peerFeatures.value = if (Capabilities.FEATURES in peerCaps) it else null } }
             val gallery = io.github.hellcatxyz.openlink.gallery.GallerySession(
                 context.contentResolver, active, galleryAccess,
@@ -323,7 +332,7 @@ class ConnectionManager(
                 connectGallery, files,
             )
             val features = scope.launch {
-                FeatureLink(active, pc.id, peerCaps, trust, notifications, clipboard, files, media, ringer, screen, gallery, galleryAccess) { _effective.value = it }.run()
+                FeatureLink(active, pc.id, peerCaps, trust, notifications, clipboard, files, media, ringer, screen, webcam, gallery, galleryAccess) { _effective.value = it }.run()
             }
             val reason = active.awaitClosed()
             reporter.cancel()
@@ -334,6 +343,7 @@ class ConnectionManager(
             clipboard.detach(active)
             files.detach(active)
             screen.detach(active)
+            webcam.detach(active)
             _effective.value = PhoneEffective()
             _peerFeatures.value = null
             _peerSupportsFeatures.value = true

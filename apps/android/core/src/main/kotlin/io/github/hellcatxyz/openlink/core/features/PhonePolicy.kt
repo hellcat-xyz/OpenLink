@@ -20,6 +20,7 @@ public data class PhonePermissions(
     val allowRing: Boolean = false,
     /** Let the PC request screen sharing (every session still needs Android's consent). */
     val shareScreen: Boolean = false,
+    val shareWebcam: Boolean = false,
     val shareGallery: Boolean = false,
 )
 
@@ -35,6 +36,7 @@ public data class PhoneEffective(
     val media: Boolean = false,
     val ring: Boolean = false,
     val screen: Boolean = false,
+    val webcam: Boolean = false,
     val gallery: Boolean = false,
 )
 
@@ -59,6 +61,7 @@ public fun localFeatureState(
         mediaSend = permissions.shareMedia && access == NotificationAccess.GRANTED,
         ringReceive = permissions.allowRing,
         screenSend = permissions.shareScreen,
+        webcamSend = permissions.shareWebcam,
         gallerySend = permissions.shareGallery && mediaAccess,
         notificationAccess = access,
     )
@@ -85,6 +88,7 @@ public fun phoneEffective(local: FeatureState, peerCapabilities: List<String>, p
         media = Capabilities.MEDIA in peerCapabilities && local.mediaSend && peer.mediaReceive,
         ring = Capabilities.RING in peerCapabilities && local.ringReceive && peer.ringSend,
         screen = Capabilities.SCREEN in peerCapabilities && local.screenSend && peer.screenReceive,
+        webcam = Capabilities.WEBCAM in peerCapabilities && local.webcamSend && peer.webcamReceive,
         gallery = Capabilities.GALLERY in peerCapabilities && local.gallerySend,
     )
 }

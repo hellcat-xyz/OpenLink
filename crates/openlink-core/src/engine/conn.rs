@@ -60,6 +60,7 @@ struct Counters {
     file: Arc<AtomicUsize>,
     screen: Arc<AtomicUsize>,
     gallery: Arc<AtomicUsize>,
+    webcam: Arc<AtomicUsize>,
 }
 
 /// Starts the accept loop and, when listening succeeded, the mDNS advertiser.
@@ -145,8 +146,9 @@ pub(super) fn start(
                         let file = Arc::clone(&counters.file);
                         let screen = Arc::clone(&counters.screen);
                         let gallery = Arc::clone(&counters.gallery);
+                        let webcam = Arc::clone(&counters.webcam);
                         tracker.spawn(async move {
-                            handle(shared, tcp, peer, [pairing, file, screen, gallery], handshaking).await;
+                            handle(shared, tcp, peer, [pairing, file, screen, gallery, webcam], handshaking).await;
                             drop(total);
                         });
                     }
@@ -170,7 +172,7 @@ async fn handle(
     shared: Arc<Shared>,
     tcp: TcpStream,
     peer: SocketAddr,
-    [pairing, file, screen, gallery]: [Arc<AtomicUsize>; 4],
+    [pairing, file, screen, gallery, webcam]: [Arc<AtomicUsize>; 5],
     handshaking: Slot,
 ) {
     let accepted = tokio::select! {
@@ -207,6 +209,13 @@ async fn handle(
                 return;
             };
             super::state::gallery_ops::serve(shared, stream, fingerprint).await;
+        }
+        ConnKind::Webcam => {
+            drop(handshaking);
+            let Some(_webcam) = Slot::try_take(&webcam, 2) else {
+                return;
+            };
+            super::state::webcam_ops::serve(shared, stream, fingerprint).await;
         }
         ConnKind::Screen => {
             drop(handshaking);

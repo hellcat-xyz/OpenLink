@@ -252,7 +252,7 @@ internal object ExtCodec {
         }
         "gallery_open" -> GalleryMessage.Open(objectOrEmpty(body).requiredString("token").also { if (!isKey16(it)) bodyError("token") })
         "gallery_changed" -> objectOrEmpty(body).let { GalleryMessage.Changed(it.containsKey("reset") && it.requiredBoolean("reset")) }
-        else -> ScreenCodec.decode(type, body)
+        else -> WebcamCodec.decode(type, body) ?: ScreenCodec.decode(type, body)
     }
 
     private fun session(o: JsonObject): MediaSessionInfo {
@@ -338,6 +338,6 @@ internal object ExtCodec {
         }
         is GalleryMessage.Open -> buildJsonObject { put("token", m.token) }
         is GalleryMessage.Changed -> if (m.reset) buildJsonObject { put("reset", true) } else null
-        else -> ScreenCodec.body(m)
+        else -> WebcamCodec.body(m) ?: ScreenCodec.body(m)
     }
 }

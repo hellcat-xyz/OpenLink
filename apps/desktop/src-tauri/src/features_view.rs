@@ -43,6 +43,9 @@ pub struct PermissionsView {
     pub ring: bool,
     /// Allow viewing the phone's screen (each session needs consent on the phone).
     pub screen: bool,
+    /// Webcam access.
+    #[serde(default)]
+    pub webcam: bool,
 }
 
 impl From<DevicePermissions> for PermissionsView {
@@ -59,6 +62,7 @@ impl From<DevicePermissions> for PermissionsView {
             media: p.media,
             ring: p.ring,
             screen: p.screen,
+            webcam: p.webcam,
         }
     }
 }
@@ -77,6 +81,7 @@ impl From<PermissionsView> for DevicePermissions {
             media: p.media,
             ring: p.ring,
             screen: p.screen,
+            webcam: p.webcam,
         }
     }
 }
@@ -104,6 +109,8 @@ pub struct PeerFeaturesView {
     pub ring_receive: bool,
     /// Shares its screen.
     pub screen_send: bool,
+    /// Allows webcam requests.
+    pub webcam_send: bool,
     /// `granted`, `not_granted`, `disconnected`, `unknown`, or none.
     pub notification_access: Option<String>,
 }
@@ -131,6 +138,9 @@ pub struct EffectiveView {
     pub ring: bool,
     /// The phone's screen can be viewed.
     pub screen: bool,
+    /// Webcam access.
+    #[serde(default)]
+    pub webcam: bool,
     /// The phone has enabled Gallery access.
     pub gallery: bool,
 }
@@ -302,6 +312,8 @@ pub struct DeviceFeaturesView {
     pub supports_ring: bool,
     /// The phone's app supports screen sharing.
     pub supports_screen: bool,
+    /// Supports webcam requests.
+    pub supports_webcam: bool,
     /// The phone supports browsing its gallery.
     pub supports_gallery: bool,
     /// Changes when the authorized gallery catalog changes.
@@ -425,6 +437,7 @@ pub fn from_snapshot(s: &FeaturesSnapshot) -> FeaturesView {
                 supports_media: d.support.media,
                 supports_ring: d.support.ring,
                 supports_screen: d.support.screen,
+                supports_webcam: d.support.webcam,
                 supports_gallery: d.support.gallery,
                 gallery_revision: d.gallery_revision,
                 gallery_epoch: d.gallery_epoch,
@@ -446,6 +459,7 @@ pub fn from_snapshot(s: &FeaturesSnapshot) -> FeaturesView {
                     media_send: p.media_send,
                     ring_receive: p.ring_receive,
                     screen_send: p.screen_send,
+                    webcam_send: p.webcam_send,
                     notification_access: p.notification_access.map(access),
                 }),
                 effective: EffectiveView {
@@ -459,6 +473,7 @@ pub fn from_snapshot(s: &FeaturesSnapshot) -> FeaturesView {
                     media: d.effective.media,
                     ring: d.effective.ring,
                     screen: d.effective.screen,
+                    webcam: d.effective.webcam,
                     gallery: d.effective.gallery,
                 },
                 synced: d.synced,

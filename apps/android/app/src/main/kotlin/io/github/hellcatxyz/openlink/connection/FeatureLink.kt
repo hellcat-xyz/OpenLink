@@ -44,6 +44,7 @@ internal class FeatureLink(
     private val media: io.github.hellcatxyz.openlink.media.MediaHub,
     private val ringer: io.github.hellcatxyz.openlink.ring.Ringer,
     private val screen: io.github.hellcatxyz.openlink.screen.ScreenShare,
+    private val webcam: io.github.hellcatxyz.openlink.webcam.WebcamShare,
     private val gallery: io.github.hellcatxyz.openlink.gallery.GallerySession,
     private val galleryAccess: io.github.hellcatxyz.openlink.gallery.GalleryAccess,
     private val onEffective: (PhoneEffective) -> Unit,
@@ -85,6 +86,7 @@ internal class FeatureLink(
         clipboard.update(next)
         files.update(next)
         screen.update(next)
+        webcam.update(next.webcam)
         if (!next.gallery && before.gallery) {
             gallery.close()
             files.cancelGallery()
@@ -149,6 +151,7 @@ internal class FeatureLink(
                     is Message.ClipboardAck -> clipboard.onAck(m)
                     is Message.FileOffer, is Message.FileResponse, is Message.FileCancel -> files.onMessage(m)
                     is io.github.hellcatxyz.openlink.core.protocol.ScreenMessage -> screen.onMessage(m)
+                    is io.github.hellcatxyz.openlink.core.protocol.WebcamMessage -> webcam.onMessage(m)
                     is io.github.hellcatxyz.openlink.core.protocol.GalleryMessage.Open -> if (effective.gallery) gallery.start(this, m)
                     else -> Unit
                 }
@@ -158,6 +161,7 @@ internal class FeatureLink(
             mediaEpoch.incrementAndGet()
             // A ring never outlives the session that started it.
             ringer.stop(RingReason.DISCONNECTED)
+            webcam.detach(session)
             gallery.close()
             files.cancelGallery()
             ringOut.close()

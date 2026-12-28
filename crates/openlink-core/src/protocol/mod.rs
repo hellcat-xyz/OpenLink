@@ -20,6 +20,8 @@ mod json_check;
 pub mod limits;
 mod messages;
 mod screen;
+mod webcam;
+pub use webcam::CAP_WEBCAM;
 
 /// Read-only browsing of the Android device's authorized media collection.
 pub const CAP_GALLERY: &str = "gallery";

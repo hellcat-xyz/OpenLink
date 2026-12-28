@@ -403,6 +403,30 @@ pub enum Message {
     },
     /// PC to phone: asks the phone to share its screen (§11.11).
     ScreenStart(Box<super::screen::ScreenStart>),
+    /// PC requests a camera session; the phone must obtain fresh consent.
+    WebcamStart {
+        /// Random stream identifier.
+        stream: Key16,
+        /// Single-use data connection token.
+        token: Key16,
+        /// Requested front (true) or rear camera.
+        front: bool,
+    },
+    /// Phone approves this specific request on its registered control session.
+    WebcamApproved {
+        /// Stream identifier.
+        stream: Key16,
+    },
+    /// Either side ends a specific webcam session.
+    WebcamStop {
+        /// Stream identifier.
+        stream: Key16,
+    },
+    /// PC requests a fresh keyframe after dropping dependent frames.
+    WebcamKeyframe {
+        /// Stream identifier.
+        stream: Key16,
+    },
     /// Phone to PC: progress and actual video parameters of a stream.
     ScreenStatus(Box<super::screen::ScreenStatus>),
     /// PC to phone: keyframe request or quality change.
@@ -456,6 +480,10 @@ impl Message {
             Self::FileCancel { .. } => "file_cancel",
             Self::GalleryOpen { .. } => "gallery_open",
             Self::GalleryChanged { .. } => "gallery_changed",
+            Self::WebcamStart { .. } => "webcam_start",
+            Self::WebcamApproved { .. } => "webcam_approved",
+            Self::WebcamStop { .. } => "webcam_stop",
+            Self::WebcamKeyframe { .. } => "webcam_keyframe",
             Self::ScreenStart(_) => "screen_start",
             Self::ScreenStatus(_) => "screen_status",
             Self::ScreenControl(_) => "screen_control",
@@ -491,6 +519,10 @@ impl Message {
                 Some(super::files::CAP_FILES)
             }
             Self::GalleryOpen { .. } | Self::GalleryChanged { .. } => Some(super::CAP_GALLERY),
+            Self::WebcamStart { .. }
+            | Self::WebcamApproved { .. }
+            | Self::WebcamStop { .. }
+            | Self::WebcamKeyframe { .. } => Some(super::CAP_WEBCAM),
             Self::ScreenStart(_)
             | Self::ScreenStatus(_)
             | Self::ScreenControl(_)

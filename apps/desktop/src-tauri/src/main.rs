@@ -75,6 +75,11 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             feature_commands::get_media_artwork,
             feature_commands::ring_phone,
             screen::get_screen,
+            screen::get_webcam,
+            screen::start_webcam,
+            screen::read_webcam_packet,
+            screen::stop_webcam,
+            screen::request_webcam_keyframe,
             gallery::gallery_start,
             gallery::gallery_stop,
             gallery::gallery_list,
@@ -201,6 +206,7 @@ fn main() {
             app.manage(backend::Backend::new(commands::computer_name()));
             app.manage(files::DropStore::default());
             app.manage(screen::ScreenState::default());
+            app.manage(screen::WebcamState::default());
             app.manage(gallery::GalleryState::default());
             let handle = app.handle().clone();
             tray::create(&handle)?;
@@ -218,6 +224,7 @@ fn main() {
             WindowEvent::DragDrop(drop) => files::on_drag_drop(window.app_handle(), drop),
             WindowEvent::Destroyed => {
                 screen::viewer_gone(window.app_handle());
+                screen::webcam_viewer_gone(window.app_handle());
                 gallery::viewer_gone(window.app_handle());
                 window::on_destroyed(window.app_handle());
             }
@@ -237,6 +244,7 @@ fn main() {
                 } else if !settings.background_memory_saver {
                     api.prevent_close();
                     screen::viewer_gone(app);
+                    screen::webcam_viewer_gone(app);
                     gallery::viewer_gone(app);
                     let _ = window.hide();
                 }

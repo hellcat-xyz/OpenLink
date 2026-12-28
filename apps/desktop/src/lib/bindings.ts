@@ -36,7 +36,7 @@ export const commands = {
 	/** The latest notifications and clipboard state. Later changes arrive as the `features` event. */
 	getFeatures: (options?: InvokeOptions) => __TAURI_INVOKE<FeaturesView_Serialize>("get_features", undefined, options),
 	/** Sets a device's feature permissions. Revocations take effect at once. */
-	setDevicePermissions: (id: string, permissions: PermissionsView, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_device_permissions", { id, permissions }, options),
+	setDevicePermissions: (id: string, permissions: PermissionsView_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_device_permissions", { id, permissions }, options),
 	/** Asks the phone to dismiss one notification. The result arrives in the `features` event. */
 	dismissNotification: (device: string, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("dismiss_notification", { device, key }, options),
 	/**
@@ -52,6 +52,16 @@ export const commands = {
 	ringPhone: (device: string, seconds: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("ring_phone", { device, seconds }, options),
 	/** The current stream state. Later changes arrive as the `screen` event. */
 	getScreen: (options?: InvokeOptions) => __TAURI_INVOKE<ScreenStateView_Serialize>("get_screen", undefined, options),
+	/** Current camera session state. */
+	getWebcam: (options?: InvokeOptions) => __TAURI_INVOKE<ScreenStateView_Serialize>("get_webcam", undefined, options),
+	/** Request a fresh camera session. Phone approval is mandatory. */
+	startWebcam: (device: string, front: boolean, options?: InvokeOptions) => __TAURI_INVOKE<number>("start_webcam", { device, front }, options),
+	/** Reads one camera packet; only one read per viewer is permitted. */
+	readWebcamPacket: (viewer: number, options?: InvokeOptions) => __TAURI_INVOKE<ScreenPacket>("read_webcam_packet", { viewer }, options),
+	/** Stops only the webcam session belonging to this viewer. */
+	stopWebcam: (viewer: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("stop_webcam", { viewer }, options),
+	/** Requests a keyframe for the current authorized camera viewer. */
+	requestWebcamKeyframe: (viewer: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("request_webcam_keyframe", { viewer }, options),
 	galleryStart: (device: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("gallery_start", { device }, options),
 	galleryStop: (viewer: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("gallery_stop", { viewer }, options),
 	galleryList: (viewer: number, query: Query_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<GalleryPage_Serialize>("gallery_list", { viewer, query }, options),
@@ -304,6 +314,8 @@ export type DeviceFeaturesView_Deserialize = {
 	supports_ring: boolean,
 	/**  The phone's app supports screen sharing. */
 	supports_screen: boolean,
+	/**  Supports webcam requests. */
+	supports_webcam: boolean,
 	/**  The phone supports browsing its gallery. */
 	supports_gallery: boolean,
 	/**  Changes when the authorized gallery catalog changes. */
@@ -317,7 +329,7 @@ export type DeviceFeaturesView_Deserialize = {
 	/**  The phone's policy, once received. */
 	peer?: PeerFeaturesView_Deserialize | null,
 	/**  In effect now. */
-	effective: EffectiveView,
+	effective: EffectiveView_Deserialize,
 	/**  A full notification snapshot of this session arrived. */
 	synced: boolean,
 	/**  Current, unseen, not hidden notifications. */
@@ -348,6 +360,8 @@ export type DeviceFeaturesView_Serialize = {
 	supports_ring: boolean,
 	/**  The phone's app supports screen sharing. */
 	supports_screen: boolean,
+	/**  Supports webcam requests. */
+	supports_webcam: boolean,
 	/**  The phone supports browsing its gallery. */
 	supports_gallery: boolean,
 	/**  Changes when the authorized gallery catalog changes. */
@@ -361,7 +375,7 @@ export type DeviceFeaturesView_Serialize = {
 	/**  The phone's policy, once received. */
 	peer: PeerFeaturesView_Serialize | null,
 	/**  In effect now. */
-	effective: EffectiveView,
+	effective: EffectiveView_Serialize,
 	/**  A full notification snapshot of this session arrived. */
 	synced: boolean,
 	/**  Current, unseen, not hidden notifications. */
@@ -437,7 +451,7 @@ export type DeviceView_Deserialize = {
 	/**  Remote address. */
 	address?: string | null,
 	/**  Feature permissions granted on this PC. */
-	permissions: PermissionsView,
+	permissions: PermissionsView_Deserialize,
 };
 
 /**  A trusted device. */
@@ -471,7 +485,7 @@ export type DeviceView_Serialize = {
 	/**  Remote address. */
 	address: string | null,
 	/**  Feature permissions granted on this PC. */
-	permissions: PermissionsView,
+	permissions: PermissionsView_Serialize,
 };
 
 /**  mDNS state. */
@@ -509,7 +523,10 @@ export type DroppedFiles = {
 };
 
 /**  Access in effect now. */
-export type EffectiveView = {
+export type EffectiveView = EffectiveView_Serialize | EffectiveView_Deserialize;
+
+/**  Access in effect now. */
+export type EffectiveView_Deserialize = {
 	/**  Notifications are mirrored. */
 	notifications: boolean,
 	/**  Dismissal works. */
@@ -530,6 +547,36 @@ export type EffectiveView = {
 	ring: boolean,
 	/**  The phone's screen can be viewed. */
 	screen: boolean,
+	/**  Webcam access. */
+	webcam?: boolean,
+	/**  The phone has enabled Gallery access. */
+	gallery: boolean,
+};
+
+/**  Access in effect now. */
+export type EffectiveView_Serialize = {
+	/**  Notifications are mirrored. */
+	notifications: boolean,
+	/**  Dismissal works. */
+	dismiss: boolean,
+	/**  Text can be sent to the phone. */
+	clipboard_to_peer: boolean,
+	/**  Text from the phone is accepted. */
+	clipboard_from_peer: boolean,
+	/**  Files can be offered to the phone. */
+	files_to_peer: boolean,
+	/**  File offers from the phone are accepted. */
+	files_from_peer: boolean,
+	/**  Replies can be sent. */
+	reply: boolean,
+	/**  Media sessions are shown and controllable. */
+	media: boolean,
+	/**  The phone can be rung. */
+	ring: boolean,
+	/**  The phone's screen can be viewed. */
+	screen: boolean,
+	/**  Webcam access. */
+	webcam: boolean,
 	/**  The phone has enabled Gallery access. */
 	gallery: boolean,
 };
@@ -1018,6 +1065,8 @@ export type PeerFeaturesView_Deserialize = {
 	ring_receive: boolean,
 	/**  Shares its screen. */
 	screen_send: boolean,
+	/**  Allows webcam requests. */
+	webcam_send: boolean,
 	/**  `granted`, `not_granted`, `disconnected`, `unknown`, or none. */
 	notification_access?: string | null,
 };
@@ -1044,12 +1093,17 @@ export type PeerFeaturesView_Serialize = {
 	ring_receive: boolean,
 	/**  Shares its screen. */
 	screen_send: boolean,
+	/**  Allows webcam requests. */
+	webcam_send: boolean,
 	/**  `granted`, `not_granted`, `disconnected`, `unknown`, or none. */
 	notification_access: string | null,
 };
 
 /**  Feature permissions of one device on this PC. */
-export type PermissionsView = {
+export type PermissionsView = PermissionsView_Serialize | PermissionsView_Deserialize;
+
+/**  Feature permissions of one device on this PC. */
+export type PermissionsView_Deserialize = {
 	/**  Mirror the phone's notifications. */
 	notifications: boolean,
 	/**  Allow dismissing them on the phone. */
@@ -1072,6 +1126,36 @@ export type PermissionsView = {
 	ring: boolean,
 	/**  Allow viewing the phone's screen (each session needs consent on the phone). */
 	screen: boolean,
+	/**  Webcam access. */
+	webcam?: boolean,
+};
+
+/**  Feature permissions of one device on this PC. */
+export type PermissionsView_Serialize = {
+	/**  Mirror the phone's notifications. */
+	notifications: boolean,
+	/**  Allow dismissing them on the phone. */
+	notification_dismiss: boolean,
+	/**  Accept clipboard text from the phone. */
+	clipboard_receive: boolean,
+	/**  Allow sending clipboard text to the phone. */
+	clipboard_send: boolean,
+	/**  Send copies automatically (one device at most). */
+	clipboard_auto_send: boolean,
+	/**  Accept file offers from the phone (each one still needs approval). */
+	files_receive: boolean,
+	/**  Allow sending files to the phone. */
+	files_send: boolean,
+	/**  Allow replying to its notifications. */
+	notification_reply: boolean,
+	/**  Show and control its media sessions. */
+	media: boolean,
+	/**  Allow ringing the phone. */
+	ring: boolean,
+	/**  Allow viewing the phone's screen (each session needs consent on the phone). */
+	screen: boolean,
+	/**  Webcam access. */
+	webcam: boolean,
 };
 
 /**  QR module matrix, row-major, `1` dark. */

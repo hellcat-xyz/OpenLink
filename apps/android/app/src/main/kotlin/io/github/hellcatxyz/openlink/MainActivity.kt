@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
         when (intent?.action) {
             ACTION_OPEN_CLIPBOARD -> requestedRoute.value = Route.CLIPBOARD
             ACTION_OPEN_FILES -> requestedRoute.value = Route.FILES
+            ACTION_OPEN_WEBCAM -> requestedRoute.value = Route.WEBCAM
         }
     }
 
@@ -64,5 +65,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_OPEN_CLIPBOARD = "io.github.hellcatxyz.openlink.action.OPEN_CLIPBOARD"
         const val ACTION_OPEN_FILES = "io.github.hellcatxyz.openlink.action.OPEN_FILES"
+        const val ACTION_OPEN_WEBCAM = "io.github.hellcatxyz.openlink.action.OPEN_WEBCAM"
     }
 }

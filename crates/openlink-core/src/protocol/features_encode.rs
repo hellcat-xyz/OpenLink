@@ -63,6 +63,8 @@ fn feature_state(state: &FeatureState) -> Value {
         ("ring_receive", state.ring_receive),
         ("screen_send", state.screen_send),
         ("screen_receive", state.screen_receive),
+        ("webcam_send", state.webcam_send),
+        ("webcam_receive", state.webcam_receive),
         ("gallery_send", state.gallery_send),
     ] {
         if on {

@@ -1,6 +1,7 @@
 import type { IconSvgElement } from "@hugeicons/react";
 import {
   Add01Icon,
+  Camera01Icon,
   ClipboardIcon,
   Copy01Icon,
   FileUploadIcon,
@@ -172,6 +173,7 @@ export function usePaletteExtensions(): PaletteAction[] {
     }
   }
   actions.push({ id: "open-screen", group: "Navigate", icon: ComputerPhoneSyncIcon, label: "Open Screen", keywords: ["mirror", "screen", "display", "cast"], hint: "Ctrl+7", run: () => navigate("screen") });
+  actions.push({ id: "open-webcam", group: "Navigate", icon: Camera01Icon, label: "Open Webcam", keywords: ["camera", "video", "preview"], hint: "Ctrl+9", run: () => navigate("webcam") });
   if (device && device.connection === "connected" && f?.effective.screen) {
     actions.push({
       id: "mirror-screen",

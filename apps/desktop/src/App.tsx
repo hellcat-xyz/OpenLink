@@ -16,6 +16,8 @@ import { useApp } from "./lib/app";
 
 const GalleryPage = lazy(() => import("./features/gallery/GalleryPage").then((module) => ({ default: module.GalleryPage })));
 
+const WebcamPage = lazy(() => import("./features/webcam/WebcamPage").then((module) => ({ default: module.WebcamPage })));
+
 function CurrentView() {
   const view = useApp((state) => state.view);
   switch (view) {
@@ -35,6 +37,8 @@ function CurrentView() {
       return <ScreenPage />;
     case "gallery":
       return <Suspense fallback={null}><GalleryPage /></Suspense>;
+    case "webcam":
+      return <Suspense fallback={null}><WebcamPage /></Suspense>;
     case "settings":
       return <SettingsPage />;
   }

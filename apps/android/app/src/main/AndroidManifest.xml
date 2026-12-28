@@ -14,6 +14,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <!-- Screen sharing: a mediaProjection foreground service, only while a stream runs. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <!-- A normal permission; satisfies the connectedDevice runtime prerequisite. -->
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -124,6 +125,8 @@
         <receiver
             android:name=".screen.ScreenActionReceiver"
             android:exported="false" />
+
+        <service android:name=".webcam.WebcamService" android:exported="false" android:foregroundServiceType="camera" />
 
         <!-- Stop ringing action of the Find my phone notification. Not exported. -->
         <receiver

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-start-webcam"
+description = "Enables the start_webcam command without any pre-configured scope."
+commands.allow = ["start_webcam"]
+
+[[permission]]
+identifier = "deny-start-webcam"
+description = "Denies the start_webcam command without any pre-configured scope."
+commands.deny = ["start_webcam"]

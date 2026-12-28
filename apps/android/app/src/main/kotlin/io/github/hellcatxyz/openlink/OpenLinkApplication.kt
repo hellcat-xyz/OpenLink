@@ -28,6 +28,8 @@ class OpenLinkApplication : Application() {
         private set
     lateinit var ringer: io.github.hellcatxyz.openlink.ring.Ringer
         private set
+    lateinit var webcam: io.github.hellcatxyz.openlink.webcam.WebcamShare
+        private set
     lateinit var screen: io.github.hellcatxyz.openlink.screen.ScreenShare
         private set
 
@@ -48,10 +50,11 @@ class OpenLinkApplication : Application() {
         media = io.github.hellcatxyz.openlink.media.MediaHub(this, notifications)
         ringer = io.github.hellcatxyz.openlink.ring.Ringer(this)
         screen = io.github.hellcatxyz.openlink.screen.ScreenShare(this)
+        webcam = io.github.hellcatxyz.openlink.webcam.WebcamShare(this)
         when (val result = KeystoreIdentity.loadOrCreate()) {
             is IdentityResult.Ready -> identity = result.identity
             is IdentityResult.Unavailable -> identityError = result.reason
         }
-        connections = ConnectionManager(this, trust, { identity }, identityError, notifications, clipboard, files, media, ringer, screen)
+        connections = ConnectionManager(this, trust, { identity }, identityError, notifications, clipboard, files, media, ringer, screen, webcam)
     }
 }

@@ -328,3 +328,159 @@ pub async fn set_screen_quality(
         })
         .await
 }
+
+/// Independent camera preview state and viewer generation.
+#[derive(Default)]
+pub struct WebcamState(ScreenState);
+
+/// Publishes webcam state without retaining a decoder or requiring a window.
+pub fn start_webcam_bridge(app: &AppHandle, mut rx: tokio::sync::watch::Receiver<ScreenSnapshot>) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            let view = view_of(&rx.borrow_and_update());
+            if let Some(state) = app.try_state::<WebcamState>() {
+                *state.0.view.lock().unwrap_or_else(PoisonError::into_inner) = view.clone();
+            }
+            if crate::window::exists(&app) {
+                let _ = app.emit("webcam", view);
+            }
+            if rx.changed().await.is_err() {
+                break;
+            }
+        }
+    });
+}
+
+/// Ends the preview when the window is destroyed or hidden.
+pub fn webcam_viewer_gone(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Some(backend) = app.try_state::<Backend>() {
+            let _ = backend
+                .with_engine(async |e| {
+                    let state = app.state::<WebcamState>();
+                    let mut slot = state
+                        .0
+                        .reader
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner);
+                    e.stop_webcam();
+                    slot.stream = None;
+                    Ok(())
+                })
+                .await;
+        }
+    });
+}
+
+/// Current camera session state.
+#[tauri::command]
+pub fn get_webcam(state: State<'_, WebcamState>) -> ScreenStateView {
+    state
+        .0
+        .view
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
+/// Request a fresh camera session. Phone approval is mandatory.
+#[tauri::command]
+pub async fn start_webcam(
+    backend: State<'_, Backend>,
+    state: State<'_, WebcamState>,
+    device: String,
+    front: bool,
+) -> Result<u32, String> {
+    let reader = Arc::clone(&state.0.reader);
+    backend
+        .with_engine(async |e| {
+            let mut slot = reader.lock().unwrap_or_else(PoisonError::into_inner);
+            let stream = e.start_webcam(&device, front).map_err(|e| e.to_string())?;
+            let cancelled = stream.cancelled();
+            slot.id = slot.id.wrapping_add(1);
+            let id = slot.id;
+            slot.stream = Some(Arc::new(tokio::sync::Mutex::new(stream)));
+            let reader = Arc::clone(&reader);
+            tauri::async_runtime::spawn(async move {
+                cancelled.await;
+                let mut slot = reader.lock().unwrap_or_else(PoisonError::into_inner);
+                if slot.id == id {
+                    slot.stream = None;
+                }
+            });
+            Ok(id)
+        })
+        .await
+}
+
+/// Reads one camera packet; only one read per viewer is permitted.
+#[tauri::command]
+pub async fn read_webcam_packet(
+    state: State<'_, WebcamState>,
+    viewer: u32,
+) -> Result<ScreenPacket, String> {
+    let stream = {
+        let slot = state
+            .0
+            .reader
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        slot.stream.as_ref().filter(|_| slot.id == viewer).cloned()
+    };
+    let Some(stream) = stream else {
+        return Ok(ScreenPacket(Vec::new()));
+    };
+    let mut reader = stream
+        .try_lock()
+        .map_err(|_| "A webcam read is already pending.")?;
+    Ok(ScreenPacket(
+        reader.recv().await.map_or_else(Vec::new, |p| p.0),
+    ))
+}
+
+/// Stops only the webcam session belonging to this viewer.
+#[tauri::command]
+pub async fn stop_webcam(
+    backend: State<'_, Backend>,
+    state: State<'_, WebcamState>,
+    viewer: u32,
+) -> Result<(), String> {
+    backend
+        .with_engine(async |e| {
+            let mut slot = state
+                .0
+                .reader
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if viewer_owns(&slot, viewer) {
+                e.stop_webcam();
+                slot.stream = None;
+            }
+            Ok(())
+        })
+        .await
+}
+
+/// Requests a keyframe for the current authorized camera viewer.
+#[tauri::command]
+pub async fn request_webcam_keyframe(
+    backend: State<'_, Backend>,
+    state: State<'_, WebcamState>,
+    viewer: u32,
+) -> Result<(), String> {
+    backend
+        .with_engine(async |e| {
+            let slot = state
+                .0
+                .reader
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if viewer_owns(&slot, viewer) {
+                e.webcam_keyframe();
+            }
+            Ok(())
+        })
+        .await
+}

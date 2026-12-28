@@ -514,7 +514,7 @@ impl Shared {
 }
 
 /// Why the receive loop stopped.
-enum Exit {
+pub(super) enum Exit {
     Cancelled,
     ViewerGone,
     Network,
@@ -552,13 +552,13 @@ pub(in crate::engine) async fn serve_video(
         () = cancel.cancelled() => Exit::Cancelled,
         () = shared.cancel.cancelled() => Exit::Cancelled,
         () = sink.closed() => Exit::ViewerGone,
-        exit = receive(&shared, &mut stream, &sink, &stats, |delay| {
+        exit = receive(&mut stream, &sink, &stats, |delay| {
             if let Some(delay) = delay {
                 shared.adjust_screen(&fp, &key, delay);
             } else {
                 let _ = shared.control_screen_for(true, None, Some((&fp, &key)));
             }
-        }) => exit,
+        }, || shared.publish_screen()) => exit,
     };
     drop(sink);
     let reason = match exit {
@@ -591,12 +591,12 @@ pub(in crate::engine) async fn serve_video(
 }
 
 /// Reads, validates and forwards frames until something ends the stream.
-async fn receive(
-    shared: &Shared,
+pub(super) async fn receive(
     stream: &mut ServerStream,
     sink: &mpsc::Sender<ViewerPacket>,
     stats: &StreamStats,
     feedback: impl Fn(Option<u64>),
+    publish: impl Fn(),
 ) -> Exit {
     let mut validator = StreamValidator::default();
     let mut header = [0u8; FRAME_HEADER_LEN];
@@ -692,7 +692,7 @@ async fn receive(
                 );
             }
             window = (Instant::now(), 0, 0);
-            shared.publish_screen();
+            publish();
         }
         if accepted == Accepted::Keepalive {
             continue;

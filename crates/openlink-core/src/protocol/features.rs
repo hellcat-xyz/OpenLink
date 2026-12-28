@@ -156,6 +156,10 @@ pub struct FeatureState {
     pub screen_send: bool,
     /// The sender accepts screen sharing (PC).
     pub screen_receive: bool,
+    /// Phone allows requests for a camera session (fresh consent is still required).
+    pub webcam_send: bool,
+    /// PC accepts authorized webcam video.
+    pub webcam_receive: bool,
     /// The phone has granted access to its authorized photos and videos.
     pub gallery_send: bool,
     /// Phone only: notification-listener access.

@@ -4,10 +4,18 @@ Single source of truth for progress, risks, open questions and recorded results.
 
 ## Current state
 
-- Source builds use v0.3.0-alpha.1 and Android version code 3. The latest published downloads are v0.2.0-alpha.1.
+- Source builds and published downloads use v0.3.0-alpha.1 and Android version code 3.
 - Remaining release steps include Samsung Galaxy A26 Gallery testing, owner signing and APK verification.
   Screen-mirroring estimates and physical-device checks are documented separately in the
   [verification report](SCREEN_MIRRORING_VERIFICATION.md) and [acceptance checklist](SCREEN_MIRRORING_ACCEPTANCE.md).
+
+## Wireless webcam preview, 2026-12-28
+
+The development builds negotiate webcam permission separately from screen sharing. Both synthetic cameras on the API 37 emulator delivered live, decoded video to the Windows WebView2 canvas over the production authenticated connection. On the rear camera, one reporting interval showed 1280×720, 24 rendered fps and 1.5 Mbit/s. On the front camera one interval showed 1280×720, 26 rendered fps and 0.6 Mbit/s. These are short observations with the emulator and desktop on the same machine.
+
+Verified through the application UI: decline followed by a fresh request, approval, desktop stop, phone stop (canvas backing width returned to zero), rotation and mirroring controls, PC-side permission revocation, and navigating away. Revocation and navigation both ended the session on Android. Existing emulator pairing was preserved. Rust workspace tests, Clippy with warnings denied, formatting, the desktop production build with 61 IPC checks, Android core test task, release lint, and both debug APK builds passed.
+
+Open checks include simultaneous screen sharing, live disconnect and unpair, sustained performance, physical hardware, independent native frame delivery, Windows camera registration, consumer playback, installation and release preparation.
 
 ## Webcam admission foundation, 2026-12-28
 

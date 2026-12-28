@@ -50,6 +50,7 @@ pub(in crate::engine) struct DeviceFeatureState {
     pub ext: crate::features::ext::ExtState,
     /// The screen-mirroring stream of this device, if any (v0.3).
     pub screen: Option<super::screen_ops::ScreenSession>,
+    pub webcam: Option<super::webcam_ops::WebcamSession>,
     pub gallery: Option<super::gallery_ops::PendingGallery>,
     pub gallery_revision: u32,
     pub gallery_epoch: u32,
@@ -69,6 +70,7 @@ impl Default for DeviceFeatureState {
             files: crate::files::book::FileTransfers::default(),
             ext: crate::features::ext::ExtState::default(),
             screen: None,
+            webcam: None,
             gallery: None,
             gallery_revision: 0,
             gallery_epoch: 0,
@@ -127,6 +129,7 @@ pub(super) fn reset_session(device: &mut Device, clipboard: &mut ClipboardBook) 
     device.feat.ext = crate::features::ext::ExtState::default();
     // A stream needs the session that authorized it.
     super::screen_ops::end(device, crate::protocol::ScreenReason::Disconnected, false);
+    super::webcam_ops::end(device, "disconnected", false);
     device.feat.epoch.fetch_add(1, Ordering::SeqCst);
     clipboard.drop_device(&device.stored.id, false, false);
     clipboard.reset_peer(&device.stored.id);
@@ -161,6 +164,7 @@ fn transition(
         || (before.media && !after.media)
         || (before.ring && !after.ring)
         || (before.screen && !after.screen)
+        || (before.webcam && !after.webcam)
         || (before.gallery && !after.gallery);
     if revoked {
         device.feat.epoch.fetch_add(1, Ordering::SeqCst);
@@ -185,6 +189,9 @@ fn transition(
     if before.gallery && !after.gallery {
         device.feat.gallery = None;
         device.feat.gallery_epoch = device.feat.gallery_epoch.wrapping_add(1);
+    }
+    if before.webcam && !after.webcam {
+        super::webcam_ops::end(device, "revoked", true);
     }
     if before.screen && !after.screen {
         super::screen_ops::end(device, crate::protocol::ScreenReason::Revoked, true);
@@ -345,6 +352,9 @@ fn handle(
         message @ (Message::FileOffer(_)
         | Message::FileResponse { .. }
         | Message::FileCancel { .. }) => super::file_ops::handle(device, message, now),
+        message @ (Message::WebcamApproved { .. } | Message::WebcamStop { .. }) => {
+            super::webcam_ops::handle(device, message)
+        }
         message @ (Message::ScreenStatus(_) | Message::ScreenStop { .. }) => {
             super::screen_ops::handle(device, message, now)
         }
@@ -444,6 +454,7 @@ impl Shared {
     /// Builds the features snapshot under the lock and publishes it unless a newer one is out.
     pub(in crate::engine) fn publish_features(&self) {
         self.publish_screen();
+        self.publish_webcam();
         let next = {
             let mut state = self.lock();
             state.features_revision += 1;
@@ -524,6 +535,7 @@ impl Shared {
                     send_state(device, now);
                 }
                 changed |= super::screen_ops::tick(device, now);
+                changed |= super::webcam_ops::tick(device);
             }
             if state.clipboard.needs_tick() {
                 changed |= state.clipboard.tick(now);
@@ -586,6 +598,7 @@ impl Shared {
                     media: previous.media && next.media,
                     ring: previous.ring && next.ring,
                     screen: previous.screen && next.screen,
+                    webcam: previous.webcam && next.webcam,
                 };
                 {
                     let mut guard = self.lock();

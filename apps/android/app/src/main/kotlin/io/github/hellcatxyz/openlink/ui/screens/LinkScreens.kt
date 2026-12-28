@@ -168,6 +168,8 @@ class HomeFeatures(
     val onScreen: () -> Unit,
     val gallery: String,
     val onGallery: () -> Unit,
+    val webcam: String,
+    val onWebcam: () -> Unit,
 )
 
 @Composable
@@ -280,6 +282,10 @@ fun HomeScreen(
                             onClick = features.onGallery,
                             trailing = { Icon(HugeIcons.ArrowRight, null, tint = OpenLinkTheme.colors.textMuted) },
                         )
+                        RowDivider()
+                        ListRow(title = "Webcam", subtitle = features.webcam, icon = HugeIcons.View,
+                            onClick = features.onWebcam,
+                            trailing = { Icon(HugeIcons.ArrowRight, null, tint = OpenLinkTheme.colors.textMuted) })
                     }
                 }
                 when (link) {

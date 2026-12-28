@@ -135,6 +135,7 @@ export function DeviceControlDevices() {
             label="Screen mirroring"
             description="View the phone's screen here. The phone asks for consent every time; nothing is recorded."
           />
+          <PermissionToggle device={device} field="webcam" label="Webcam" description="Request a live camera preview. The phone must approve each session. Video is not recorded." />
         </div>
       ))}
     </>

@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import type { IconSvgElement } from "@hugeicons/react";
 import {
+  Camera01Icon,
   ClipboardIcon,
   ComputerPhoneSyncIcon,
   DashboardSquare01Icon,
@@ -31,6 +32,7 @@ const NAV: { view: View; label: string; icon: IconSvgElement; shortcut: string[]
   { view: "media", label: "Media", icon: MusicNote03Icon, shortcut: ["Ctrl", "6"] },
   { view: "screen", label: "Screen", icon: ComputerPhoneSyncIcon, shortcut: ["Ctrl", "7"] },
   { view: "gallery", label: "Gallery", icon: Image01Icon, shortcut: ["Ctrl", "8"] },
+  { view: "webcam", label: "Webcam", icon: Camera01Icon, shortcut: ["Ctrl", "9"] },
 ];
 
 /** Incoming file offers waiting for this PC's user. */
@@ -137,6 +139,9 @@ function useGlobalShortcuts() {
       } else if (key === "8") {
         event.preventDefault();
         navigate("gallery");
+      } else if (key === "9") {
+        event.preventDefault();
+        navigate("webcam");
       } else if (key === ",") {
         event.preventDefault();
         navigate("settings");

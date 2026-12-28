@@ -5,7 +5,7 @@ import { reportWindowReady, startEngineSync } from "./engine";
 import { startFeatureSync } from "./features";
 import { startFileSync } from "./files";
 
-export type View = "overview" | "devices" | "notifications" | "clipboard" | "files" | "media" | "screen" | "gallery" | "settings";
+export type View = "overview" | "devices" | "notifications" | "clipboard" | "files" | "media" | "screen" | "gallery" | "webcam" | "settings";
 export type SettingsSection =
   | "general"
   | "appearance"
@@ -34,7 +34,7 @@ export interface AppState {
   sidebarCollapsed: boolean;
 }
 
-const VIEWS: readonly View[] = ["overview", "devices", "notifications", "clipboard", "files", "media", "screen", "gallery", "settings"];
+const VIEWS: readonly View[] = ["overview", "devices", "notifications", "clipboard", "files", "media", "screen", "gallery", "webcam", "settings"];
 const SESSION_KEY = "openlink.session";
 
 /**

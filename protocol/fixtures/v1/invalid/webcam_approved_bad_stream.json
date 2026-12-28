@@ -1,0 +1,10 @@
+{
+  "note": "Independent webcam consent protocol",
+  "state": "established",
+  "payload": "{\"type\":\"webcam_approved\",\"id\":7,\"body\":{\"stream\":\"bad\"}}",
+  "expect": {
+    "code": "malformed_message",
+    "fatal": false,
+    "reply_to": 7
+  }
+}

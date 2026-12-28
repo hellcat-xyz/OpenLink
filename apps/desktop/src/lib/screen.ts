@@ -87,6 +87,12 @@ type DecoderPreference = NonNullable<ViewerStats["decoder"]>;
  * WebCodecs reports the requested acceleration hint; actual acceleration needs platform
  * diagnostics. A picture superseded before the next paint is closed unseen.
  */
+interface ViewerTransport {
+  read: (viewer: number) => Promise<unknown>;
+  stop: (viewer: number) => Promise<unknown>;
+  keyframe: (viewer: number) => Promise<unknown>;
+}
+
 export class ScreenViewer {
   private decoder: VideoDecoder | null = null;
   private codec: string | null = null;
@@ -109,6 +115,7 @@ export class ScreenViewer {
     private readonly onStats: (s: ViewerStats) => void,
     private readonly onSize: (w: number, h: number) => void,
     private readonly onEnd: (error?: unknown) => void,
+    private readonly transport: ViewerTransport = { read: commands.readScreenPacket, stop: commands.stopScreen, keyframe: commands.requestScreenKeyframe },
   ) {
     this.ctx = canvas.getContext("2d", { alpha: false, desynchronized: true });
     this.timer = window.setInterval(() => this.report(), 1000);
@@ -123,7 +130,7 @@ export class ScreenViewer {
     }
     try {
       while (!this.closed) {
-        const packet: unknown = await commands.readScreenPacket(viewer);
+        const packet: unknown = await this.transport.read(viewer);
         if (this.closed) return;
         if (!(packet instanceof ArrayBuffer)) throw new Error("Invalid screen packet response.");
         if (!packet.byteLength) break;
@@ -142,7 +149,7 @@ export class ScreenViewer {
 
   stop() {
     this.close();
-    if (this.viewer !== undefined) void commands.stopScreen(this.viewer).catch(() => undefined);
+    if (this.viewer !== undefined) void this.transport.stop(this.viewer).catch(() => undefined);
   }
 
   async setQuality(preset: ScreenPreset) {
@@ -156,7 +163,7 @@ export class ScreenViewer {
     if (now - this.lastKeyRequest < 500) return;
     if (this.viewer !== undefined) {
       this.lastKeyRequest = now;
-      void commands.requestScreenKeyframe(this.viewer).catch(() => undefined);
+      void this.transport.keyframe(this.viewer).catch(() => undefined);
     }
   }
 

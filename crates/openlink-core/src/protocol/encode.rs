@@ -60,6 +60,7 @@ pub fn encode_value(envelope: &Envelope) -> Value {
             .or_else(|()| super::files_codec::body(other))
             .or_else(|()| super::ext::body(other))
             .or_else(|()| super::screen::body(other))
+            .or_else(|()| super::webcam::body(other))
             .unwrap_or(None),
     };
     if let Some(body) = body {
