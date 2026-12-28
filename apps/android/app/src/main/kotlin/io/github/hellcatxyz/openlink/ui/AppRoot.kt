@@ -41,7 +41,7 @@ import io.github.hellcatxyz.openlink.ui.theme.OpenLinkTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Destinations. Home is the root; the others are pushed on top of it. */
-enum class Route { HOME, SCANNER, PAIRING, MANUAL, SETTINGS, PERMISSIONS, NOTIFICATIONS, CLIPBOARD, FILES, SCREEN }
+enum class Route { HOME, SCANNER, PAIRING, MANUAL, SETTINGS, PERMISSIONS, NOTIFICATIONS, CLIPBOARD, FILES, SCREEN, GALLERY }
 
 class Navigator(initial: List<Route>) {
     val stack = mutableStateListOf<Route>().apply { addAll(initial) }
@@ -90,6 +90,7 @@ fun AppRoot(app: OpenLinkApplication, requestedRoute: MutableStateFlow<Route?> =
     // The activity is in the foreground here, which allows starting the foreground service.
     LifecycleResumeEffect(Unit) {
         app.connections.ensureRunning()
+        app.connections.galleryAccess.refresh()
         onPauseOrDispose {}
     }
 
@@ -151,6 +152,12 @@ fun AppRoot(app: OpenLinkApplication, requestedRoute: MutableStateFlow<Route?> =
                             else -> "Off"
                         },
                         onScreen = { navigator.push(Route.SCREEN) },
+                        gallery = when {
+                            effective.gallery -> "Available on the PC"
+                            pcs.firstOrNull()?.permissions?.shareGallery == true -> "Access limited or disconnected"
+                            else -> "Off"
+                        },
+                        onGallery = { navigator.push(Route.GALLERY) },
                     ),
                 )
                 Route.SCANNER -> ScannerScreen(
@@ -217,6 +224,7 @@ fun AppRoot(app: OpenLinkApplication, requestedRoute: MutableStateFlow<Route?> =
                 Route.CLIPBOARD -> ClipboardScreen(app, onBack = { navigator.pop() })
                 Route.FILES -> io.github.hellcatxyz.openlink.ui.screens.FilesScreen(app, onBack = { navigator.pop() })
                 Route.SCREEN -> io.github.hellcatxyz.openlink.ui.screens.ScreenShareScreen(app, onBack = { navigator.pop() })
+                Route.GALLERY -> io.github.hellcatxyz.openlink.ui.screens.GalleryAccessScreen(app, onBack = { navigator.pop() })
             }
         }
         if (confirmForget) {

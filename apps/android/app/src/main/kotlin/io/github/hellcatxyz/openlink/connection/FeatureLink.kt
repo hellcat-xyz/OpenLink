@@ -33,7 +33,7 @@ import kotlinx.coroutines.sync.withLock
  * access from both sides, starts and stops notification mirroring, and answers the PC's feature
  * messages. Runs as long as the session; cancelled when it ends.
  */
-class FeatureLink(
+internal class FeatureLink(
     private val session: ClientSession,
     private val pcId: String,
     private val peerCapabilities: List<String>,
@@ -44,6 +44,8 @@ class FeatureLink(
     private val media: io.github.hellcatxyz.openlink.media.MediaHub,
     private val ringer: io.github.hellcatxyz.openlink.ring.Ringer,
     private val screen: io.github.hellcatxyz.openlink.screen.ScreenShare,
+    private val gallery: io.github.hellcatxyz.openlink.gallery.GallerySession,
+    private val galleryAccess: io.github.hellcatxyz.openlink.gallery.GalleryAccess,
     private val onEffective: (PhoneEffective) -> Unit,
 ) {
     private val mutex = Mutex()
@@ -55,7 +57,7 @@ class FeatureLink(
 
     private fun permissions() = trust.pcs.value.firstOrNull { it.id == pcId }?.permissions
 
-    private fun localState() = localFeatureState(permissions()?.toPolicy() ?: io.github.hellcatxyz.openlink.core.features.PhonePermissions(), hub.access.value)
+    private fun localState() = localFeatureState(permissions()?.toPolicy() ?: io.github.hellcatxyz.openlink.core.features.PhonePermissions(), hub.access.value, galleryAccess.current().available)
 
     /** Recomputes effective access and applies the transitions. Serialized. */
     private suspend fun recompute() = mutex.withLock {
@@ -83,6 +85,10 @@ class FeatureLink(
         clipboard.update(next)
         files.update(next)
         screen.update(next)
+        if (!next.gallery && before.gallery) {
+            gallery.close()
+            files.cancelGallery()
+        }
     }
 
     suspend fun run() = coroutineScope {
@@ -99,6 +105,15 @@ class FeatureLink(
                         recompute()
                         session.send(Message.Features(localState()))
                     }
+            }
+            launch {
+                galleryAccess.changes.drop(1).collect {
+                    gallery.close()
+                    files.cancelGallery()
+                    recompute()
+                    session.send(Message.Features(localState()))
+                    if (effective.gallery) session.send(io.github.hellcatxyz.openlink.core.protocol.GalleryMessage.Changed)
+                }
             }
             // Feature messages dropped under backpressure: the snapshot repairs the PC's view.
             launch {
@@ -134,6 +149,7 @@ class FeatureLink(
                     is Message.ClipboardAck -> clipboard.onAck(m)
                     is Message.FileOffer, is Message.FileResponse, is Message.FileCancel -> files.onMessage(m)
                     is io.github.hellcatxyz.openlink.core.protocol.ScreenMessage -> screen.onMessage(m)
+                    is io.github.hellcatxyz.openlink.core.protocol.GalleryMessage.Open -> if (effective.gallery) gallery.start(this, m)
                     else -> Unit
                 }
             }
@@ -142,6 +158,8 @@ class FeatureLink(
             mediaEpoch.incrementAndGet()
             // A ring never outlives the session that started it.
             ringer.stop(RingReason.DISCONNECTED)
+            gallery.close()
+            files.cancelGallery()
             ringOut.close()
             withContext(NonCancellable) {
                 if (effective.notifications) hub.deactivate()

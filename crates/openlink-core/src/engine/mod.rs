@@ -12,6 +12,7 @@
 
 mod conn;
 mod features_view;
+pub mod gallery;
 mod pairing;
 pub mod screen;
 mod state;
@@ -589,6 +590,11 @@ impl Engine {
     /// Screen mirroring, published on change and once per second while streaming.
     pub fn subscribe_screen(&self) -> watch::Receiver<screen::ScreenSnapshot> {
         self.inner.screen_tx.subscribe()
+    }
+
+    /// Opens a gallery lease for the current authenticated control session.
+    pub fn open_gallery(&self, id: &str) -> Result<gallery::Gallery, CommandError> {
+        self.inner.open_gallery(id)
     }
 
     /// Asks the phone to share its screen within quality. Ends any other stream first. The

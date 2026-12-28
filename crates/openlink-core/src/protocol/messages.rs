@@ -391,6 +391,13 @@ pub enum Message {
         /// Why.
         reason: FileCancelReason,
     },
+    /// PC to phone: requests one authenticated gallery connection.
+    GalleryOpen {
+        /// Single-use token bound to the current control session.
+        token: super::Key16,
+    },
+    /// Phone to PC: its authorized media collection changed.
+    GalleryChanged,
     /// PC to phone: asks the phone to share its screen (§11.11).
     ScreenStart(Box<super::screen::ScreenStart>),
     /// Phone to PC: progress and actual video parameters of a stream.
@@ -444,6 +451,8 @@ impl Message {
             Self::FileOffer(_) => "file_offer",
             Self::FileResponse { .. } => "file_response",
             Self::FileCancel { .. } => "file_cancel",
+            Self::GalleryOpen { .. } => "gallery_open",
+            Self::GalleryChanged => "gallery_changed",
             Self::ScreenStart(_) => "screen_start",
             Self::ScreenStatus(_) => "screen_status",
             Self::ScreenControl(_) => "screen_control",
@@ -478,6 +487,7 @@ impl Message {
             Self::FileOffer(_) | Self::FileResponse { .. } | Self::FileCancel { .. } => {
                 Some(super::files::CAP_FILES)
             }
+            Self::GalleryOpen { .. } | Self::GalleryChanged => Some(super::CAP_GALLERY),
             Self::ScreenStart(_)
             | Self::ScreenStatus(_)
             | Self::ScreenControl(_)

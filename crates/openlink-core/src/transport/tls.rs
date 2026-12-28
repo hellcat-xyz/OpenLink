@@ -34,6 +34,8 @@ pub const ALPN_PAIRING: &[u8] = b"openlink-pair/1";
 pub const ALPN_FILE: &[u8] = b"openlink-file/1";
 /// ALPN of screen-mirroring video connections (specification §11.11.3); trusted fingerprints only.
 pub const ALPN_SCREEN: &[u8] = b"openlink-screen/1";
+/// An authenticated phone gallery lease.
+pub const ALPN_GALLERY: &[u8] = b"openlink-gallery/1";
 /// TLS handshake limit (specification §6.3). It bounds only the handshake.
 pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 /// TCP connect limit per address (specification §6.3).
@@ -57,6 +59,8 @@ pub enum ConnKind {
     File,
     /// `openlink-screen/1` and the fingerprint is trusted: one screen-mirroring video stream.
     Screen,
+    /// An authorized, bounded gallery connection.
+    Gallery,
 }
 
 /// The PC's admission policy, consulted by the certificate verifier during every handshake.
@@ -126,7 +130,7 @@ impl ClientCertVerifier for PinnedClientVerifier {
         // Names, validity and extensions are ignored by design (specification §7).
         let fingerprint = single_certificate(end_entity, intermediates)?;
         let admitted = match self.kind {
-            ConnKind::Trusted | ConnKind::File | ConnKind::Screen => {
+            ConnKind::Trusted | ConnKind::File | ConnKind::Screen | ConnKind::Gallery => {
                 self.policy.is_trusted(&fingerprint)
             }
             ConnKind::Pairing => self.policy.pairing_open(),
@@ -262,6 +266,7 @@ fn server_config(
         ConnKind::Pairing => ALPN_PAIRING.to_vec(),
         ConnKind::File => ALPN_FILE.to_vec(),
         ConnKind::Screen => ALPN_SCREEN.to_vec(),
+        ConnKind::Gallery => ALPN_GALLERY.to_vec(),
     }];
     // Every connection performs full certificate authentication (specification §2.1).
     config.send_tls13_tickets = 0;
@@ -294,6 +299,7 @@ pub struct ServerTls {
     pairing: Arc<ServerConfig>,
     file: Arc<ServerConfig>,
     screen: Arc<ServerConfig>,
+    gallery: Arc<ServerConfig>,
     handshake_timeout: Duration,
 }
 
@@ -310,7 +316,8 @@ impl ServerTls {
             trusted: server_config(identity, Arc::clone(&policy), ConnKind::Trusted)?,
             pairing: server_config(identity, Arc::clone(&policy), ConnKind::Pairing)?,
             file: server_config(identity, Arc::clone(&policy), ConnKind::File)?,
-            screen: server_config(identity, policy, ConnKind::Screen)?,
+            screen: server_config(identity, Arc::clone(&policy), ConnKind::Screen)?,
+            gallery: server_config(identity, policy, ConnKind::Gallery)?,
             handshake_timeout: HANDSHAKE_TIMEOUT,
         })
     }
@@ -343,6 +350,8 @@ impl ServerTls {
                 (Arc::clone(&self.pairing), ConnKind::Pairing, ALPN_PAIRING)
             } else if offers(ALPN_FILE) {
                 (Arc::clone(&self.file), ConnKind::File, ALPN_FILE)
+            } else if offers(ALPN_GALLERY) {
+                (Arc::clone(&self.gallery), ConnKind::Gallery, ALPN_GALLERY)
             } else if offers(ALPN_SCREEN) {
                 (Arc::clone(&self.screen), ConnKind::Screen, ALPN_SCREEN)
             } else {

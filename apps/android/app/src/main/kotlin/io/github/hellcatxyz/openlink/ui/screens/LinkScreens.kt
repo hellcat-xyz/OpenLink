@@ -166,6 +166,8 @@ class HomeFeatures(
     val onFiles: () -> Unit,
     val screen: String,
     val onScreen: () -> Unit,
+    val gallery: String,
+    val onGallery: () -> Unit,
 )
 
 @Composable
@@ -268,6 +270,14 @@ fun HomeScreen(
                             subtitle = features.screen,
                             icon = HugeIcons.View,
                             onClick = features.onScreen,
+                            trailing = { Icon(HugeIcons.ArrowRight, null, tint = OpenLinkTheme.colors.textMuted) },
+                        )
+                        RowDivider()
+                        ListRow(
+                            title = "Gallery access",
+                            subtitle = features.gallery,
+                            icon = HugeIcons.View,
+                            onClick = features.onGallery,
                             trailing = { Icon(HugeIcons.ArrowRight, null, tint = OpenLinkTheme.colors.textMuted) },
                         )
                     }

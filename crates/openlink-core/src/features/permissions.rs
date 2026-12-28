@@ -88,6 +88,7 @@ impl DevicePermissions {
             ring_receive: false,
             screen_send: false,
             screen_receive: p.screen,
+            gallery_send: false,
             notification_access: None,
         }
     }
@@ -112,6 +113,8 @@ pub struct PeerSupport {
     pub ring: bool,
     /// `screen`.
     pub screen: bool,
+    /// `gallery`.
+    pub gallery: bool,
 }
 
 impl PeerSupport {
@@ -128,6 +131,7 @@ impl PeerSupport {
             media: features && capabilities.contains(CAP_MEDIA),
             ring: features && capabilities.contains(CAP_RING),
             screen: features && capabilities.contains(crate::protocol::CAP_SCREEN),
+            gallery: features && capabilities.contains(crate::protocol::CAP_GALLERY),
         }
     }
 }
@@ -155,6 +159,8 @@ pub struct Effective {
     pub ring: bool,
     /// The phone may share its screen with this PC and this PC accepts it.
     pub screen: bool,
+    /// This phone permits browsing its authorized photos and videos.
+    pub gallery: bool,
 }
 
 impl Effective {
@@ -182,6 +188,7 @@ impl Effective {
             media: support.media && local.media && peer.media_send,
             ring: support.ring && local.ring && peer.ring_receive,
             screen: support.screen && local.screen && peer.screen_send,
+            gallery: support.gallery && peer.gallery_send,
         }
     }
 }
@@ -220,6 +227,7 @@ mod tests {
             ring_receive: true,
             screen_send: true,
             screen_receive: true,
+            gallery_send: true,
             notification_access: None,
         }
     }

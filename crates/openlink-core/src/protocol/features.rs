@@ -156,6 +156,8 @@ pub struct FeatureState {
     pub screen_send: bool,
     /// The sender accepts screen sharing (PC).
     pub screen_receive: bool,
+    /// The phone has granted access to its authorized photos and videos.
+    pub gallery_send: bool,
     /// Phone only: notification-listener access.
     pub notification_access: Option<NotificationAccess>,
 }

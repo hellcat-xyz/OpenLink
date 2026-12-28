@@ -1,0 +1,122 @@
+//! One read-only gallery lease. Media uses a bounded binary channel apart from control traffic.
+
+use serde::Serialize;
+use tokio::sync::{mpsc, oneshot};
+use tokio_util::sync::CancellationToken;
+
+use super::CommandError;
+
+pub(crate) const MAX_REQUEST: usize = 8192;
+pub(crate) const MAX_CATALOG: usize = 256 * 1024;
+pub(crate) const MAX_THUMBNAIL: usize = 256 * 1024;
+/// Maximum bytes delivered per original-media read.
+pub const MAX_RANGE: usize = 2 * 1024 * 1024;
+
+/// An operation on the authorized collection. Identifiers come from a catalog response.
+#[derive(Serialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum Request<'a> {
+    /// A metadata page or an album page.
+    List {
+        /// "all", "photos", "videos", "recent" or "albums".
+        view: &'a str,
+        /// Optional opaque album identifier.
+        album: Option<&'a str>,
+        /// Case-insensitive literal filename or album search.
+        search: &'a str,
+        /// "date", "name", "size" or "type".
+        sort: &'a str,
+        /// Offset within this view.
+        offset: u32,
+    },
+    /// A reduced-size JPEG.
+    Thumbnail {
+        /// Opaque media identifier.
+        id: &'a str,
+    },
+    /// Part of an original.
+    Read {
+        /// Opaque media identifier.
+        id: &'a str,
+        /// Zero-based byte offset.
+        offset: u64,
+        /// Maximum bytes, up to MAX_RANGE.
+        length: u32,
+    },
+    /// Hand off originals to the standard file-offer flow.
+    Download {
+        /// Opaque media identifiers, empty for an entire album.
+        ids: &'a [String],
+        /// Alternatively request one whole album.
+        album: Option<&'a str>,
+        /// Offset for an album larger than one file offer.
+        offset: u32,
+    },
+}
+
+pub(crate) struct Job {
+    pub payload: Vec<u8>,
+    pub max_response: usize,
+    pub reply: oneshot::Sender<Result<Vec<u8>, CommandError>>,
+}
+
+/// A lease bound to a paired device and its current authorized session.
+pub struct Gallery {
+    pub(crate) queue: mpsc::Sender<Job>,
+    pub(crate) cancel: CancellationToken,
+}
+
+impl Gallery {
+    /// Stops this lease and aborts pending reads.
+    pub fn close(&self) {
+        self.cancel.cancel();
+    }
+
+    /// Whether the lease has closed or its authorization has ended.
+    pub fn closed(&self) -> bool {
+        self.cancel.is_cancelled()
+    }
+
+    /// Execute a bounded operation. A busy queue fails immediately.
+    pub async fn request(&self, request: Request<'_>) -> Result<Vec<u8>, CommandError> {
+        let max_response = match request {
+            Request::Thumbnail { .. } => MAX_THUMBNAIL,
+            Request::Read { length, .. } => {
+                let length = length as usize;
+                if !(1..=MAX_RANGE).contains(&length) {
+                    return Err(CommandError::InvalidInput("length"));
+                }
+                length
+            }
+            Request::List { .. } => MAX_CATALOG,
+            Request::Download { .. } => 1024,
+        };
+        let payload = serde_json::to_vec(&request)
+            .map_err(|_| CommandError::InvalidInput("gallery request"))?;
+        if payload.len() > MAX_REQUEST {
+            return Err(CommandError::InvalidInput("gallery request"));
+        }
+        let (reply, result) = oneshot::channel();
+        self.queue
+            .try_send(Job {
+                payload,
+                max_response,
+                reply,
+            })
+            .map_err(|err| match err {
+                mpsc::error::TrySendError::Full(_) => CommandError::Busy,
+                mpsc::error::TrySendError::Closed(_) => CommandError::NotConnected,
+            })?;
+        tokio::select! {
+            biased;
+            () = self.cancel.cancelled() => Err(CommandError::NotConnected),
+            result = result => result.unwrap_or(Err(CommandError::NotConnected)),
+        }
+    }
+}
+
+impl Drop for Gallery {
+    fn drop(&mut self) {
+        self.close();
+    }
+}

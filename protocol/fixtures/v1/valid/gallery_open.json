@@ -1,0 +1,5 @@
+{
+  "state": "established",
+  "payload": "{\"type\":\"gallery_open\",\"id\":9,\"body\":{\"token\":\"AAAAAAAAAAAAAAAAAAAAAA\"}}",
+  "canonical": { "type": "gallery_open", "id": 9, "body": { "token": "AAAAAAAAAAAAAAAAAAAAAA" } }
+}

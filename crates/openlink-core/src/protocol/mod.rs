@@ -20,6 +20,9 @@ mod json_check;
 pub mod limits;
 mod messages;
 mod screen;
+
+/// Read-only browsing of the Android device's authorized media collection.
+pub const CAP_GALLERY: &str = "gallery";
 pub mod screen_frame;
 
 pub use decode::{ConnState, DecodeError, decode};

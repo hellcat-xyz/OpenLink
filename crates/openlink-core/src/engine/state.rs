@@ -291,6 +291,7 @@ impl Shared {
                     crate::protocol::CAP_MEDIA,
                     crate::protocol::CAP_RING,
                     crate::protocol::CAP_SCREEN,
+                    crate::protocol::CAP_GALLERY,
                 ],
             )?,
             pairing_hello: hello(config, &[])?,
@@ -850,6 +851,7 @@ fn build_snapshot(shared: &Shared, state: &State) -> Snapshot {
 
 mod feature_ops;
 pub(super) mod file_ops;
+pub(super) mod gallery_ops;
 pub(super) mod screen_ops;
 
 #[cfg(test)]

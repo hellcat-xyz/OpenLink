@@ -41,6 +41,8 @@ pub struct DeviceFeatures {
     pub unseen: u32,
     /// Increases when an app icon arrives, so the UI retries icons it could not load.
     pub icon_revision: u64,
+    /// Changes when the gallery catalog or its authorization changes.
+    pub gallery_revision: u32,
     /// Reply status per notification key, media sessions and ring state.
     pub ext: ExtView,
 }

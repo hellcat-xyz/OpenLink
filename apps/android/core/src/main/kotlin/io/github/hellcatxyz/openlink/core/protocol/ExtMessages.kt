@@ -250,6 +250,8 @@ internal object ExtCodec {
                 reason,
             )
         }
+        "gallery_open" -> GalleryMessage.Open(objectOrEmpty(body).requiredString("token").also { if (!isKey16(it)) bodyError("token") })
+        "gallery_changed" -> objectOrEmpty(body).let { GalleryMessage.Changed }
         else -> ScreenCodec.decode(type, body)
     }
 
@@ -334,6 +336,8 @@ internal object ExtCodec {
             m.remainingS?.let { put("remaining_s", it) }
             m.reason?.let { put("reason", it.wire) }
         }
+        is GalleryMessage.Open -> buildJsonObject { put("token", m.token) }
+        GalleryMessage.Changed -> null
         else -> ScreenCodec.body(m)
     }
 }

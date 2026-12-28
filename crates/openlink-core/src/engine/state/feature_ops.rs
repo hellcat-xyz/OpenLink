@@ -50,6 +50,8 @@ pub(in crate::engine) struct DeviceFeatureState {
     pub ext: crate::features::ext::ExtState,
     /// The screen-mirroring stream of this device, if any (v0.3).
     pub screen: Option<super::screen_ops::ScreenSession>,
+    pub gallery: Option<super::gallery_ops::PendingGallery>,
+    pub gallery_revision: u32,
 }
 
 impl Default for DeviceFeatureState {
@@ -66,6 +68,8 @@ impl Default for DeviceFeatureState {
             files: crate::files::book::FileTransfers::default(),
             ext: crate::features::ext::ExtState::default(),
             screen: None,
+            gallery: None,
+            gallery_revision: 0,
         }
     }
 }
@@ -111,6 +115,8 @@ fn send_state(device: &mut Device, now: u64) {
 /// A new connection replaced the old one, or the session ended: the peer's state is unknown
 /// again, notifications become stale, queued feature messages and sends in flight are cancelled.
 pub(super) fn reset_session(device: &mut Device, clipboard: &mut ClipboardBook) {
+    device.feat.gallery = None;
+    device.feat.gallery_revision = device.feat.gallery_revision.wrapping_add(1);
     device.feat.support = PeerSupport::default();
     device.feat.peer = None;
     device.feat.state_unsent = false;
@@ -152,7 +158,8 @@ fn transition(
         || (before.reply && !after.reply)
         || (before.media && !after.media)
         || (before.ring && !after.ring)
-        || (before.screen && !after.screen);
+        || (before.screen && !after.screen)
+        || (before.gallery && !after.gallery);
     if revoked {
         device.feat.epoch.fetch_add(1, Ordering::SeqCst);
     }
@@ -172,6 +179,10 @@ fn transition(
     }
     if before.ring && !after.ring {
         device.feat.ext.clear_ring();
+    }
+    if before.gallery && !after.gallery {
+        device.feat.gallery = None;
+        device.feat.gallery_revision = device.feat.gallery_revision.wrapping_add(1);
     }
     if before.screen && !after.screen {
         super::screen_ops::end(device, crate::protocol::ScreenReason::Revoked, true);
@@ -231,6 +242,10 @@ fn handle(
     let eff = effective(device);
     let id = device.stored.id.clone();
     match message {
+        Message::GalleryChanged if eff.gallery => {
+            device.feat.gallery_revision = device.feat.gallery_revision.wrapping_add(1);
+            true
+        }
         Message::FeatureState(peer) => {
             let before = eff;
             device.feat.peer = Some(peer);
@@ -392,6 +407,7 @@ fn build(state: &State) -> FeaturesSnapshot {
                 notifications,
                 unseen: u32::try_from(store.unseen()).unwrap_or(u32::MAX),
                 icon_revision: device.feat.icon_revision,
+                gallery_revision: device.feat.gallery_revision,
                 ext: ExtView {
                     replies: store
                         .entries()
