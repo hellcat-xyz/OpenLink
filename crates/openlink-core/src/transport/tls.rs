@@ -439,3 +439,87 @@ pub async fn connect(
     }
     Ok(stream)
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod webcam_probe {
+    use super::*;
+    use crate::engine::webcam::{self, Access, Gate, Owner};
+    use std::time::Instant;
+    use tokio::io::AsyncWriteExt;
+    use tokio::net::TcpListener;
+    use tokio_util::sync::CancellationToken;
+
+    #[derive(Debug)]
+    struct Only(Fingerprint);
+    impl TrustPolicy for Only {
+        fn is_trusted(&self, fingerprint: &Fingerprint) -> bool {
+            self.0.ct_eq(fingerprint)
+        }
+        fn pairing_open(&self) -> bool {
+            false
+        }
+    }
+
+    // Isolated test listener: reuse the exact pinned trusted verifier and TLS
+    // configuration, with the proposed webcam ALPN. Production routing is unchanged.
+    #[tokio::test]
+    async fn webcam_mutual_tls_and_single_use_claim() {
+        let pc = Identity::generate().unwrap();
+        let phone = Identity::generate().unwrap();
+        let stranger = Identity::generate().unwrap();
+        let policy = Arc::new(Only(phone.fingerprint()));
+        let mut config = server_config(&pc, policy, ConnKind::Screen).unwrap();
+        Arc::get_mut(&mut config).unwrap().alpn_protocols = vec![webcam::ALPN.to_vec()];
+        let acceptor = tokio_rustls::TlsAcceptor::from(config);
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let mut gate = Gate::default();
+        let access = Access {
+            owner: Owner {
+                peer: phone.fingerprint(),
+                generation: 1,
+            },
+            permitted: true,
+            control: CancellationToken::new(),
+        };
+        let claim = gate.request(&access, Instant::now()).unwrap();
+        assert!(gate.approve(&access, claim.stream, Instant::now()));
+
+        for (identity, allowed) in [(&stranger, false), (&phone, true), (&phone, false)] {
+            let client = async {
+                let config = client_config(identity, pc.fingerprint(), webcam::ALPN).unwrap();
+                if let Ok(mut stream) = connect(addr, config).await {
+                    let _ = stream.write_all(&claim.encode()).await;
+                    let _ = stream.shutdown().await;
+                }
+            };
+            let server = async {
+                let (tcp, _) = listener.accept().await.unwrap();
+                let Ok(mut tls) = acceptor.accept(tcp).await else {
+                    assert!(!allowed);
+                    return;
+                };
+                assert_eq!(tls.get_ref().1.alpn_protocol(), Some(webcam::ALPN));
+                let peer =
+                    Fingerprint::of_certificate(&tls.get_ref().1.peer_certificates().unwrap()[0])
+                        .unwrap();
+                assert_eq!(peer, phone.fingerprint());
+                let received = webcam::read_claim(&mut tls, &access.control).await.unwrap();
+                let lease = gate.claim(&access, peer, received, Instant::now());
+                assert_eq!(lease.is_some(), allowed);
+                if let Some(lease) = lease {
+                    let cancel = lease.cancellation();
+                    gate.revoke(access.owner);
+                    assert!(cancel.is_cancelled());
+                }
+            };
+            tokio::time::timeout(Duration::from_secs(15), async {
+                tokio::join!(client, server);
+            })
+            .await
+            .unwrap();
+        }
+    }
+}

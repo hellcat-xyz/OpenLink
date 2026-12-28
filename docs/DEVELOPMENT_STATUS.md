@@ -9,6 +9,13 @@ Single source of truth for progress, risks, open questions and recorded results.
   Screen-mirroring estimates and physical-device checks are documented separately in the
   [verification report](SCREEN_MIRRORING_VERIFICATION.md) and [acceptance checklist](SCREEN_MIRRORING_ACCEPTANCE.md).
 
+## Webcam admission foundation, 2026-12-28
+
+- Added an isolated Rust admission gate and Kotlin connection-preface encoder. The proposed `openlink-webcam/1` ALPN and `OLW1` header are distinct from screen mirroring. They are not advertised or routed by the production engine yet.
+- The gate binds an exclusive request to the authenticated peer and registered control-session generation, a random stream ID and single-use random token, current permission, explicit approval and a monotonic 60-second claim deadline. Revocation, control disconnect and lease drop cancel its lifetime. The preface reader has a single 10-second deadline and prioritizes cancellation.
+- Verified seven Rust webcam tests (including a test-only mutual TLS listener with the existing pinned verifier, untrusted certificate rejection and token replay rejection). All 73 Rust core unit tests, core Clippy with all targets/features, workspace formatting and Kotlin core tests passed.
+- Remaining: wire capability and permission negotiation into both production control sessions, bind the gate to the actual registry and Android consent/service lifecycle, transmit real camera frames, integrate the Windows native media source and test consumers. No live webcam preview or OS webcam is available yet.
+
 ## Webcam feasibility, 2026-12-28
 
 - Isolated development probes on feat/webcam; no production webcam functionality or protocol changes.

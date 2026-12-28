@@ -16,6 +16,7 @@ pub mod gallery;
 mod pairing;
 pub mod screen;
 mod state;
+pub mod webcam;
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
