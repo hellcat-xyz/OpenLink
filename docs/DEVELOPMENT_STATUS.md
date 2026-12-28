@@ -9,6 +9,13 @@ Single source of truth for progress, risks, open questions and recorded results.
   Screen-mirroring estimates and physical-device checks are documented separately in the
   [verification report](SCREEN_MIRRORING_VERIFICATION.md) and [acceptance checklist](SCREEN_MIRRORING_ACCEPTANCE.md).
 
+## Webcam feasibility, 2026-12-28
+
+- Isolated development probes on feat/webcam; no production webcam functionality or protocol changes.
+- Windows 11 build 26300: native virtual-camera API export found; H.264 decoder enumerated and 30 synthetic video frames decoded to NV12. No virtual camera registered.
+- Android API 37 synthetic emulator: one instrumentation test passed, covering four 1280x720 camera-to-AVC capture runs and camera reopen. Software encoding only. Kotlin core test task was up to date. No camera frames persisted or sent.
+- Next: authenticated webcam session and stream, native media source and virtual-camera consumer lifecycle, Windows 10 feasibility and physical camera verification. See [the reproducible spike report](../spikes/webcam/README.md).
+
 ## Phone Gallery, 2026-12-28
 
 - Implemented scoped MediaStore browsing, album discovery, a virtualized Windows grid, full-image
