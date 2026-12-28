@@ -60,7 +60,6 @@ function Stats({ s, v }: { s: ScreenState; v: ViewerStats | null }) {
           <dd>{val}</dd>
         </div>
       ))}
-      <p className="screen-stats-note">Network queueing is how much later than usual the latest picture arrived (compared with the last 5–10 s), not end-to-end latency.</p>
     </dl>
   );
 }

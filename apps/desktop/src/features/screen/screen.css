@@ -146,12 +146,6 @@
   text-align: right;
 }
 
-.screen-stats-note {
-  margin: var(--space-1) 0 0;
-  max-width: 260px;
-  color: var(--stage-muted);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .screen-toolbar {
     transition: none;
