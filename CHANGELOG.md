@@ -4,7 +4,9 @@ All notable changes are listed here. Versions follow [SemVer](https://semver.org
 
 ## [Unreleased]
 
-Prepared for 0.2.0-alpha.1 (not released).
+## [0.2.0-alpha.1]
+
+Release notes: [docs/release-notes/v0.2.0-alpha.1.md](docs/release-notes/v0.2.0-alpha.1.md).
 
 ### Added
 
@@ -17,11 +19,18 @@ Prepared for 0.2.0-alpha.1 (not released).
   phone's actual state (ringing, suppressed by silent mode or Do Not Disturb, stopped) and a
   Stop ringing action on both devices.
 - New per-device permissions, off by default on both devices: Reply to notifications, Media
-  controls, Ring phone.
-- Protocol: capabilities `replies`, `media`, `ring`; optional `feature_state` flags and
+  controls, Ring phone and Screen mirroring.
+- View-only Android screen mirroring on Windows with per-session Android consent, H.264,
+  fullscreen, adaptive quality and bounded queues. Frame rate and latency depend on hardware
+  and network conditions.
+- Protocol: capabilities `replies`, `media`, `ring`, `screen`; optional `feature_state` flags and
   `notification.reply`; messages `notification_reply(_result)`, `media_state`,
   `media_artwork`, `media_control(_result)`, `ring_request`, `ring_stop`, `ring_state`.
   0.1 peers keep working and receive none of them.
+
+### Fixed
+
+- Restore album artwork in the desktop media viewer and authorize the matching IPC commands.
 
 ## [0.1.0-alpha.1] - 2026-12-24
 

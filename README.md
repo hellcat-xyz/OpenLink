@@ -21,21 +21,24 @@
 </picture>
 
 OpenLink shows your phone's notifications, battery and device details on your PC, and moves
-text and files between the two. It is a free, open-source alternative to Microsoft Phone Link.
+text and files between the two. You can also reply to supported notifications, control media,
+ring your phone and mirror its screen. It is a free, open-source alternative to Microsoft Phone Link.
 
 The two devices talk to each other directly, encrypted with TLS 1.3, after you pair them once
 with a QR code. There is no account to create, no cloud service in between and no telemetry.
 Everything works on a local network without an internet connection.
 
 <p align="center">
-  <b>OpenLink v0.1.0-alpha.1 (public alpha)</b><br>
+  <b>Current public downloads · OpenLink v0.1.0-alpha.1</b><br>
   <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.1.0-alpha.1/OpenLink-windows-x64-setup.exe">Download for Windows</a> ·
   <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.1.0-alpha.1/OpenLink-android.apk">Download for Android</a> ·
   <a href="https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.1.0-alpha.1">Release notes</a> ·
   <a href="#building-from-source">Build from source</a>
 </p>
 
-## Features
+## Features in v0.2.0-alpha.1
+
+These features are in the current source. The download links above still serve v0.1.0-alpha.1.
 
 - **Secure pairing.** Scan a QR code on the PC with the phone, then compare a six-digit code on
   both screens.
@@ -45,15 +48,18 @@ Everything works on a local network without an internet connection.
 - **Notifications.** The phone's notifications appear on the PC with app icons, search and
   filters, and optionally as Windows notifications. Dismissing one on the PC can remove it from
   the phone.
-- **Notification replies** *(v0.2, in development)*. Answer a notification from the PC when the
+- **Notification replies.** Answer a notification from the PC when the
   app offers a plain-text reply action on the notification (Android's `RemoteInput`). The PC
   shows "Reply submitted" when the app accepted the text; it cannot confirm delivery.
-- **Media controls** *(v0.2, in development)*. See what is playing on the phone (title, artist,
+- **Media controls.** See what is playing on the phone (title, artist,
   artwork, progress) and play, pause, skip or seek when the player supports it. Audio stays on
   the phone.
-- **Ring phone** *(v0.2, in development)*. Ring the connected phone for up to 30 seconds from
+- **Ring phone.** Ring the connected phone for up to 30 seconds from
   Overview or Devices. Silent mode, Do Not Disturb and the ring volume are respected, so the
   phone may stay quiet; the PC then says why.
+- **Screen mirroring.** View your Android screen on Windows over the local network. Approve each
+  session on the phone and choose what to share in Android's capture dialog. The viewer offers
+  three quality presets, fullscreen and performance stats.
 - **Text sharing in both directions.** Send the Windows clipboard or typed text to the phone,
   and share text from the phone to the PC. Optionally, every copy on Windows is sent to one phone
   automatically, and copies on the phone are sent while OpenLink is open on it.
@@ -62,8 +68,8 @@ Everything works on a local network without an internet connection.
   (for example FAT32's 4 GiB per-file limit) set the practical limit. The largest file tested
   so far is 1 GiB. Every incoming transfer needs your approval, and each file is kept only if
   its SHA-256 hash matches.
-- **Per-device permissions.** Notifications, replies, media controls, ringing, clipboard and
-  files start off for each new phone and are allowed per device, on the PC and on the phone.
+- **Per-device permissions.** Notifications, replies, media controls, ringing, screen mirroring,
+  clipboard and files start off for each new device and are authorized on both sides.
 - **Tray app.** Runs in the Windows notification area and releases its window while in the tray.
   Dark, light and system themes, a command palette (Ctrl+K) and keyboard shortcuts.
 
@@ -74,10 +80,10 @@ Everything works on a local network without an internet connection.
 
 ## Status
 
-OpenLink 0.1.0-alpha.1 is the first public alpha. It is usable for everyday testing but not
-production-ready: expect rough edges, and keep your own backups of files you transfer. What was
-tested, on which devices, and what is still open is recorded in
-[docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md).
+OpenLink is in public alpha. The source is at v0.2.0-alpha.1 and the public downloads are still
+at v0.1.0-alpha.1. Keep backups of files you transfer. See the
+[upcoming release notes](docs/release-notes/v0.2.0-alpha.1.md) and
+[development status](docs/DEVELOPMENT_STATUS.md) for test coverage and open issues.
 
 | Platform | Minimum supported | Tested on |
 |---|---|---|
@@ -89,9 +95,9 @@ Versions between the minimum and the tested ones are expected to work but have n
 ## Installation
 
 1. Download `OpenLink-windows-x64-setup.exe` and `OpenLink-android.apk` from the
-   [release page](https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.1.0-alpha.1), or build
-   them yourself ([Building from source](#building-from-source)). You can check both against
-   `SHA256SUMS.txt` (`Get-FileHash <file>` in PowerShell).
+   [current public release](https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.1.0-alpha.1),
+   or [build from source](#building-from-source). Check public downloads against `SHA256SUMS.txt`
+   (`Get-FileHash <file>` in PowerShell). An unsigned Android build needs signing before installation.
 2. **Windows:** run the installer. It is not code-signed yet, so SmartScreen shows "Windows
    protected your PC" with an unknown publisher: select **More info › Run anyway**.
 3. **Android:** open the APK on the phone. Android asks you to allow installs from the app you
@@ -119,6 +125,10 @@ access in OpenLink.
 From then on the phone connects whenever both devices share a network. When Windows asks
 whether to allow OpenLink through the firewall, allow it on **Private** networks. OpenLink never
 changes firewall settings; on a network marked Public, Settings › Connection explains what to do.
+
+For screen mirroring, enable it for the paired device on Windows and under **Screen sharing**
+on Android. On the PC, open **Screen** and select **Start mirroring**, then approve the system
+prompt on the phone. Use **Stop** on either device to end the session.
 
 ## Privacy and security
 
@@ -167,9 +177,13 @@ Measured on one test PC (Windows 11, Intel Core 5 210H, WebView2 159); details a
   OpenLink. OpenLink does not try to work around this.
 - Replies work only for notifications that expose a plain-text reply action, and not for
   private notifications while private previews are off, nor for actions that need the phone
-  unlocked. No app-specific integrations; compatibility with particular messaging apps is not
-  yet tested on real devices. Media controls need notification access. These v0.2 features are
-  not in the published 0.1.0-alpha.1 downloads.
+  unlocked. Compatibility with individual messaging apps varies. Media controls need notification
+  access and depend on the player's supported actions.
+- **Mirroring is view only.** Audio stays on the phone, and Android may hide protected content.
+  Frame rate, resolution and latency depend on the phone's encoder, Windows decoder, display
+  and network. The 60 FPS preset is a ceiling on supported hardware. Sustained 60 FPS and
+  glass-to-glass latency are still unverified on physical hardware. See the
+  [mirroring verification report](docs/SCREEN_MIRRORING_VERIFICATION.md).
 - Long-running background behavior on physical phones (Doze, OEM battery managers) is not fully
   verified yet.
 

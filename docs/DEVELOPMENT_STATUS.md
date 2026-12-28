@@ -4,8 +4,14 @@ Single source of truth for progress, risks, open questions and recorded results.
 
 ## Current state
 
-- **Phase:** v0.3 screen mirroring implementation and API 37 emulator verification on branch `feat/v0.3-screen-mirroring`.
-- **Next step:** physical-device acceptance, including 60 fps, real Wi-Fi congestion and glass-to-glass latency. See the [verification report](SCREEN_MIRRORING_VERIFICATION.md) and [physical-device checklist](SCREEN_MIRRORING_ACCEPTANCE.md).
+- **Source version:** v0.2.0-alpha.1, with Android version code 2. The public download links still point to v0.1.0-alpha.1.
+- **Next step:** owner signing and verification of the Android APK, followed by release publication. Physical-device acceptance still includes sustained 60 FPS, real Wi-Fi congestion and camera-based glass-to-glass latency. See the [verification report](SCREEN_MIRRORING_VERIFICATION.md) and [physical-device checklist](SCREEN_MIRRORING_ACCEPTANCE.md).
+
+## v0.2.0-alpha.1 release preparation
+
+- The version bump preserves the previously tested feature code. Release checks passed for Rust formatting, 183 Rust core tests, 64 cached Android core tests, TypeScript, the frontend build and the IPC check for all 48 desktop commands. A file-transfer cancellation test stalled in the initial parallel run and passed in the complete serial rerun.
+- The Windows installer reports v0.2.0-alpha.1. The release APK reports v0.2.0-alpha.1 and version code 2 and was verified unsigned. The installed Windows app was running, so feature-level runtime evidence comes from the [prior emulator verification](SCREEN_MIRRORING_VERIFICATION.md).
+- [GitHub release notes](release-notes/v0.2.0-alpha.1.md) cover the updated features and alpha limitations. Complete the [release procedure](RELEASING.md) after the signed APK has been verified.
 
 ## v0.3 takeover, 2026-12-27
 
