@@ -1,10 +1,10 @@
 # Releasing
 
-Versions use SemVer with a pre-release suffix (`0.2.0-alpha.1`) in `Cargo.toml`
+Versions use SemVer with a pre-release suffix (`0.3.0-alpha.1`) in `Cargo.toml`
 (`workspace.package`) and `Cargo.lock`, `apps/desktop/package.json` (+ `package-lock.json`),
 `apps/desktop/src-tauri/tauri.conf.json` and the Android `versionName`. The Android
-`versionCode` is a plain integer that must increase with every published APK. It is `2` for
-`0.2.0-alpha.1`.
+`versionCode` is a plain integer that must increase with every published APK. It is `3` for
+`0.3.0-alpha.1`.
 
 ## Android release key (once)
 
@@ -88,5 +88,5 @@ Get-ChildItem OpenLink-* | ForEach-Object {
 Wait for the owner to sign and verify the Android APK, including its certificate and upgrade
 from the previous public release. With explicit authorization, tag the verified commit, create
 a GitHub pre-release and attach the Windows installer, signed APK, and `SHA256SUMS.txt`. Use the
-[release notes](release-notes/v0.2.0-alpha.1.md) for the description. Update README download
+[release notes](release-notes/v0.3.0-alpha.1.md) for the description. Update README download
 links after the new assets are public and their URLs work.

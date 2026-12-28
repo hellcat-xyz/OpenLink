@@ -86,6 +86,16 @@ fun NotificationsScreen(app: OpenLinkApplication, onBack: () -> Unit) {
             modifier = Modifier.padding(horizontal = 4.dp),
         )
 
+        if (Build.VERSION.SDK_INT < 31) {
+            Banner(
+                "Notification mirroring requires Android 12",
+                "This Android version cannot expose the lock-screen privacy override through the public ranking API. " +
+                    "OpenLink will not mirror notifications, to avoid exposing hidden content. Media controls remain available.",
+                Tone.WARNING,
+                HugeIcons.Notification,
+            )
+        }
+
         Section(title = "Notification access") {
             val (status, tone) = when (access) {
                 NotificationAccess.GRANTED -> "Allowed" to Tone.SUCCESS
@@ -129,6 +139,7 @@ fun NotificationsScreen(app: OpenLinkApplication, onBack: () -> Unit) {
                 title = "Share notifications",
                 subtitle = "Off by default. Turning it off stops sharing at once and the PC deletes what it received.",
                 checked = permissions.shareNotifications,
+                enabled = Build.VERSION.SDK_INT >= 31 || permissions.shareNotifications,
                 onCheckedChange = { on ->
                     app.connections.setPermissions { it.copy(shareNotifications = on, allowDismiss = it.allowDismiss && on, allowReply = it.allowReply && on) }
                 },
@@ -139,7 +150,7 @@ fun NotificationsScreen(app: OpenLinkApplication, onBack: () -> Unit) {
                 title = "Allow dismissing from the PC",
                 subtitle = "When you dismiss a notification on the PC, it is removed here too. Ongoing notifications cannot be dismissed.",
                 checked = permissions.allowDismiss,
-                enabled = permissions.shareNotifications,
+                enabled = Build.VERSION.SDK_INT >= 31 && permissions.shareNotifications,
                 onCheckedChange = { on -> app.connections.setPermissions { it.copy(allowDismiss = on) } },
                 icon = HugeIcons.Close,
             )
@@ -148,12 +159,13 @@ fun NotificationsScreen(app: OpenLinkApplication, onBack: () -> Unit) {
                 title = "Reply to notifications",
                 subtitle = "Off by default. The PC can send text through a notification's own reply action. Private, secret and lock-protected notifications cannot be answered.",
                 checked = permissions.allowReply,
-                enabled = permissions.shareNotifications,
+                enabled = Build.VERSION.SDK_INT >= 31 && permissions.shareNotifications,
                 onCheckedChange = { on -> app.connections.setPermissions { it.copy(allowReply = on) } },
                 icon = HugeIcons.Send,
             )
             RowDivider()
             val state = when {
+                Build.VERSION.SDK_INT < 31 -> "Requires Android 12 or newer" to Tone.WARNING
                 !permissions.shareNotifications -> "Not shared" to Tone.NEUTRAL
                 access != NotificationAccess.GRANTED -> "Waiting for notification access" to Tone.WARNING
                 link !is LinkState.Connected -> "Shared when connected" to Tone.NEUTRAL

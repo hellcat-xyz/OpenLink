@@ -30,7 +30,7 @@ internal fun GalleryAccessScreen(app: OpenLinkApplication, onBack: () -> Unit) {
     val revision by access.changes.collectAsStateWithLifecycle()
     val scope = remember(revision) { access.current() }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        access.refresh()
+        access.refresh(selectionChanged = true)
     }
     val enabled = pc?.permissions?.shareGallery == true
 

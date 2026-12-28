@@ -4,8 +4,31 @@ Single source of truth for progress, risks, open questions and recorded results.
 
 ## Current state
 
-- **Source version:** v0.2.0-alpha.1, with Android version code 2. The public download links still point to v0.1.0-alpha.1.
-- **Next step:** owner signing and verification of the Android APK, followed by release publication. Physical-device acceptance still includes sustained 60 FPS, real Wi-Fi congestion and camera-based glass-to-glass latency. See the [verification report](SCREEN_MIRRORING_VERIFICATION.md) and [physical-device checklist](SCREEN_MIRRORING_ACCEPTANCE.md).
+- Source builds use v0.3.0-alpha.1 and Android version code 3. The latest published downloads are v0.2.0-alpha.1.
+- Remaining release steps include Samsung Galaxy A26 Gallery testing, owner signing and APK verification.
+  Screen-mirroring estimates and physical-device checks are documented separately in the
+  [verification report](SCREEN_MIRRORING_VERIFICATION.md) and [acceptance checklist](SCREEN_MIRRORING_ACCEPTANCE.md).
+
+## Phone Gallery, 2026-12-28
+
+- Implemented scoped MediaStore browsing, album discovery, a virtualized Windows grid, full-image
+  viewing, video ranges and transfers via Files. Gallery has its own per-PC grant and closes its
+  mutually authenticated media lease on revocation, disconnect or window teardown.
+- Rust workspace, Kotlin unit tests, JVM and emulator interoperability, Tauri IPC checks and
+  desktop layout checks passed. Gallery tests covered a synthetic 10,000-entry catalog on the
+  transport and 101 real MediaStore inserts on the emulator. The Windows app displayed a
+  selected-media grant, opened albums and photos, played and sought an H.264 MP4, received a
+  verified original through Files, and cleared the viewer and tiles on revocation.
+- Five Windows WebView2 runs against Android API 37 gave a median catalog opening time of
+  1,024 ms and a median first-thumbnail time of 1,256 ms, both measured from the Gallery
+  shortcut. Seeking in the 2,132,944-byte H.264 MP4 took 39 ms in the recorded run.
+  Windows private memory for OpenLink and WebView2 was 454.5 MiB on Overview, 526.9 MiB with
+  Gallery open, and 689.5 MiB after starting and seeking the clip. Closing to tray left
+  OpenLink at 8.8 MiB private memory with zero WebView2 processes. Android app PSS was
+  86.7 MiB, 87.0 MiB and 91.8 MiB for the three corresponding UI samples.
+- Measurements are from debug Windows and Android builds, with synthetic media on the emulator.
+  Physical-device performance and additional image and video formats are still unverified.
+  See [Gallery usage and limitations](GALLERY.md).
 
 ## v0.2.0-alpha.1 release preparation
 

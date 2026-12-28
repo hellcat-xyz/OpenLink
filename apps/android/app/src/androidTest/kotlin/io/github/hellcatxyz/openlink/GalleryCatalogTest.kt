@@ -1,6 +1,9 @@
 package io.github.hellcatxyz.openlink
 
 import android.content.ContentValues
+import android.content.ContextWrapper
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.CancellationSignal
 import android.os.Environment
 import android.provider.MediaStore
@@ -20,6 +23,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -85,6 +89,36 @@ class GalleryCatalogTest {
         val other = "AAAAAAAAAAAAAAAAAAAAAA"
         val failure = runCatching { catalog.read(GalleryWire.Request.Read(other, 0, 1), scope, signal) }.exceptionOrNull()
         assertTrue(failure is MissingMedia)
+    }
+
+    @Test
+    fun permissionRefreshDistinguishesStableFullAccessFromSelectedMedia() {
+        assumeTrue(Build.VERSION.SDK_INT >= 34)
+        val permissions = mutableSetOf<String>()
+        val context = object : ContextWrapper(InstrumentationRegistry.getInstrumentation().targetContext) {
+            override fun checkSelfPermission(permission: String): Int =
+                if (permission in permissions) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED
+        }
+        val access = GalleryAccess(context)
+        access.refresh()
+        assertEquals(0L, access.changes.value)
+        permissions += android.Manifest.permission.READ_MEDIA_IMAGES
+        permissions += android.Manifest.permission.READ_MEDIA_VIDEO
+        access.refresh()
+        assertEquals(1L, access.changes.value)
+        access.refresh()
+        assertEquals(1L, access.changes.value)
+        permissions.clear()
+        permissions += android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+        access.refresh()
+        assertTrue(access.current().selected)
+        assertEquals(2L, access.changes.value)
+        access.refresh()
+        assertEquals(3L, access.changes.value)
+        permissions.clear()
+        access.refresh()
+        assertTrue(!access.current().available)
+        assertEquals(4L, access.changes.value)
     }
 
     private fun list(view: GalleryWire.View, album: String? = null, search: String = "", offset: Int = 0) =

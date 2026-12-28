@@ -23,7 +23,7 @@ The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 - TCP. The PC listens; the phone connects. There is no connection in the other direction.
 - TLS 1.3 only. Implementations MUST NOT negotiate TLS 1.2 or lower and MUST NOT fall back to plaintext.
 - Mutual authentication: both sides present a certificate. Section 7 defines verification.
-- ALPN: a trusted connection offers exactly `openlink/1`; a pairing-only connection offers exactly `openlink-pair/1` (§8.5); a file-transfer data connection offers exactly `openlink-file/1` (§11.7.3). The PC selects its certificate verifier from the ClientHello's ALPN list before any certificate is verified. The ALPN value carries the protocol major version. ALPN states intent; it is not authorization: `openlink/1` and `openlink-file/1` admit only fingerprints in the trust set, `openlink-pair/1` only while a pairing window is open.
+- ALPN: a client offers exactly one of `openlink/1` (control), `openlink-pair/1` (§8.5), `openlink-file/1` (§11.7.3), `openlink-screen/1` (§11.11), or `openlink-gallery/1` (§11.12). The PC selects its certificate verifier from the ClientHello before verifying certificates. Pairing admits clients only while its window is open. All other ALPNs require a trusted fingerprint. A data connection also requires a current, feature-specific grant and token.
 - Implementations MUST check the negotiated ALPN value after the handshake and close the connection if it is not the one offered (rustls completes a handshake when the client offers no ALPN at all).
 - `CertificateVerify` uses only `ecdsa_secp256r1_sha256`. Android Keystore identity keys MUST allow digests `SHA-256` and `NONE`: Conscrypt signs with `NONEwithECDSA`, and a `SHA-256`-only key fails client authentication (spike S1, emulator and Samsung Galaxy A26).
 - 0-RTT early data MUST be disabled. The PC MUST NOT issue session tickets and MUST NOT store sessions (rustls: `send_tls13_tickets = 0`, `NoServerSessionStorage`), so every connection performs full certificate authentication. The phone cannot reliably disable client-side resumption on Android, and does not need to, because the server refuses it.
@@ -632,6 +632,47 @@ On the phone, the frame queue holds at most 8 entries or 1 MiB. Reaching either 
 The PC reads at line speed. Its viewer queue holds 4 packets, and the webview requests one binary IPC response at a time. A full queue triggers a new IDR request and drops dependent pictures until an IDR is available. The viewer also drops pictures waiting locally for more than 150 ms and resumes at a fresh IDR. Network queueing estimates the change in one-way arrival time from the minimum over the preceding 5–10 s. It excludes the constant part of glass-to-glass latency. At 250 ms or more, the PC can lower the encoder ceiling through `screen_control` without changing the selected preset. It steps down to 75%, 60% and 50% of the requested size and bitrate, retaining the requested FPS ceiling on the first two steps and capping it at 30 on the last step. Steps are at least 2 s apart. It raises the ceiling one step after 12 s below 150 ms. At 500 ms of backlog the PC continues reading and validating frames, then resumes display at a fresh IDR after the backlog falls below that limit. The PC ends the stream with `network` when the delay estimate exceeds 3 s. Keyframe requests are rate limited to one every 500 ms on the PC and 300 ms on the phone.
 
 The phone captures only through MediaProjection with Android's consent and its foreground service of type `mediaProjection`, which shows an ongoing notification with Stop for the whole stream. Content that apps protect (`FLAG_SECURE`, DRM) is captured as Android delivers it (black); nothing tries to work around it. Neither side writes video to storage.
+
+### 11.12 `gallery`: read-only phone media (*v0.3*)
+
+Both peers MUST advertise `features` and `gallery` before exchanging Gallery messages. The phone
+sets the optional boolean `feature_state.gallery_send` to true only when the user has granted
+Gallery access to this PC and Android currently permits at least some visual media access. Absent
+means false. File-transfer permission and Gallery permission are independent.
+
+The PC sends `gallery_open` with a fresh `token` (16 random bytes in canonical unpadded base64url).
+The phone opens an `openlink-gallery/1` TLS connection to the same PC and writes four ASCII bytes
+`OLG1` followed by the 16 raw token bytes. The PC MUST accept the token only once, within eight
+seconds, from the same authenticated fingerprint and while the authorizing control session and
+grant remain valid. There is one current lease per device. Disconnect, unpair, revocation and
+viewer close end its requests. The PC admits at most two claimed or handshaken Gallery sockets
+at one time, including replacements.
+
+The phone sends `gallery_changed` when its authorized catalog changes. The PC invalidates cached
+catalog pages and thumbnails. An optional boolean `reset` defaults to false. If true, the PC
+MUST discard the previous lease and cached content because Android access or the selection changed.
+
+Within a lease, operations are sequential. The PC writes a big-endian `u32` length (1–8192)
+and that many bytes of UTF-8 JSON. The phone replies with a `u8` status, a big-endian `u32`
+length, and the payload. Status 0 is success. Statuses 1–5 mean permission denied, item unavailable,
+invalid request, unsupported, and busy, respectively, with zero payload. Unknown statuses and
+invalid framing end the lease. A PC MUST check the declared length against the operation's limit
+before allocation and stop waiting for a reply after a bounded deadline.
+
+| Operation (`op`) | Request fields | Success payload |
+|---|---|---|
+| `list` | `view` of `all`, `photos`, `videos`, `recent` (added in the last 30 days), or `albums`. Nullable `album`, literal `search` (up to 128 UTF-16 code units), `sort` of `date`, `name`, `size`, or `type`, and nonnegative `offset` up to 2³¹−1. | JSON up to 256 KiB with up to 96 entries in `items` or `albums`, nullable next `offset` in `next`, and `scope` of `full`, `selected`, `photos`, or `videos`. Empty arrays and null `next` may be omitted. |
+| `thumbnail` | Media `id`. | JPEG up to 256 KiB. |
+| `read` | Media `id`, nonnegative byte `offset` up to 2⁵³−1 and byte `length` of 1–2,097,152. | At most the requested bytes of the original available through the Android provider, ending at EOF if necessary. |
+| `download` | Up to 64 distinct media `ids` with null `album` and zero `offset`, or an album ID with empty `ids` and an album batch `offset`. | JSON with `transfer` (standard file transfer ID) and optional next batch offset `next`. The phone offers the originals using §11.7. Normal file sending and receiving grants and offer acceptance apply. |
+
+Media entries contain `id`, `name`, display `album`, `mime`, `video` (boolean), `size` (bytes),
+`width`, `height` (pixels), `added` and `captured` (Unix ms), and `duration` (ms). Unknown dimensions,
+timestamps and duration use zero. Album entries contain `id`, `name`, `cover` (media ID) and `count`.
+All Gallery IDs are canonical opaque 16-byte keys. The phone MUST revalidate every media locator
+against the authorized collection before reading. It MUST NOT interpret IDs as locations, URLs or
+filesystem paths. Media contents travel as binary bytes. Gallery control messages and diagnostics MUST NOT
+carry filenames, thumbnails or originals.
 
 ## 12. Versioning
 

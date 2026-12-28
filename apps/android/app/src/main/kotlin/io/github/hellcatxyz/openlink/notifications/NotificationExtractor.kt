@@ -54,9 +54,12 @@ class NotificationExtractor(private val context: Context, private val preference
         if (pkg == context.packageName || !isPackageName(pkg)) return null
         val n = sbn.notification ?: return null
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
+        // The public ranking override API is only available on Android 12+. If the
+        // override cannot be checked, do not mirror: the user's setting may be SECRET.
+        if (Build.VERSION.SDK_INT < 31) return null
         // The more private of the app's choice and the user's lock-screen setting for it
         // (SECRET < PRIVATE < PUBLIC): a user setting never makes content more public here.
-        val override = ranking?.lockscreenVisibilityOverride ?: NotificationListenerService.Ranking.VISIBILITY_NO_OVERRIDE
+        val override = ranking?.lockscreenVisibilityOverride ?: return null
         val visibility = if (override != NotificationListenerService.Ranking.VISIBILITY_NO_OVERRIDE) minOf(override, n.visibility) else n.visibility
         if (visibility <= Notification.VISIBILITY_SECRET) return null
 
