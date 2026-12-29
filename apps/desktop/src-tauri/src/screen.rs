@@ -78,6 +78,8 @@ impl ScreenQualityInput {
 /// The active or last stream, for the UI.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, specta::Type)]
 pub struct ScreenStateView {
+    /// Generation owning system camera delivery while the window is closed.
+    pub virtual_camera: Option<u32>,
     /// Device id, when a stream exists.
     pub device: Option<String>,
     /// `requested`, `waiting`, `starting`, `streaming`, `ended`, or `idle`.
@@ -126,6 +128,7 @@ fn view_of(snapshot: &ScreenSnapshot) -> ScreenStateView {
         };
     };
     ScreenStateView {
+        virtual_camera: None,
         device: Some(s.device_id.clone()),
         phase: match s.phase {
             ScreenPhase::Requested => "requested",
@@ -163,6 +166,7 @@ pub struct ScreenState {
 
 #[derive(Default)]
 struct ReaderSlot {
+    native: bool,
     id: u32,
     stream: Option<Arc<tokio::sync::Mutex<ViewerStream>>>,
 }
@@ -331,15 +335,21 @@ pub async fn set_screen_quality(
 
 /// Independent camera preview state and viewer generation.
 #[derive(Default)]
-pub struct WebcamState(ScreenState);
+pub struct WebcamState(ScreenState, tokio::sync::Mutex<()>);
 
 /// Publishes webcam state without retaining a decoder or requiring a window.
 pub fn start_webcam_bridge(app: &AppHandle, mut rx: tokio::sync::watch::Receiver<ScreenSnapshot>) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         loop {
-            let view = view_of(&rx.borrow_and_update());
+            let mut view = view_of(&rx.borrow_and_update());
             if let Some(state) = app.try_state::<WebcamState>() {
+                let slot = state
+                    .0
+                    .reader
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                view.virtual_camera = (slot.native && view.phase != "ended").then_some(slot.id);
                 *state.0.view.lock().unwrap_or_else(PoisonError::into_inner) = view.clone();
             }
             if crate::window::exists(&app) {
@@ -354,6 +364,13 @@ pub fn start_webcam_bridge(app: &AppHandle, mut rx: tokio::sync::watch::Receiver
 
 /// Ends the preview when the window is destroyed or hidden.
 pub fn webcam_viewer_gone(app: &AppHandle) {
+    let state = app.state::<WebcamState>();
+    let id = state
+        .0
+        .reader
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .id;
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         if let Some(backend) = app.try_state::<Backend>() {
@@ -365,6 +382,9 @@ pub fn webcam_viewer_gone(app: &AppHandle) {
                         .reader
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner);
+                    if slot.native || slot.id != id {
+                        return Ok(());
+                    }
                     e.stop_webcam();
                     slot.stream = None;
                     Ok(())
@@ -392,8 +412,22 @@ pub async fn start_webcam(
     state: State<'_, WebcamState>,
     device: String,
     front: bool,
+    virtual_camera: Option<bool>,
 ) -> Result<u32, String> {
     let reader = Arc::clone(&state.0.reader);
+    let _start = state.1.lock().await;
+    let native = virtual_camera.unwrap_or(false);
+    let host = if native {
+        {
+            let slot = reader.lock().unwrap_or_else(PoisonError::into_inner);
+            if slot.native || slot.stream.is_some() {
+                return Err("A camera session is already active.".into());
+            }
+        }
+        Some(crate::camera_host::launch().await?)
+    } else {
+        None
+    };
     backend
         .with_engine(async |e| {
             let mut slot = reader.lock().unwrap_or_else(PoisonError::into_inner);
@@ -401,12 +435,19 @@ pub async fn start_webcam(
             let cancelled = stream.cancelled();
             slot.id = slot.id.wrapping_add(1);
             let id = slot.id;
-            slot.stream = Some(Arc::new(tokio::sync::Mutex::new(stream)));
+            slot.native = native;
+            if let Some(child) = host {
+                tauri::async_runtime::spawn(crate::camera_host::deliver(child, stream));
+                slot.stream = None;
+            } else {
+                slot.stream = Some(Arc::new(tokio::sync::Mutex::new(stream)));
+            }
             let reader = Arc::clone(&reader);
             tauri::async_runtime::spawn(async move {
                 cancelled.await;
                 let mut slot = reader.lock().unwrap_or_else(PoisonError::into_inner);
                 if slot.id == id {
+                    slot.native = false;
                     slot.stream = None;
                 }
             });
@@ -454,7 +495,7 @@ pub async fn stop_webcam(
                 .reader
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
-            if viewer_owns(&slot, viewer) {
+            if slot.id == viewer && (slot.native || slot.stream.is_some()) {
                 e.stop_webcam();
                 slot.stream = None;
             }

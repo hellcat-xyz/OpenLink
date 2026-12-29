@@ -63,9 +63,15 @@ export function WebcamPage() {
 
   useEffect(() => { if (!ready) stop(); }, [ready, stop]);
 
-  const start = async () => {
+  const start = async (systemCamera = false) => {
     if (!device || !ready || !canvas.current || viewer.current) return;
     setStarting(true);
+    if (systemCamera) {
+      try { await commands.startWebcam(device.id, front, true); }
+      catch (error) { toast({ title: "Virtual camera unavailable", description: String(error), tone: "danger" }); }
+      finally { setStarting(false); }
+      return;
+    }
     const v = new ScreenViewer(canvas.current, setStats, () => setPicture(true), (error) => {
       if (viewer.current !== v) return;
       stop();
@@ -73,7 +79,7 @@ export function WebcamPage() {
     }, transport);
     viewer.current = v;
     try {
-      const id = await commands.startWebcam(device.id, front);
+      const id = await commands.startWebcam(device.id, front, false);
       void v.read(id);
     } catch (error) {
       if (viewer.current !== v) return;
@@ -106,17 +112,21 @@ export function WebcamPage() {
         <canvas ref={canvas} className="screen-canvas" aria-label="Live camera preview" hidden={!picture}
           style={{ transform: "rotate(" + rotation + "deg) scaleX(" + (mirror ? -1 : 1) + ")" }} />
         {!picture && <div className="screen-idle">
-          {active ? <><Spinner size={18} /><p role="status" className="screen-waiting-title">{mine?.phase === "streaming" ? "Receiving camera video" : "Waiting for phone approval"}</p>
-            <p className="screen-waiting-text">Open the Webcam page on the phone and approve this request. The camera never starts automatically.</p></> :
+          {active ? <>{mine?.phase !== "streaming" && <Spinner size={18} />}<p role="status" className="screen-waiting-title">{mine?.phase === "streaming" ? (mine.virtual_camera != null ? "OpenLink Camera is streaming" : "Receiving camera video") : "Waiting for phone approval"}</p>
+            <p className="screen-waiting-text">{mine?.virtual_camera != null && mine.phase === "streaming" ? "Select OpenLink Camera in your video app. Sharing continues in the tray." : "Open Webcam on your phone to approve or decline."}</p></> :
             <><SegmentedControl label="Camera" value={front ? "front" : "rear"} options={[{value:"rear",label:"Rear"},{value:"front",label:"Front"}]} onValueChange={(v) => setFront(v === "front")} />
             <Button icon={Camera01Icon} disabled={!ready} onClick={() => void start()}>Start preview</Button>
+            <Button disabled={!ready} onClick={() => void start(true)}>Start virtual camera</Button>
             <p className="screen-idle-text">Up to 720p, 30 fps. Video only; no audio or recording. Fresh phone consent is required for every session.</p>
             {mine?.phase === "ended" && <p role="status" className="screen-idle-text">{mine.reason === "stopped" ? "Camera stopped" : mine.reason === "timeout" ? "Request expired" : mine.reason === "revoked" ? "Camera permission revoked" : "Camera session ended"}</p>}</>}
         </div>}
         {active && <div className="screen-toolbar" role="toolbar" aria-label="Camera controls">
-          <Button size="sm" onClick={() => setMirror(!mirror)}>{mirror ? "Unmirror" : "Mirror"}</Button>
-          <Button size="sm" onClick={() => setRotation((v) => (v + 90) % 360)}>Rotate</Button>
-          <Button size="sm" variant="danger" icon={StopIcon} onClick={stop}>Stop</Button>
+          {picture && <><Button size="sm" onClick={() => setMirror(!mirror)}>{mirror ? "Unmirror" : "Mirror"}</Button>
+          <Button size="sm" onClick={() => setRotation((v) => (v + 90) % 360)}>Rotate</Button></>}
+          <Button size="sm" variant="danger" icon={StopIcon} onClick={() => {
+            if (mine?.virtual_camera != null) void commands.stopWebcam(mine.virtual_camera).catch((error) => toast({ title: "Could not stop camera", description: String(error), tone: "danger" }));
+            else stop();
+          }}>Stop</Button>
         </div>}
         {picture && stats && <dl className="screen-stats tabular" aria-label="Camera performance">
           <div><dt>Resolution</dt><dd>{stats.width} × {stats.height}</dd></div>
@@ -125,7 +135,7 @@ export function WebcamPage() {
           <div><dt>Dropped</dt><dd>{stats.dropped}</dd></div>
         </dl>}
       </div>
-      <p className="screen-idle-text">In-app preview only. A system-wide Windows virtual camera is not available yet.</p>
+      <p className="screen-idle-text">Windows 11 virtual camera requires the OpenLink Camera component.</p>
       {device?.permissions.webcam && <div><Button size="sm" disabled={permissionBusy} onClick={() => void permission()}>Revoke camera access</Button></div>}
     </div>
   </>;

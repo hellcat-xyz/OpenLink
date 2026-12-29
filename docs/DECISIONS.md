@@ -259,3 +259,9 @@ OpenLink runs all day; before this change the hidden window kept six WebView2 pr
 - **PC rendering:** WebCodecs `VideoDecoder` in the existing WebView2, fed through one outstanding raw binary Tauri read. Backpressure stays at the four-packet engine queue even if the renderer stalls. The canvas paints the newest `VideoFrame` once per animation frame with `drawImage`. The viewer reports the requested WebCodecs acceleration hint. Confirm actual decoder acceleration separately through platform diagnostics.
 - **Rejected:** Media Foundation + Direct3D in Rust (unsafe COM, a second rendering surface, much more code for a solo project); MSE/fragmented MP4 (adds a muxer and a playback buffer, which costs latency); sending video over Tauri events (JSON serialization).
 - **Congestion:** latency over completeness on both sides (specification §11.11.3). The PC does not skip pictures by measured delay: it reads at line speed, so skipping there would not reduce lateness, only lose pictures; congestion is answered by the phone's bounded queue and bitrate/resolution adaptation.
+
+### D-30 Windows webcam delivery
+
+Keep COM activation and sample production in a small x64 native DLL and decode the phone stream in a normal-user helper. The session-lifetime virtual camera uses current-user access. The Rust engine owns consent, transport and cancellation. Neither the decoder nor the virtual camera depends on WebView2. Preview-only use loads neither native component.
+
+The source adapts Microsoft's MIT-licensed Windows camera sample. The native components use Microsoft's header-only Windows Implementation Libraries v1.0.250325.1 (MIT) for COM, handle ownership and HRESULT handling. The existing Windows SDK supplies C++/WinRT, Media Foundation and the H.264 decoder. See the native camera directory for the source revision, license and build instructions.

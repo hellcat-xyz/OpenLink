@@ -55,7 +55,7 @@ export const commands = {
 	/** Current camera session state. */
 	getWebcam: (options?: InvokeOptions) => __TAURI_INVOKE<ScreenStateView_Serialize>("get_webcam", undefined, options),
 	/** Request a fresh camera session. Phone approval is mandatory. */
-	startWebcam: (device: string, front: boolean, options?: InvokeOptions) => __TAURI_INVOKE<number>("start_webcam", { device, front }, options),
+	startWebcam: (device: string, front: boolean, virtualCamera: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<number>("start_webcam", { device, front, virtualCamera }, options),
 	/** Reads one camera packet; only one read per viewer is permitted. */
 	readWebcamPacket: (viewer: number, options?: InvokeOptions) => __TAURI_INVOKE<ScreenPacket>("read_webcam_packet", { viewer }, options),
 	/** Stops only the webcam session belonging to this viewer. */
@@ -1271,6 +1271,8 @@ export type ScreenStateView = ScreenStateView_Serialize | ScreenStateView_Deseri
 
 /**  The active or last stream, for the UI. */
 export type ScreenStateView_Deserialize = {
+	/**  Generation owning system camera delivery while the window is closed. */
+	virtual_camera?: number | null,
 	/**  Device id, when a stream exists. */
 	device?: string | null,
 	/**  `requested`, `waiting`, `starting`, `streaming`, `ended`, or `idle`. */
@@ -1314,6 +1316,8 @@ export type ScreenStateView_Deserialize = {
 
 /**  The active or last stream, for the UI. */
 export type ScreenStateView_Serialize = {
+	/**  Generation owning system camera delivery while the window is closed. */
+	virtual_camera: number | null,
 	/**  Device id, when a stream exists. */
 	device: string | null,
 	/**  `requested`, `waiting`, `starting`, `streaming`, `ended`, or `idle`. */

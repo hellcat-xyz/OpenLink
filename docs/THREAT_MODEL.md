@@ -65,6 +65,8 @@ Scope: the communication between the OpenLink desktop app (Windows) and the Andr
 
 ## 4. Accepted limitations
 
+**Wireless camera (development).** Independent grants on both devices, visible phone consent, a camera foreground service and session-bound, single-use stream admission protect camera access. Opening the Windows camera only reads from an existing publisher. A random per-session local pipe supplies one bounded NV12 image per request. The pipe rejects remote clients. Consumers receive neutral output while the publisher has no recent image. The COM DLL resides under Program Files because Frame Server loads it into a service process. The normal-user helper performs H.264 decoding. Unpairing or revocation cancels its engine stream. Consumers with camera access can retain samples they have already received.
+
 - While Gallery access is granted, the authorized PC can keep copies by downloading originals or
   copying a photo. Revocation removes OpenLink's live access and in-memory previews. It cannot
   recall files already saved or data written to the Windows clipboard.

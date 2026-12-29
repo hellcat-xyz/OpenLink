@@ -9,6 +9,20 @@ Single source of truth for progress, risks, open questions and recorded results.
   Screen-mirroring estimates and physical-device checks are documented separately in the
   [verification report](SCREEN_MIRRORING_VERIFICATION.md) and [acceptance checklist](SCREEN_MIRRORING_ACCEPTANCE.md).
 
+## Windows 11 virtual camera, 2026-12-29
+
+The development component registers an x64 Media Foundation COM source in a protected Program Files directory. The desktop's normal-user helper creates a current-user, session-lifetime OpenLink Camera, decodes the approved H.264 stream and supplies NV12 to Frame Server. Setup and removal are currently manual. See [native camera development](../apps/desktop/native/camera/README.md).
+
+On Windows 11 build 26300 with the API 37 emulator:
+
+- A Source Reader obtained 30 neutral 1280×720 NV12 samples both directly from the DLL and through OS enumeration with no phone session.
+- The installed system camera delivered 30 timestamped samples after phone approval. The first check had 23 non-neutral samples. A subsequent check after the desktop window and WebView were destroyed had 30 of 30 non-neutral samples.
+- Microsoft Edge 159.0.4402.78 selected this device by exact device ID using getUserMedia and presented 60 of 60 non-neutral frames at 1280×720. The browser test kept no image data.
+- A live receiver snapshot showed 29 incoming fps, 2,083,120 bit/s and 72 receiver drops over 1,955 received frames. With the WebView destroyed and capture still active, the debug desktop used 9,355,264 bytes of private memory and the helper used 15,278,080 bytes. End-to-end latency and hardware acceleration remain unmeasured.
+- Reopening the window restored the virtual camera Stop control. Stopping removed the decoder process. Starting and stopping require no desktop elevation.
+
+The JVM interop run passed. The broader Android instrumented run reported failures in notification reply delivery, Gallery permission refresh and media artwork. Gradle removed the emulator APK after testing. The debug APKs were reinstalled and a fresh emulator identity paired after comparing both SAS codes. The original desktop trust entry was retained. Use direct instrumentation on this AVD to preserve its pairing.
+
 ## Wireless webcam preview, 2026-12-28
 
 The development builds negotiate webcam permission separately from screen sharing. Both synthetic cameras on the API 37 emulator delivered live, decoded video to the Windows WebView2 canvas over the production authenticated connection. On the rear camera, one reporting interval showed 1280×720, 24 rendered fps and 1.5 Mbit/s. On the front camera one interval showed 1280×720, 26 rendered fps and 0.6 Mbit/s. These are short observations with the emulator and desktop on the same machine.

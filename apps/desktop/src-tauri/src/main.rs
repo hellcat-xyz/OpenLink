@@ -4,6 +4,7 @@
 
 mod autostart;
 mod backend;
+mod camera_host;
 mod clipboard_win;
 mod commands;
 mod feature_bridge;

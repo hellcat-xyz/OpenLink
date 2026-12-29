@@ -674,6 +674,21 @@ against the authorized collection before reading. It MUST NOT interpret IDs as l
 filesystem paths. Media contents travel as binary bytes. Gallery control messages and diagnostics MUST NOT
 carry filenames, thumbnails or originals.
 
+### 11.13 `webcam` (development)
+
+Both peers negotiate `webcam` on the established control connection. The respective feature-state fields are `webcam_receive` (PC) and `webcam_send` (phone). Missing fields mean false. Each endpoint also requires its local per-device grant.
+
+| Message | Direction | Body |
+| --- | --- | --- |
+| `webcam_start` | PC to phone | Fresh `stream` and single-use `token` encoded as in §11.7, plus required boolean `front` |
+| `webcam_approved` | Phone to PC, then PC to phone | `stream` |
+| `webcam_keyframe` | PC to phone | `stream` |
+| `webcam_stop` | Either | `stream` |
+
+The phone displays the requesting PC and camera facing. After fresh approval and foreground service startup it sends approval, then waits for the PC's acknowledgement before opening the data connection. Decline uses stop. Only one webcam request may be outstanding. The PC binds the claim to the authenticated control generation, peer identity and current permission. It expires after 60 seconds. The phone abandons an unanswered request after 55 seconds.
+
+The separate mutually authenticated TLS connection negotiates `openlink-webcam/1`. Its 36-byte preface contains ASCII `OLW1`, the 16 raw stream bytes and 16 raw token bytes. There is a single ten-second deadline for the preface. Successful admission consumes the token. The connection uses the bounded AVC framing in §11.11.3. Ending the control session or revoking either grant invalidates the data connection. A new control connection requires a new request and consent.
+
 ## 12. Versioning
 
 - The major version changes only for incompatible changes. It is carried in ALPN (`openlink/<major>`) and in `hello.protocol`.
