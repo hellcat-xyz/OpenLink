@@ -6,11 +6,31 @@ use openlink_core::engine::screen::ViewerStream;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::{Child, Command};
 
+fn host_path() -> Result<std::path::PathBuf, String> {
+    // A production camera is a separately elevated component in Program Files.
+    // Never load a privileged COM DLL from the per-user OpenLink install directory.
+    let installed = std::env::var_os("ProgramW6432")
+        .or_else(|| std::env::var_os("ProgramFiles"))
+        .map(std::path::PathBuf::from)
+        .map(|p| p.join("OpenLink Camera").join("OpenLinkCameraHost.exe"));
+    if let Some(path) = installed.filter(|p| p.is_file()) {
+        return Ok(path);
+    }
+    #[cfg(debug_assertions)]
+    {
+        let path = std::env::current_exe()
+            .map_err(|e| e.to_string())?
+            .with_file_name("OpenLinkCameraHost.exe");
+        if path.is_file() {
+            return Ok(path);
+        }
+    }
+    Err("Install the optional OpenLink Camera component on Windows 11 to use it.".into())
+}
+
 /// Starts the current-user virtual camera with neutral output until consent arrives.
 pub async fn launch() -> Result<Child, String> {
-    let path = std::env::current_exe()
-        .map_err(|e| e.to_string())?
-        .with_file_name("OpenLinkCameraHost.exe");
+    let path = host_path()?;
     let mut cmd = Command::new(path);
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW

@@ -93,6 +93,8 @@ impl DevicePermissions {
             screen_receive: p.screen,
             webcam_send: false,
             webcam_receive: p.webcam,
+            webcam_modes: None,
+            webcam_controls: None,
             gallery_send: false,
             notification_access: None,
         }
@@ -240,6 +242,8 @@ mod tests {
             screen_receive: true,
             webcam_send: true,
             webcam_receive: true,
+            webcam_modes: Some(262143),
+            webcam_controls: Some(63),
             gallery_send: true,
             notification_access: None,
         }

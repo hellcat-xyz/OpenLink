@@ -34,6 +34,8 @@ pub(in crate::engine) struct WebcamSession {
     stats: Arc<StreamStats>,
     view: ScreenView,
     last_keyframe: Option<Instant>,
+    front: bool,
+    last_adjust: Option<Instant>,
 }
 
 impl std::fmt::Debug for WebcamSession {
@@ -165,6 +167,7 @@ impl Shared {
         &self,
         id: &str,
         front: bool,
+        mode: Option<u8>,
     ) -> Result<ViewerStream, CommandError> {
         let fp = Fingerprint::from_device_id(id).ok_or(CommandError::UnknownDevice)?;
         let (tx, rx) = mpsc::channel(VIEWER_QUEUE);
@@ -194,6 +197,12 @@ impl Shared {
             if !a.permitted {
                 return Err(CommandError::NotPermitted);
             }
+            if let Some(mode) = mode {
+                let modes = d.feat.peer.and_then(|p| p.webcam_modes).unwrap_or(0);
+                if mode > 8 || modes & (1 << (mode + 9 * u8::from(front))) == 0 {
+                    return Err(CommandError::NotSupported);
+                }
+            }
             let now = Instant::now();
             let mut gate = Gate::default();
             let c = gate.request(&a, now).ok_or(CommandError::Busy)?;
@@ -203,6 +212,7 @@ impl Shared {
                     stream: c.stream,
                     token: c.token,
                     front,
+                    mode,
                 },
                 true,
             ) {
@@ -217,6 +227,8 @@ impl Shared {
                 sink: Some(tx),
                 stats: stats.clone(),
                 last_keyframe: None,
+                front,
+                last_adjust: None,
                 view: ScreenView {
                     device_id: d.stored.id.clone(),
                     phase: ScreenPhase::Requested,
@@ -278,6 +290,54 @@ impl Shared {
             let stream = s.stream;
             send(d, Message::WebcamKeyframe { stream }, true);
         }
+    }
+
+    pub(in crate::engine) fn adjust_webcam(
+        &self,
+        control: u8,
+        value: u16,
+    ) -> Result<(), CommandError> {
+        if control > 2 || value > 1000 || (control == 2 && value != 0 && value != 1000) {
+            return Err(CommandError::InvalidInput("camera adjustment"));
+        }
+        let mut state = self.lock();
+        for d in state.devices.values_mut() {
+            if !established(d) || !effective(d).webcam {
+                continue;
+            }
+            let Some(s) = d.feat.webcam.as_mut() else {
+                continue;
+            };
+            if s.view.phase != ScreenPhase::Streaming || s.cancel.is_cancelled() {
+                continue;
+            }
+            let mask = d.feat.peer.and_then(|p| p.webcam_controls).unwrap_or(0);
+            if mask & (1 << (control + 3 * u8::from(s.front))) == 0 {
+                return Err(CommandError::NotSupported);
+            }
+            let now = Instant::now();
+            if s.last_adjust
+                .is_some_and(|t| now.duration_since(t) < Duration::from_millis(100))
+            {
+                return Err(CommandError::Busy);
+            }
+            s.last_adjust = Some(now);
+            let stream = s.stream;
+            return if send(
+                d,
+                Message::WebcamAdjust {
+                    stream,
+                    control,
+                    value,
+                },
+                true,
+            ) {
+                Ok(())
+            } else {
+                Err(CommandError::Busy)
+            };
+        }
+        Err(CommandError::NotPermitted)
     }
 
     fn claim_webcam(

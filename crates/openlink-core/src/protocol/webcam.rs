@@ -22,8 +22,34 @@ pub(super) fn decode(kind: &str, body: Option<&Value>) -> BodyResult<Message> {
                 .ok_or((ErrorCode::MalformedMessage, "front"))?;
             Ok(Message::WebcamStart {
                 stream,
+                mode: obj
+                    .get("mode")
+                    .map(|v| {
+                        v.as_u64()
+                            .filter(|n| *n <= 8)
+                            .map(|n| n as u8)
+                            .ok_or((ErrorCode::MalformedMessage, "mode"))
+                    })
+                    .transpose()?,
                 token: key(obj, "token")?,
                 front,
+            })
+        }
+        "webcam_adjust" => {
+            let control = obj
+                .get("control")
+                .and_then(Value::as_u64)
+                .filter(|n| *n <= 2)
+                .ok_or((ErrorCode::MalformedMessage, "control"))? as u8;
+            let value = obj
+                .get("value")
+                .and_then(Value::as_u64)
+                .filter(|n| *n <= 1000 && (control != 2 || *n == 0 || *n == 1000))
+                .ok_or((ErrorCode::MalformedMessage, "value"))? as u16;
+            Ok(Message::WebcamAdjust {
+                stream,
+                control,
+                value,
             })
         }
         "webcam_approved" => Ok(Message::WebcamApproved { stream }),
@@ -39,9 +65,21 @@ pub(super) fn body(m: &Message) -> Result<Option<Value>, ()> {
             stream,
             token,
             front,
-        } => json!({
-            "stream": stream.to_wire(), "token": token.to_wire(), "front": front
-        }),
+            mode,
+        } => {
+            let mut body = json!({
+                "stream": stream.to_wire(), "token": token.to_wire(), "front": front
+            });
+            if let Some(mode) = mode {
+                body["mode"] = json!(mode);
+            }
+            body
+        }
+        Message::WebcamAdjust {
+            stream,
+            control,
+            value,
+        } => json!({"stream": stream.to_wire(), "control": control, "value": value}),
         Message::WebcamApproved { stream }
         | Message::WebcamStop { stream }
         | Message::WebcamKeyframe { stream } => json!({"stream": stream.to_wire()}),

@@ -38,6 +38,7 @@ fn main() {
             "read_webcam_packet",
             "stop_webcam",
             "request_webcam_keyframe",
+            "adjust_webcam",
             "read_screen_packet",
             "stop_screen",
             "request_screen_keyframe",

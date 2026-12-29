@@ -102,6 +102,8 @@ internal object FeatureCodec {
                 ringReceive = obj.optionalBoolean("ring_receive"),
                 screenSend = obj.optionalBoolean("screen_send"),
                 screenReceive = obj.optionalBoolean("screen_receive"),
+                webcamModes = if ("webcam_modes" in obj) obj.requiredInteger("webcam_modes", 0L..262143L).toInt() else null,
+                webcamControls = if ("webcam_controls" in obj) obj.requiredInteger("webcam_controls", 0L..63L).toInt() else null,
                 webcamSend = obj.optionalBoolean("webcam_send"),
                 webcamReceive = obj.optionalBoolean("webcam_receive"),
                 gallerySend = obj.optionalBoolean("gallery_send"),
@@ -215,6 +217,8 @@ internal object FeatureCodec {
             if (s.ringReceive) put("ring_receive", true)
             if (s.screenSend) put("screen_send", true)
             if (s.screenReceive) put("screen_receive", true)
+            s.webcamModes?.let { put("webcam_modes", it) }
+            s.webcamControls?.let { put("webcam_controls", it) }
             if (s.webcamSend) put("webcam_send", true)
             if (s.webcamReceive) put("webcam_receive", true)
             if (s.gallerySend) put("gallery_send", true)

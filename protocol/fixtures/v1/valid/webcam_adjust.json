@@ -1,0 +1,14 @@
+{
+  "note": "Session-scoped camera adjustment",
+  "state": "established",
+  "payload": "{\"type\":\"webcam_adjust\",\"id\":7,\"body\":{\"stream\":\"AAECAwQFBgcICQoLDA0ODw\",\"control\":0,\"value\":500}}",
+  "canonical": {
+    "type": "webcam_adjust",
+    "id": 7,
+    "body": {
+      "stream": "AAECAwQFBgcICQoLDA0ODw",
+      "control": 0,
+      "value": 500
+    }
+  }
+}

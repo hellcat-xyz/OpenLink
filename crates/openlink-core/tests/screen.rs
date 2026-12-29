@@ -559,6 +559,8 @@ async fn webcam_requires_approval_then_streams_and_revokes() -> R {
         &handle,
         Message::FeatureState(FeatureState {
             webcam_send: true,
+            webcam_modes: Some(1 << 4),
+            webcam_controls: Some(3),
             ..FeatureState::default()
         }),
     )
@@ -587,11 +589,16 @@ async fn webcam_requires_approval_then_streams_and_revokes() -> R {
             .map(|_| ())
     })
     .await?;
-    let mut viewer = pc.engine.start_webcam(&id, false)?;
+    assert!(pc.engine.start_webcam_mode(&id, true, Some(4)).is_err());
+    assert!(pc.engine.start_webcam_mode(&id, false, Some(8)).is_err());
+    assert!(pc.engine.start_webcam_mode(&id, false, Some(255)).is_err());
+    assert!(pc.engine.adjust_webcam(0, 500).is_err());
+    let mut viewer = pc.engine.start_webcam_mode(&id, false, Some(4))?;
     let claim = recv(&mut handle, |m| match m {
         Message::WebcamStart {
             stream,
             token,
+            mode: Some(4),
             front,
         } => {
             assert!(!front);
@@ -613,6 +620,7 @@ async fn webcam_requires_approval_then_streams_and_revokes() -> R {
         s.flush().await?;
         R::Ok(s)
     };
+    assert!(pc.engine.adjust_webcam(0, 500).is_err());
     let mut early = open().await?;
     assert!(
         closed_by_pc(&mut early).await,
@@ -635,6 +643,18 @@ async fn webcam_requires_approval_then_streams_and_revokes() -> R {
     frame(&mut s, FLAG_KEY, 1, 1_000, &[0, 0, 1, 0x65, 1]).await?;
     assert_eq!(packet(&mut viewer).await?[0], VIEWER_CONFIG);
     assert_eq!(packet(&mut viewer).await?[0], VIEWER_PICTURE);
+    assert!(pc.engine.adjust_webcam(2, 1000).is_err());
+    assert!(pc.engine.adjust_webcam(0, 1001).is_err());
+    pc.engine.adjust_webcam(0, 500)?;
+    recv(&mut handle, |m| match m {
+        Message::WebcamAdjust {
+            stream,
+            control: 0,
+            value: 500,
+        } if *stream == claim.stream => Some(()),
+        _ => None,
+    })
+    .await?;
     let mut replay = open().await?;
     assert!(closed_by_pc(&mut replay).await);
     pc.engine
@@ -648,5 +668,6 @@ async fn webcam_requires_approval_then_streams_and_revokes() -> R {
     })
     .await?;
     assert!(pc.engine.start_webcam(&id, false).is_err());
+    assert!(pc.engine.adjust_webcam(0, 500).is_err());
     Ok(())
 }

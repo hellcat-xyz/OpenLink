@@ -87,6 +87,14 @@ pub(super) fn decode_feature_state(body: Option<&Value>) -> BodyResult<Message> 
         ring_receive: optional_bool(obj, "ring_receive")?,
         screen_send: optional_bool(obj, "screen_send")?,
         screen_receive: optional_bool(obj, "screen_receive")?,
+        webcam_modes: obj
+            .get("webcam_modes")
+            .map(|_| integer(obj, "webcam_modes", 0, 262143).map(|n| n as u32))
+            .transpose()?,
+        webcam_controls: obj
+            .get("webcam_controls")
+            .map(|_| integer(obj, "webcam_controls", 0, 63).map(|n| n as u8))
+            .transpose()?,
         webcam_send: optional_bool(obj, "webcam_send")?,
         webcam_receive: optional_bool(obj, "webcam_receive")?,
         gallery_send: optional_bool(obj, "gallery_send")?,

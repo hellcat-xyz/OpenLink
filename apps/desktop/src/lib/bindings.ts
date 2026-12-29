@@ -55,13 +55,15 @@ export const commands = {
 	/** Current camera session state. */
 	getWebcam: (options?: InvokeOptions) => __TAURI_INVOKE<ScreenStateView_Serialize>("get_webcam", undefined, options),
 	/** Request a fresh camera session. Phone approval is mandatory. */
-	startWebcam: (device: string, front: boolean, virtualCamera: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<number>("start_webcam", { device, front, virtualCamera }, options),
+	startWebcam: (device: string, front: boolean, virtualCamera: boolean | null, mode: number | null, options?: InvokeOptions) => __TAURI_INVOKE<number>("start_webcam", { device, front, virtualCamera, mode }, options),
 	/** Reads one camera packet; only one read per viewer is permitted. */
 	readWebcamPacket: (viewer: number, options?: InvokeOptions) => __TAURI_INVOKE<ScreenPacket>("read_webcam_packet", { viewer }, options),
 	/** Stops only the webcam session belonging to this viewer. */
 	stopWebcam: (viewer: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("stop_webcam", { viewer }, options),
 	/** Requests a keyframe for the current authorized camera viewer. */
 	requestWebcamKeyframe: (viewer: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("request_webcam_keyframe", { viewer }, options),
+	/** Adjust the current camera. A stale viewer cannot affect a new session. */
+	adjustWebcam: (viewer: number, control: number, value: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("adjust_webcam", { viewer, control, value }, options),
 	galleryStart: (device: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("gallery_start", { device }, options),
 	galleryStop: (viewer: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("gallery_stop", { viewer }, options),
 	galleryList: (viewer: number, query: Query_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<GalleryPage_Serialize>("gallery_list", { viewer, query }, options),
@@ -1067,6 +1069,10 @@ export type PeerFeaturesView_Deserialize = {
 	screen_send: boolean,
 	/**  Allows webcam requests. */
 	webcam_send: boolean,
+	/**  Camera mode mask advertised by this phone. */
+	webcam_modes?: number | null,
+	/**  Supported camera adjustments for each facing. */
+	webcam_controls?: number | null,
 	/**  `granted`, `not_granted`, `disconnected`, `unknown`, or none. */
 	notification_access?: string | null,
 };
@@ -1095,6 +1101,10 @@ export type PeerFeaturesView_Serialize = {
 	screen_send: boolean,
 	/**  Allows webcam requests. */
 	webcam_send: boolean,
+	/**  Camera mode mask advertised by this phone. */
+	webcam_modes: number | null,
+	/**  Supported camera adjustments for each facing. */
+	webcam_controls: number | null,
 	/**  `granted`, `not_granted`, `disconnected`, `unknown`, or none. */
 	notification_access: string | null,
 };
@@ -1273,6 +1283,10 @@ export type ScreenStateView = ScreenStateView_Serialize | ScreenStateView_Deseri
 export type ScreenStateView_Deserialize = {
 	/**  Generation owning system camera delivery while the window is closed. */
 	virtual_camera?: number | null,
+	/**  Viewer generation for an approved webcam request. */
+	webcam_viewer?: number | null,
+	/**  Requested camera facing. */
+	webcam_front?: boolean | null,
 	/**  Device id, when a stream exists. */
 	device?: string | null,
 	/**  `requested`, `waiting`, `starting`, `streaming`, `ended`, or `idle`. */
@@ -1318,6 +1332,10 @@ export type ScreenStateView_Deserialize = {
 export type ScreenStateView_Serialize = {
 	/**  Generation owning system camera delivery while the window is closed. */
 	virtual_camera: number | null,
+	/**  Viewer generation for an approved webcam request. */
+	webcam_viewer: number | null,
+	/**  Requested camera facing. */
+	webcam_front: boolean | null,
 	/**  Device id, when a stream exists. */
 	device: string | null,
 	/**  `requested`, `waiting`, `starting`, `streaming`, `ended`, or `idle`. */

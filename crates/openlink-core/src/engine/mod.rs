@@ -598,11 +598,24 @@ impl Engine {
         id: &str,
         front: bool,
     ) -> Result<screen::ViewerStream, CommandError> {
-        self.inner.start_webcam(id, front)
+        self.start_webcam_mode(id, front, None)
+    }
+    /// Starts an advertised mode, or lets the phone select its default.
+    pub fn start_webcam_mode(
+        &self,
+        id: &str,
+        front: bool,
+        mode: Option<u8>,
+    ) -> Result<screen::ViewerStream, CommandError> {
+        self.inner.start_webcam(id, front, mode)
     }
     /// End camera preview.
     pub fn stop_webcam(&self) {
         self.inner.stop_webcam();
+    }
+    /// Request a supported adjustment on the currently approved camera session.
+    pub fn adjust_webcam(&self, control: u8, value: u16) -> Result<(), CommandError> {
+        self.inner.adjust_webcam(control, value)
     }
     /// Request an IDR to recover the camera decoder.
     pub fn webcam_keyframe(&self) {

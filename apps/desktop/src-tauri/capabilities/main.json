@@ -41,6 +41,7 @@
     "allow-read-webcam-packet",
     "allow-stop-webcam",
     "allow-request-webcam-keyframe",
+    "allow-adjust-webcam",
     "allow-read-screen-packet",
     "allow-stop-screen",
     "allow-request-screen-keyframe",

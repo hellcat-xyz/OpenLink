@@ -80,6 +80,10 @@ impl ScreenQualityInput {
 pub struct ScreenStateView {
     /// Generation owning system camera delivery while the window is closed.
     pub virtual_camera: Option<u32>,
+    /// Viewer generation for an approved webcam request.
+    pub webcam_viewer: Option<u32>,
+    /// Requested camera facing.
+    pub webcam_front: Option<bool>,
     /// Device id, when a stream exists.
     pub device: Option<String>,
     /// `requested`, `waiting`, `starting`, `streaming`, `ended`, or `idle`.
@@ -129,6 +133,8 @@ fn view_of(snapshot: &ScreenSnapshot) -> ScreenStateView {
     };
     ScreenStateView {
         virtual_camera: None,
+        webcam_viewer: None,
+        webcam_front: None,
         device: Some(s.device_id.clone()),
         phase: match s.phase {
             ScreenPhase::Requested => "requested",
@@ -167,6 +173,7 @@ pub struct ScreenState {
 #[derive(Default)]
 struct ReaderSlot {
     native: bool,
+    front: bool,
     id: u32,
     stream: Option<Arc<tokio::sync::Mutex<ViewerStream>>>,
 }
@@ -349,7 +356,12 @@ pub fn start_webcam_bridge(app: &AppHandle, mut rx: tokio::sync::watch::Receiver
                     .reader
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner);
-                view.virtual_camera = (slot.native && view.phase != "ended").then_some(slot.id);
+                let active = view.phase != "ended"
+                    && view.phase != "idle"
+                    && (slot.native || slot.stream.is_some());
+                view.virtual_camera = (slot.native && active).then_some(slot.id);
+                view.webcam_viewer = active.then_some(slot.id);
+                view.webcam_front = active.then_some(slot.front);
                 *state.0.view.lock().unwrap_or_else(PoisonError::into_inner) = view.clone();
             }
             if crate::window::exists(&app) {
@@ -413,6 +425,7 @@ pub async fn start_webcam(
     device: String,
     front: bool,
     virtual_camera: Option<bool>,
+    mode: Option<u8>,
 ) -> Result<u32, String> {
     let reader = Arc::clone(&state.0.reader);
     let _start = state.1.lock().await;
@@ -431,11 +444,14 @@ pub async fn start_webcam(
     backend
         .with_engine(async |e| {
             let mut slot = reader.lock().unwrap_or_else(PoisonError::into_inner);
-            let stream = e.start_webcam(&device, front).map_err(|e| e.to_string())?;
+            let stream = e
+                .start_webcam_mode(&device, front, mode)
+                .map_err(|e| e.to_string())?;
             let cancelled = stream.cancelled();
             slot.id = slot.id.wrapping_add(1);
             let id = slot.id;
             slot.native = native;
+            slot.front = front;
             if let Some(child) = host {
                 tauri::async_runtime::spawn(crate::camera_host::deliver(child, stream));
                 slot.stream = None;
@@ -522,6 +538,30 @@ pub async fn request_webcam_keyframe(
                 e.webcam_keyframe();
             }
             Ok(())
+        })
+        .await
+}
+
+/// Adjust the current camera. A stale viewer cannot affect a new session.
+#[tauri::command]
+pub async fn adjust_webcam(
+    backend: State<'_, Backend>,
+    state: State<'_, WebcamState>,
+    viewer: u32,
+    control: u8,
+    value: u16,
+) -> Result<(), String> {
+    backend
+        .with_engine(async |e| {
+            let slot = state
+                .0
+                .reader
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if slot.id != viewer || !(slot.native || slot.stream.is_some()) {
+                return Err("The camera session has ended.".into());
+            }
+            e.adjust_webcam(control, value).map_err(|e| e.to_string())
         })
         .await
 }

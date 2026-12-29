@@ -160,6 +160,10 @@ pub struct FeatureState {
     pub webcam_send: bool,
     /// PC accepts authorized webcam video.
     pub webcam_receive: bool,
+    /// Available capture modes for both camera facings (?11.13).
+    pub webcam_modes: Option<u32>,
+    /// Supported camera adjustments, three bits per facing.
+    pub webcam_controls: Option<u8>,
     /// The phone has granted access to its authorized photos and videos.
     pub gallery_send: bool,
     /// Phone only: notification-listener access.

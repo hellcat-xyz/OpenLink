@@ -2,15 +2,14 @@ package io.github.hellcatxyz.openlink.webcam
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Rect
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
 import android.media.MediaCodec
-import android.media.MediaCodecInfo
-import android.media.MediaCodecList
-import android.media.MediaFormat
+import io.github.hellcatxyz.openlink.core.screen.RateController
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
@@ -25,6 +24,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicIntegerArray
+import kotlin.math.roundToInt
 import javax.net.ssl.SSLSocket
 
 /** One consented camera-to-AVC pipeline. Frames are never persisted or logged. */
@@ -33,6 +34,7 @@ internal class WebcamCapture(
     private val stream: String,
     private val token: String,
     private val front: Boolean,
+    private val requestedMode: Int?,
     private val allowed: () -> Boolean,
     private val ended: (WebcamCapture) -> Unit,
 ) {
@@ -44,6 +46,8 @@ internal class WebcamCapture(
     private val keyframe = AtomicBoolean(false)
     private val congested = AtomicBoolean(false)
     private val failure = AtomicBoolean(false)
+    // Fixed-size, latest-value mailbox. A flood cannot grow a command queue.
+    private val adjustments = AtomicIntegerArray(intArrayOf(-1, -1, -1))
     @Volatile private var writeStarted = 0L
 
     fun connecting(socket: Socket) {
@@ -52,6 +56,10 @@ internal class WebcamCapture(
     }
 
     fun requestKeyframe() { keyframe.set(true) }
+
+    fun adjust(control: Int, value: Int) {
+        if (active() && control in 0..2 && value in 0..1000 && (control != 2 || value == 0 || value == 1000)) adjustments.set(control, value)
+    }
 
     fun stop() {
         if (!stopped.compareAndSet(false, true)) return
@@ -76,39 +84,24 @@ internal class WebcamCapture(
         try {
             check(active())
             val manager = context.getSystemService(CameraManager::class.java)
-            val facing = if (front) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
-            val id = manager.cameraIdList.firstOrNull {
-                manager.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == facing
-            } ?: error("Requested camera unavailable")
+            val modes = cameraModes(context, front)
+            val mode = if (requestedMode != null) modes.firstOrNull { it.index == requestedMode }
+                else modes.firstOrNull { it.index == 4 } ?: modes.firstOrNull { it.fps == 30 } ?: modes.firstOrNull()
+            requireNotNull(mode) { "Requested camera mode unavailable" }
+            val id = mode.camera
             val chars = manager.getCameraCharacteristics(id)
-            val sizes = requireNotNull(chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP))
-                .getOutputSizes(MediaCodec::class.java).orEmpty()
-            val encoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
-                .filter { it.isEncoder && it.supportedTypes.any { t -> t.equals("video/avc", true) } }
-                .sortedByDescending { it.isHardwareAccelerated && !it.isSoftwareOnly }
-            val selected = listOf(1280 to 720, 640 to 480).firstNotNullOfOrNull { (w, h) ->
-                if (sizes.none { it.width == w && it.height == h }) null
-                else encoders.firstOrNull { info ->
-                    val caps = info.getCapabilitiesForType("video/avc")
-                    MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface in caps.colorFormats &&
-                        caps.videoCapabilities?.areSizeAndRateSupported(w, h, 30.0) == true
-                }?.let { Triple(w, h, it) }
-            } ?: error("Unsupported camera encoder")
-            val (width, height, info) = selected
-            val encoder = MediaCodec.createByCodecName(info.name).also { codec = it }
-            encoder.configure(MediaFormat.createVideoFormat("video/avc", width, height).apply {
-                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, 2_000_000)
-                setInteger(MediaFormat.KEY_FRAME_RATE, 30)
-                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
-                setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
-            }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            val input = encoder.createInputSurface().also { surface = it }
-            encoder.start()
+            val width = mode.size.width
+            val height = mode.size.height
+            val (encoder, input, info) = mode.startEncoder()
+            codec = encoder
+            surface = input
+            val bitrateRange = info.getCapabilitiesForType("video/avc").videoCapabilities!!.bitrateRange
+            val rate = RateController(bitrateRange.clamp(mode.bitrate), SystemClock::elapsedRealtime)
             val callbacks = HandlerThread("openlink-webcam-camera").apply { start() }.also { thread = it }
             val handler = Handler(callbacks.looper)
             val opened = CountDownLatch(1)
             val configured = CountDownLatch(1)
+            val repeating = AtomicReference<CaptureRequest.Builder>()
             check(active())
             manager.openCamera(id, object : CameraDevice.StateCallback() {
                 override fun onOpened(value: CameraDevice) {
@@ -133,14 +126,13 @@ internal class WebcamCapture(
                     else runCatching {
                         val request = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
                             addTarget(input)
-                            chars.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
-                                ?.firstOrNull { it.lower == 30 && it.upper == 30 }
-                                ?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
+                            set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, mode.range)
                             val modes = chars.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)
                             if (modes?.contains(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO) == true)
                                 set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
                         }
                         value.setRepeatingRequest(request.build(), null, handler)
+                        repeating.set(request)
                     }.onFailure { failure.set(true) }
                     configured.countDown()
                 }
@@ -154,18 +146,40 @@ internal class WebcamCapture(
             val buffer = MediaCodec.BufferInfo()
             var lastFrame = SystemClock.elapsedRealtime()
             var lastSync = 0L
-            var bitrate = 2_000_000
+            var rateCheck = 0L
+            var lastAdjustment = 0L
+            val request = requireNotNull(repeating.get())
+            val controls = cameraControls(chars)
             while (active()) {
                 val now = SystemClock.elapsedRealtime()
                 check(now - lastFrame < 5_000)
+                if (now - lastAdjustment >= 100) {
+                    lastAdjustment = now
+                    var changed = false
+                    for (control in 0..2) {
+                        val value = adjustments.getAndSet(control, -1)
+                        if (value >= 0 && controls and (1 shl control) != 0 && active()) {
+                            applyAdjustment(request, chars, control, value)
+                            changed = true
+                        }
+                    }
+                    if (changed && active()) requireNotNull(session.get()).setRepeatingRequest(request.build(), null, handler)
+                }
                 val started = writeStarted
                 check(started == 0L || System.nanoTime() - started < 2_000_000_000L)
-                if (congested.getAndSet(false)) {
+                val change = if (congested.getAndSet(false)) {
                     keyframe.set(true)
-                    bitrate = maxOf(500_000, bitrate * 3 / 4)
-                    runCatching { encoder.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, bitrate) }) }
+                    rate.congested()
+                } else if (now - rateCheck >= 1000) {
+                    rateCheck = now
+                    rate.tick()
+                } else null
+                change?.bitrate?.let { target ->
+                    runCatching { encoder.setParameters(Bundle().apply {
+                        putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, bitrateRange.clamp(target))
+                    }) }
                 }
-                if (keyframe.getAndSet(false) && now - lastSync >= 300) {
+                if (now - lastSync >= 300 && keyframe.getAndSet(false)) {
                     lastSync = now
                     runCatching { encoder.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }) }
                 }
@@ -208,6 +222,29 @@ internal class WebcamCapture(
             runCatching { codec?.release() }
             runCatching { surface?.release() }
             ended(this)
+        }
+    }
+
+    private fun applyAdjustment(request: CaptureRequest.Builder, chars: CameraCharacteristics, control: Int, value: Int) {
+        when (control) {
+            0 -> {
+                val area = requireNotNull(chars[CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE])
+                val maxZoom = requireNotNull(chars[CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM])
+                val zoom = 1f + (maxZoom - 1f) * (value / 1000f)
+                val width = (area.width() / zoom).roundToInt().coerceIn(1, area.width())
+                val height = (area.height() / zoom).roundToInt().coerceIn(1, area.height())
+                val left = area.left + (area.width() - width) / 2
+                val top = area.top + (area.height() - height) / 2
+                request.set(CaptureRequest.SCALER_CROP_REGION, Rect(left, top, left + width, top + height))
+            }
+            1 -> {
+                val range = requireNotNull(chars[CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE])
+                val neutral = range.clamp(0)
+                val steps = if (value < 500) neutral + ((neutral - range.lower) * ((value - 500) / 500f)).roundToInt()
+                    else neutral + ((range.upper - neutral) * ((value - 500) / 500f)).roundToInt()
+                request.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, range.clamp(steps))
+            }
+            2 -> request.set(CaptureRequest.FLASH_MODE, if (value == 1000) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF)
         }
     }
 

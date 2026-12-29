@@ -1,0 +1,21 @@
+{
+    "note":  "Negotiated webcam capture modes",
+    "state":  "established",
+    "payload":  "{\"type\":\"feature_state\",\"id\":7,\"body\":{\"webcam_send\":true,\"webcam_modes\":262143,\"notifications_send\":false,\"notifications_receive\":false,\"dismiss_send\":false,\"dismiss_receive\":false,\"clipboard_send\":false,\"clipboard_receive\":false,\"files_send\":false,\"files_receive\":false}}",
+    "canonical":  {
+                      "type":  "feature_state",
+                      "id":  7,
+                      "body":  {
+                                   "webcam_send":  true,
+                                   "webcam_modes":  262143,
+                                   "notifications_send":  false,
+                                   "notifications_receive":  false,
+                                   "dismiss_send":  false,
+                                   "dismiss_receive":  false,
+                                   "clipboard_send":  false,
+                                   "clipboard_receive":  false,
+                                   "files_send":  false,
+                                   "files_receive":  false
+                               }
+                  }
+}

@@ -4,6 +4,7 @@ import io.github.hellcatxyz.openlink.clipboard.ClipboardShare
 import io.github.hellcatxyz.openlink.core.features.PhoneEffective
 import io.github.hellcatxyz.openlink.core.features.localFeatureState
 import io.github.hellcatxyz.openlink.core.features.phoneEffective
+import io.github.hellcatxyz.openlink.core.protocol.Capabilities
 import io.github.hellcatxyz.openlink.core.protocol.DismissResult
 import io.github.hellcatxyz.openlink.core.protocol.ExtMessage
 import io.github.hellcatxyz.openlink.core.protocol.MediaResult
@@ -58,7 +59,10 @@ internal class FeatureLink(
 
     private fun permissions() = trust.pcs.value.firstOrNull { it.id == pcId }?.permissions
 
-    private fun localState() = localFeatureState(permissions()?.toPolicy() ?: io.github.hellcatxyz.openlink.core.features.PhonePermissions(), hub.access.value, galleryAccess.current().available)
+    private fun localState() = localFeatureState(permissions()?.toPolicy() ?: io.github.hellcatxyz.openlink.core.features.PhonePermissions(), hub.access.value, galleryAccess.current().available).let { state ->
+        val enabled = state.webcamSend && Capabilities.WEBCAM in peerCapabilities
+        state.copy(webcamModes = webcam.modes(enabled), webcamControls = webcam.controls(enabled))
+    }
 
     /** Recomputes effective access and applies the transitions. Serialized. */
     private suspend fun recompute() = mutex.withLock {

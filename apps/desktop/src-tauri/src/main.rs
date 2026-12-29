@@ -81,6 +81,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             screen::read_webcam_packet,
             screen::stop_webcam,
             screen::request_webcam_keyframe,
+            screen::adjust_webcam,
             gallery::gallery_start,
             gallery::gallery_stop,
             gallery::gallery_list,

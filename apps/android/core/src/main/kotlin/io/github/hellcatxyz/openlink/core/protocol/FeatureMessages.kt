@@ -64,6 +64,8 @@ public data class FeatureState(
     val screenReceive: Boolean = false,
     val webcamSend: Boolean = false,
     val webcamReceive: Boolean = false,
+    val webcamModes: Int? = null,
+    val webcamControls: Int? = null,
     val gallerySend: Boolean = false,
     val notificationAccess: NotificationAccess? = null,
 )

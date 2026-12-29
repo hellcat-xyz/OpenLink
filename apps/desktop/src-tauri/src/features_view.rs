@@ -111,6 +111,10 @@ pub struct PeerFeaturesView {
     pub screen_send: bool,
     /// Allows webcam requests.
     pub webcam_send: bool,
+    /// Camera mode mask advertised by this phone.
+    pub webcam_modes: Option<u32>,
+    /// Supported camera adjustments for each facing.
+    pub webcam_controls: Option<u8>,
     /// `granted`, `not_granted`, `disconnected`, `unknown`, or none.
     pub notification_access: Option<String>,
 }
@@ -460,6 +464,8 @@ pub fn from_snapshot(s: &FeaturesSnapshot) -> FeaturesView {
                     ring_receive: p.ring_receive,
                     screen_send: p.screen_send,
                     webcam_send: p.webcam_send,
+                    webcam_modes: p.webcam_modes,
+                    webcam_controls: p.webcam_controls,
                     notification_access: p.notification_access.map(access),
                 }),
                 effective: EffectiveView {

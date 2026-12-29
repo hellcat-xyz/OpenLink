@@ -71,6 +71,12 @@ fn feature_state(state: &FeatureState) -> Value {
             body.insert(name.into(), true.into());
         }
     }
+    if let Some(controls) = state.webcam_controls {
+        body.insert("webcam_controls".into(), controls.into());
+    }
+    if let Some(modes) = state.webcam_modes {
+        body.insert("webcam_modes".into(), modes.into());
+    }
     if let Some(access) = state.notification_access {
         body.insert("notification_access".into(), access.as_str().into());
     }

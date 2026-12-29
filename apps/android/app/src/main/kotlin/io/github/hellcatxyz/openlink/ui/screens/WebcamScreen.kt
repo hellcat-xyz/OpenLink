@@ -40,6 +40,10 @@ fun WebcamScreen(app: OpenLinkApplication, onBack: () -> Unit) {
         when (val s = state) {
             is WebcamUi.Requested -> Section(title = "Camera request") {
                 SectionText("${s.name} wants to use your ${if (s.front) "front" else "rear"} camera. Only approve if you want to share live video.")
+                SectionText("The PC may adjust supported zoom, exposure and flashlight settings while this session is active.")
+                s.mode?.let { index ->
+                    SectionText("Requested quality: ${listOf(480, 720, 1080)[index / 3]}p, up to ${listOf(24, 30, 60)[index % 3]} fps.")
+                }
                 PrimaryButton("Allow this session", onClick = {
                     if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
                         app.webcam.consent(s.stream)

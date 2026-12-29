@@ -85,18 +85,36 @@ public:
     }
     void frame(const BYTE* nv12, UINT32 w, UINT32 h, DWORD pitch) {
         std::lock_guard guard(lock);
-        for (UINT32 y=0; y<CameraHeight*3/2; ++y) {
-            bool chroma = y >= CameraHeight;
-            UINT32 row = chroma ? h + (y - CameraHeight) * h / CameraHeight : y * h / CameraHeight;
-            const BYTE* in = nv12 + row * pitch;
-            BYTE* out = latest.data() + y * CameraWidth;
-            if (w == CameraWidth) memcpy(out, in, w);
-            else for (UINT32 x=0; x<CameraWidth; ++x) {
-                UINT32 sx = x * w / CameraWidth;
-                out[x] = in[chroma ? (sx & ~1u) + (x & 1u) : sx];
+        // Preserve the phone's aspect ratio (including 4:3 camera modes) and
+        // chroma alignment when delivering the fixed 720p NV12 camera format.
+        UINT32 dw = CameraWidth, dh = (h * CameraWidth / w) & ~1u;
+        if (dh > CameraHeight) { dh = CameraHeight; dw = (w * CameraHeight / h) & ~1u; }
+        if (dw < 2 || dh < 2) return;
+        const UINT32 left = ((CameraWidth - dw) / 2) & ~1u;
+        const UINT32 top = ((CameraHeight - dh) / 2) & ~1u;
+        std::fill_n(latest.begin(), CameraWidth * CameraHeight, BYTE{16});
+        std::fill(latest.begin() + CameraWidth * CameraHeight, latest.end(), BYTE{128});
+        for (UINT32 y=0; y<dh; ++y) {
+            const BYTE* in = nv12 + (y * h / dh) * pitch;
+            BYTE* out = latest.data() + (top + y) * CameraWidth + left;
+            if (w == dw) memcpy(out, in, dw);
+            else for (UINT32 x=0; x<dw; ++x) out[x] = in[x * w / dw];
+        }
+        for (UINT32 y=0; y<dh/2; ++y) {
+            const BYTE* in = nv12 + (h + y * (h/2) / (dh/2)) * pitch;
+            BYTE* out = latest.data() + (CameraHeight + top/2 + y) * CameraWidth + left;
+            if (w == dw) memcpy(out, in, dw);
+            else for (UINT32 x=0; x<dw; x+=2) {
+                const UINT32 sx = (x * w / dw) & ~1u;
+                out[x] = in[sx]; out[x+1] = in[sx+1];
             }
         }
         updated = GetTickCount64();
+    }
+    void clear() {
+        std::lock_guard guard(lock);
+        updated = 0;
+        SecureZeroMemory(latest.data(), latest.size());
     }
     ~Publisher() {
         SetEvent(stop.get());
@@ -214,7 +232,7 @@ int main() try {
         if (fread(p.data(),1,size,stdin)!=size) break;
         UINT32 w=p[4]*256u+p[5], h=p[6]*256u+p[7];
         THROW_HR_IF(E_INVALIDARG,!w || !h || w>1920 || h>1088 || ((w|h)&1));
-        if (p[0]==1) { decoder.reset(); continue; }
+        if (p[0]==1) { publisher.clear(); decoder.reset(); continue; }
         if (!decoder && !p[1]) continue;
         if (!decoder) decoder=std::make_unique<Decoder>(w,h);
         UINT64 wire=0;

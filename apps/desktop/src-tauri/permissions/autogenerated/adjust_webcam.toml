@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-adjust-webcam"
+description = "Enables the adjust_webcam command without any pre-configured scope."
+commands.allow = ["adjust_webcam"]
+
+[[permission]]
+identifier = "deny-adjust-webcam"
+description = "Denies the adjust_webcam command without any pre-configured scope."
+commands.deny = ["adjust_webcam"]

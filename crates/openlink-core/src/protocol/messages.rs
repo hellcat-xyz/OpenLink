@@ -409,6 +409,8 @@ pub enum Message {
         stream: Key16,
         /// Single-use data connection token.
         token: Key16,
+        /// Optional advertised camera mode, 0 through 8.
+        mode: Option<u8>,
         /// Requested front (true) or rear camera.
         front: bool,
     },
@@ -421,6 +423,15 @@ pub enum Message {
     WebcamStop {
         /// Stream identifier.
         stream: Key16,
+    },
+    /// PC adjusts an approved camera session.
+    WebcamAdjust {
+        /// Stream identifier.
+        stream: Key16,
+        /// 0 zoom, 1 exposure compensation, 2 torch.
+        control: u8,
+        /// Normalized 0..1000; torch accepts only 0 or 1000.
+        value: u16,
     },
     /// PC requests a fresh keyframe after dropping dependent frames.
     WebcamKeyframe {
@@ -484,6 +495,7 @@ impl Message {
             Self::WebcamApproved { .. } => "webcam_approved",
             Self::WebcamStop { .. } => "webcam_stop",
             Self::WebcamKeyframe { .. } => "webcam_keyframe",
+            Self::WebcamAdjust { .. } => "webcam_adjust",
             Self::ScreenStart(_) => "screen_start",
             Self::ScreenStatus(_) => "screen_status",
             Self::ScreenControl(_) => "screen_control",
@@ -522,7 +534,8 @@ impl Message {
             Self::WebcamStart { .. }
             | Self::WebcamApproved { .. }
             | Self::WebcamStop { .. }
-            | Self::WebcamKeyframe { .. } => Some(super::CAP_WEBCAM),
+            | Self::WebcamKeyframe { .. }
+            | Self::WebcamAdjust { .. } => Some(super::CAP_WEBCAM),
             Self::ScreenStart(_)
             | Self::ScreenStatus(_)
             | Self::ScreenControl(_)

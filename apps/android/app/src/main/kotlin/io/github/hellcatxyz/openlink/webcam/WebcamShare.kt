@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 sealed interface WebcamUi {
     data object Idle : WebcamUi
-    data class Requested(val stream: String, val name: String, val front: Boolean) : WebcamUi
+    data class Requested(val stream: String, val name: String, val front: Boolean, val mode: Int?) : WebcamUi
     data object Starting : WebcamUi
     data object Active : WebcamUi
     data object Ended : WebcamUi
@@ -38,6 +38,9 @@ class WebcamShare(private val context: Context) {
     private var connector: ScreenConnector? = null
     private var permission: () -> Boolean = { false }
     private var effective = false
+    private var modeMask: Int? = null
+    private var controlMask: Int? = null
+    private var requestId: String? = null
     private var pending: WebcamMessage.Start? = null
     private var consented = false
     private var serviceReady = false
@@ -45,8 +48,27 @@ class WebcamShare(private val context: Context) {
     private var timeout: Job? = null
     private var stopService: (() -> Unit)? = null
 
+    @Synchronized internal fun modes(enabled: Boolean): Int? {
+        if (!enabled) { modeMask = null; return null }
+        return modeMask ?: listOf(false, true).fold(0) { mask, front ->
+            runCatching { cameraModes(context, front) }.getOrDefault(emptyList()).fold(mask) { m, mode ->
+                m or (1 shl (mode.index + if (front) 9 else 0))
+            }
+        }.also { modeMask = it }
+    }
+
+    @Synchronized internal fun controls(enabled: Boolean): Int? {
+        if (!enabled) { controlMask = null; return null }
+        return controlMask ?: listOf(false, true).fold(0) { mask, front ->
+            val supported = runCatching { cameraControls(context, front) }.getOrDefault(0)
+            mask or (supported shl if (front) 3 else 0)
+        }.also { controlMask = it }
+    }
+
     @Synchronized internal fun attach(s: ClientSession, pcName: String, connect: ScreenConnector, authorized: () -> Boolean) {
         end(false)
+        modeMask = null
+        controlMask = null
         session = s; name = pcName; connector = connect; permission = authorized; effective = false
     }
 
@@ -67,13 +89,14 @@ class WebcamShare(private val context: Context) {
         ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
     @Synchronized private fun live(stream: String): Boolean =
-        pending?.stream == stream && consented && serviceReady && authorized() && cameraPermission()
+        requestId == stream && consented && serviceReady && authorized() && cameraPermission()
 
     private fun send(m: WebcamMessage) {
         val s = session ?: return
+        val id = requestId
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             if (m is WebcamMessage.Approved) s.send(m) { synchronized(this@WebcamShare) {
-                session === s && live(m.stream)
+                session === s && id != null && live(id)
             } } else s.send(m)
         }
     }
@@ -81,20 +104,27 @@ class WebcamShare(private val context: Context) {
     @Synchronized fun onMessage(m: WebcamMessage) {
         when (m) {
             is WebcamMessage.Start -> {
-                if (!authorized() || pending != null) { send(WebcamMessage.Stop(m.stream)); return }
+                val selected = m.mode
+                val mask = if (selected != null && authorized()) modes(true) else null
+                if (!authorized() || pending != null || (selected != null && (mask == null || mask and (1 shl (selected + if (m.front) 9 else 0)) == 0))) {
+                    send(WebcamMessage.Stop(m.stream)); return
+                }
+                val id = java.util.UUID.randomUUID().toString()
+                requestId = id
                 pending = m
-                mutable.value = WebcamUi.Requested(m.stream, name, m.front)
-                notifyRequest(m.stream)
+                mutable.value = WebcamUi.Requested(id, name, m.front, m.mode)
+                notifyRequest(id)
                 timeout = scope.launch {
                     delay(55_000)
-                    synchronized(this@WebcamShare) { if (pending?.stream == m.stream && capture == null) end(true) }
+                    synchronized(this@WebcamShare) { if (requestId == id && capture == null) end(true) }
                 }
             }
             is WebcamMessage.Approved -> {
                 val request = pending?.takeIf { it.stream == m.stream } ?: return
                 val connect = connector ?: return end(true)
-                if (!live(m.stream) || capture != null) return
-                val c = WebcamCapture(context, request.stream, request.token, request.front, { live(request.stream) }) { ended ->
+                val id = requestId ?: return
+                if (!live(id) || capture != null) return
+                val c = WebcamCapture(context, request.stream, request.token, request.front, request.mode, { live(id) }) { ended ->
                     synchronized(this@WebcamShare) { if (capture === ended) end(true) }
                 }
                 capture = c
@@ -103,21 +133,30 @@ class WebcamShare(private val context: Context) {
                 scope.launch {
                     try {
                         val socket = connect(c::connecting)
-                        if (live(request.stream)) c.start(socket)
+                        if (live(id)) c.start(socket)
                         else { socket.close(); c.stop() }
                     } catch (_: Exception) {
                         synchronized(this@WebcamShare) { if (capture === c) end(true) }
                     }
                 }
             }
-            is WebcamMessage.Keyframe -> if (pending?.stream == m.stream && live(m.stream)) capture?.requestKeyframe()
+            is WebcamMessage.Adjust -> {
+                val request = pending
+                if (request?.stream == m.stream && requestId?.let(::live) == true) {
+                    val mask = controls(true) ?: 0
+                    if (mask and (1 shl (m.control + if (request.front) 3 else 0)) != 0) {
+                        capture?.adjust(m.control, m.value)
+                    }
+                }
+            }
+            is WebcamMessage.Keyframe -> if (pending?.stream == m.stream && requestId?.let(::live) == true) capture?.requestKeyframe()
             is WebcamMessage.Stop -> if (pending?.stream == m.stream) end(false)
         }
     }
 
     /** Called only from the visible app screen after the user presses Allow. */
     @Synchronized fun consent(stream: String) {
-        if (pending?.stream != stream || consented || !authorized() || !cameraPermission()) return
+        if (requestId != stream || consented || !authorized() || !cameraPermission()) return
         consented = true
         mutable.value = WebcamUi.Starting
         notifications.cancel(REQUEST_NOTIFICATION)
@@ -128,19 +167,20 @@ class WebcamShare(private val context: Context) {
     }
 
     @Synchronized internal fun begin(stream: String, stop: () -> Unit): Boolean {
-        if (pending?.stream != stream || !consented || serviceReady || !authorized() || !cameraPermission()) return false
+        if (requestId != stream || !consented || serviceReady || !authorized() || !cameraPermission()) return false
         serviceReady = true
         stopService = stop
-        send(WebcamMessage.Approved(stream))
+        send(WebcamMessage.Approved(requireNotNull(pending).stream))
         return true
     }
 
     @Synchronized fun stop(stream: String? = null) {
-        if (stream == null || pending?.stream == stream) end(true)
+        if (stream == null || requestId == stream) end(true)
     }
 
     private fun end(tell: Boolean) {
         val request = pending ?: return
+        requestId = null
         pending = null; consented = false; serviceReady = false
         timeout?.cancel(); timeout = null
         notifications.cancel(REQUEST_NOTIFICATION)

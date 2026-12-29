@@ -1,0 +1,15 @@
+{
+  "note": "Negotiated webcam capture modes",
+  "state": "established",
+  "payload": "{\"type\":\"webcam_start\",\"id\":7,\"body\":{\"stream\":\"AAECAwQFBgcICQoLDA0ODw\",\"token\":\"EBESExQVFhcYGRobHB0eHw\",\"front\":false,\"mode\":7}}",
+  "canonical": {
+    "type": "webcam_start",
+    "id": 7,
+    "body": {
+      "stream": "AAECAwQFBgcICQoLDA0ODw",
+      "token": "EBESExQVFhcYGRobHB0eHw",
+      "front": false,
+      "mode": 7
+    }
+  }
+}
