@@ -40,6 +40,7 @@ android {
 
     defaultConfig {
         applicationId = "io.github.hellcatxyz.openlink"
+        manifestPlaceholders["openlinkAppLabel"] = "OpenLink"
         // TLS 1.3 is available on every device from API 29 (Android 10).
         minSdk = 29
         targetSdk = 37
@@ -53,6 +54,14 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Opt-in physical-device build; never replaces the owner-signed app.
+            if (providers.gradleProperty("openlinkSideBySide").orNull == "true") {
+                applicationIdSuffix = ".webcamtest"
+                versionNameSuffix = "-webcamtest"
+                manifestPlaceholders["openlinkAppLabel"] = "OpenLink Camera Test"
+            }
+        }
         release {
             signingConfig = signingConfigs.findByName("release")
             // R8 code and resource shrinking (D-28). Libraries ship their own keep rules
