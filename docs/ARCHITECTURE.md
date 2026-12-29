@@ -86,9 +86,9 @@ This keeps unknown-type handling explicit and keeps a malformed body from being 
 - Frontend structure: `src/components/` (design-system primitives), `src/features/<feature>/` (screens and hooks per feature), `src/lib/` (IPC client, theme, shortcuts). Design rules live in `.kiro/steering/design-system.md`.
 - Plugins expected: `single-instance` (M3), `autostart` (opt-in, M3), `notification` (M4), `dialog` (file picking, M4).
 
-### 5.1 Windows virtual camera (development)
+### 5.1 Webcam delivery
 
-The webcam receiver has a single delivery owner per authorized phone session. The in-app viewer reads bounded AVC packets through binary IPC. For system camera delivery, a Rust task writes these packets to a dedicated child process through inherited stdin. The helper owns the Media Foundation H.264 transform, one current decoded image and a session-lifetime virtual camera. Frame Server loads the COM source to serve NV12 samples independently of React. The phone must approve the requested camera before either path receives pictures. Destroying the main window releases preview ownership. Virtual-camera ownership lasts until stop, revocation, disconnection or application exit.
+The webcam receiver has a single delivery owner per authorized phone session. The in-app viewer reads bounded AVC packets through binary IPC and decodes with WebCodecs in WebView2. It reports requested, received and rendered frame rates independently. For system camera delivery, a Rust task writes these packets to a dedicated child process through inherited stdin. The helper owns the Media Foundation H.264 transform, one current decoded image and a session-lifetime virtual camera. Frame Server loads the COM source to serve 1280×720 NV12 samples at 30 or 60 fps independently of React. Output sample cadence can exceed the arrival rate of unique phone frames. The native publisher clears its decoded frame on decoder reset and ages out old frames to neutral output. The phone must approve the requested camera before either path receives pictures. Destroying the main window releases preview ownership. Virtual-camera ownership lasts until stop, revocation, disconnection or application exit.
 
 ## 6. Android application: `apps/android`
 
@@ -110,6 +110,10 @@ Protocol types, framing, two-phase decoding, client session, TLS client setup (M
 - **Permissions**: `ACCESS_LOCAL_NETWORK` (runtime, Android 17+ when targeting API 37), `POST_NOTIFICATIONS`, `CAMERA` (QR scan only), notification-listener access (M4). Each is requested in context with an explanation, and each revocation is handled.
 - **QR scanning**: CameraX with ZXing `core` decoding, so the app has no dependency on Google Play services.
 - **UI**: Jetpack Compose with a customized Material 3 theme that follows the OpenLink identity.
+
+### 6.3 Webcam capture
+
+Android intersects Camera2 output sizes and frame-rate ranges with MediaCodec H.264 encoder capabilities and prefers hardware encoders. Where regular 60 fps capture is unavailable, a supported fixed 120 fps constrained Camera2 session can feed a surface encoder capped to 60 fps at its input. This preserves encoded reference pictures. Manual adjustments are disabled for 60 fps sessions. After fresh phone approval, a foreground camera service owns capture and uses bounded buffering on a dedicated authenticated video connection. Stop, permission revocation and loss of the control connection cancel the stream and release the camera.
 
 ## 7. Connection lifecycle
 

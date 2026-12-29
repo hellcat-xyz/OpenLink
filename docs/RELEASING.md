@@ -72,21 +72,35 @@ supported device verifies v3). A different digest means a different key: do not 
 `target/release/bundle/nsis/OpenLink_<version>_x64-setup.exe`. It is not code-signed; Windows
 SmartScreen shows "Unknown publisher" until the project has a code-signing certificate.
 
+## Optional Windows camera component
+
+Build and package the component using the [native camera instructions](../apps/desktop/native/camera/README.md).
+The unsigned x64 installer is `target/camera/OpenLinkCamera-x64-setup.exe`. Its installed version comes
+from the desktop Tauri configuration. Test the component separately on Windows 11.
+
 ## Artifacts and checksums
 
-Copy the installer to `OpenLink-windows-x64-setup.exe` and the signed APK to
-`OpenLink-android.apk` in one folder, then:
+Reuse existing binaries when their payloads and build records match the final source inputs.
+A checksum identifies the artifact bytes. Compare the installer payloads with the retained builds
+and check the signed APK payload against the matching unsigned release build. Rebuild only artifacts
+affected by source changes. Any new production APK requires owner-only signing.
+
+Copy the verified binaries into an ignored staging directory under `target/release-staging/`, using
+the public names below. From that directory, create a three-entry manifest and compare each entry
+with the corresponding staged file.
 
 ```powershell
-Get-ChildItem OpenLink-* | ForEach-Object {
-    "{0}  {1}" -f (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower(), $_.Name
+$assets = 'OpenLink-windows-x64-setup.exe', 'OpenLink-android.apk', 'OpenLinkCamera-x64-setup.exe'
+$assets | ForEach-Object {
+    '{0}  {1}' -f (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant(), $_
 } | Set-Content -Encoding ASCII SHA256SUMS.txt
 ```
 
 ## Publishing
 
-Wait for the owner to sign and verify the Android APK, including its certificate and upgrade
-from the previous public release. With explicit authorization, tag the verified commit, create
-a GitHub pre-release and attach the Windows installer, signed APK, and `SHA256SUMS.txt`. Use the
-[release notes](release-notes/v0.3.0-alpha.1.md) for the description. Update README download
-links after the new assets are public and their URLs work.
+Verify the Android package ID, version name, version code and release certificate. Check upgrade
+evidence, remote refs, and the release list. Prepare README links and release notes before cutting
+the release commit. With explicit authorization, push the reviewed source and annotated tag.
+Create a draft GitHub pre-release and upload the three binaries and `SHA256SUMS.txt`. Verify asset
+names, sizes and hashes against the staging directory, publish the draft and check the public
+download URLs. Keep verification results and any hardware limits in development status.

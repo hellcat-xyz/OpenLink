@@ -674,7 +674,7 @@ against the authorized collection before reading. It MUST NOT interpret IDs as l
 filesystem paths. Media contents travel as binary bytes. Gallery control messages and diagnostics MUST NOT
 carry filenames, thumbnails or originals.
 
-### 11.13 `webcam` (development)
+### 11.13 `webcam` (*v0.4*)
 
 Both peers negotiate `webcam` on the established control connection. The respective feature-state fields are `webcam_receive` (PC) and `webcam_send` (phone). Missing fields mean false. Each endpoint also requires its local per-device grant.
 
@@ -686,7 +686,7 @@ Both peers negotiate `webcam` on the established control connection. The respect
 | `webcam_adjust` | PC to phone | `stream`, integer `control` (0 zoom, 1 exposure, 2 torch), integer `value` (0–1000; torch only 0 or 1000) |
 | `webcam_stop` | Either | `stream` |
 
-Optional `webcam_modes` is an 18-bit mask: rear bits 0–8, front bits 9–17. Within each facing, index = resolution index × 3 + rate index, using resolutions 640×480, 1280×720, 1920×1080 and rates 24, 30, 60 fps. A set bit means the camera and encoder report support; actual frame rate can vary with exposure and device load. A missing mode uses the legacy default selection. Optional `webcam_controls` is a six-bit mask: zoom, exposure, torch in bits 0–2 for rear and 3–5 for front. Adjustments require an approved active session, advertised support and current permission; they are rate-limited and coalesced. Zoom is normalized from minimum to maximum, exposure has neutral at 500, and torch is off/on. Changing facing or mode requires a new consent request.
+Optional `webcam_modes` is an 18-bit mask: rear bits 0–8, front bits 9–17. Within each facing, index = resolution index × 3 + rate index, using resolutions 640×480, 1280×720, 1920×1080 and rates 24, 30, 60 fps. A set bit means the camera and encoder report support; actual frame rate can vary with exposure and device load. A missing mode uses the legacy default selection. Optional `webcam_controls` is a six-bit mask: zoom, exposure, torch in bits 0–2 for rear and 3–5 for front. Adjustments require an approved active session, advertised support and current permission; they are rate-limited and coalesced. Zoom is normalized from minimum to maximum, exposure has neutral at 500, and torch is off/on. Both endpoints disable adjustments for a 60 fps session, even if the facing advertises adjustment support for other rates. Changing facing or mode requires a new consent request.
 
 The phone displays the requesting PC and camera facing. After fresh approval and foreground service startup it sends approval, then waits for the PC's acknowledgement before opening the data connection. Decline uses stop. Only one webcam request may be outstanding. The PC binds the claim to the authenticated control generation, peer identity and current permission. It expires after 60 seconds. The phone abandons an unanswered request after 55 seconds.
 

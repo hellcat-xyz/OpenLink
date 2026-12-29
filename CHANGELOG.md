@@ -4,6 +4,15 @@ All notable changes are listed here. Versions follow [SemVer](https://semver.org
 
 ## [Unreleased]
 
+## [0.4.0-alpha.1]
+
+See the [release notes](docs/release-notes/v0.4.0-alpha.1.md).
+
+- Use an approved front or rear Android camera in the desktop preview or the optional Windows 11 virtual camera.
+- Negotiate hardware-dependent capture modes and show target, incoming and rendered frame rates.
+- Enable supported zoom, exposure and flashlight controls in eligible capture modes.
+- Prevent stale camera output after decoding resets or frame expiry.
+
 ## [0.3.0-alpha.1]
 
 See the [release notes](docs/release-notes/v0.3.0-alpha.1.md).

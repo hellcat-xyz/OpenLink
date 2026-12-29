@@ -17,24 +17,41 @@
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/overview-light.png">
-  <img src="docs/assets/overview-dark.png" alt="OpenLink Overview on Windows with a connected Android emulator, battery, media playback, and sharing controls">
+  <img src="docs/assets/overview-dark.png" alt="OpenLink Overview on Windows with a connected Android emulator and device status">
 </picture>
 
-OpenLink shows your phone's notifications, battery and device details on your PC, and moves
-text and files between the two. You can also reply to supported notifications, control media,
-ring your phone, mirror its screen and browse its photo and video library. It is a free, open-source alternative to Microsoft Phone Link.
-
-The two devices talk to each other directly, encrypted with TLS 1.3, after you pair them once
-with a QR code. There is no account to create, no cloud service in between and no telemetry.
-Everything works on a local network without an internet connection.
+OpenLink connects Android and Windows over your local network. Use your phone as a wireless webcam, mirror its screen, browse its gallery, reply to supported notifications, or share text and files. Pair once with a QR code and a six-digit confirmation. Day-to-day use works offline, with no account or cloud service.
 
 <p align="center">
-  <b>OpenLink v0.3.0-alpha.1</b><br>
-  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.3.0-alpha.1/OpenLink-windows-x64-setup.exe">Download for Windows</a> ·
-  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.3.0-alpha.1/OpenLink-android.apk">Download for Android</a> ·
-  <a href="https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.3.0-alpha.1">Release notes</a> ·
+  <b>OpenLink v0.4.0-alpha.1</b><br>
+  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.4.0-alpha.1/OpenLink-windows-x64-setup.exe">Download for Windows</a> ·
+  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.4.0-alpha.1/OpenLink-android.apk">Download for Android</a> ·
+  <a href="https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.4.0-alpha.1">Release notes</a> ·
   <a href="#building-from-source">Build from source</a>
 </p>
+
+## Use your phone as a webcam
+
+<img src="docs/assets/webcam-preview-dark.png" alt="OpenLink previewing a synthetic Android camera scene, with target, incoming and rendered FPS visible">
+
+1. Update both apps, then enable webcam access for the paired device on each side. Grant OpenLink Android's Camera permission.
+2. On Windows, open **Webcam**, choose the front or rear camera and a quality offered by the phone, then select **Start preview** or **Start virtual camera**.
+3. Open Webcam on the phone and approve the request. Stop sharing from either device, or revoke webcam access in the device's settings.
+
+**Preview** plays video inside OpenLink with rotation, mirroring, fullscreen and performance statistics. Leaving the preview or closing its window ends it.
+
+**Virtual camera** requires Windows 11 x64 and the separate [OpenLink Camera installer](https://github.com/hellcat-xyz/OpenLink/releases/download/v0.4.0-alpha.1/OpenLinkCamera-x64-setup.exe). Windows asks for administrator authorization to install the component in Program Files and register its Media Foundation COM source for the system camera service. Run OpenLink as your normal user, start the virtual camera, then select **OpenLink Camera** in your video app. It can keep streaming while OpenLink is in the tray. If an older component is installed, stop sharing, close camera consumers and uninstall the old component in Windows Settings before installing the new one.
+
+Available capture modes depend on the Android camera and H.264 encoder. The app can offer 480p, 720p or 1080p at 24, 30 or 60 FPS. Some phones use a 120 FPS sensor mode with encoder input capped at 60 FPS. Bright lighting helps. Zoom, exposure and flashlight depend on the camera and are disabled at 60 FPS. The preview reports requested, incoming and rendered FPS separately. The virtual camera supplies 720p output at 30 or 60 FPS according to the request and can repeat fresh frames when the phone delivers fewer frames.
+
+<details>
+  <summary>Camera setup and phone approval</summary>
+  <p><img src="docs/assets/webcam-quality-dark.png" alt="Webcam configuration with camera facing, capture quality, and preview and virtual camera buttons" loading="lazy"></p>
+  <p>
+    <img src="docs/assets/android-webcam-request.png" width="250" alt="Android Webcam approval showing the requesting PC, requested camera and quality" loading="lazy">
+    <img src="docs/assets/android-webcam-active.png" width="250" alt="Android Webcam showing an active sharing session and the Stop camera button" loading="lazy">
+  </p>
+</details>
 
 ## Features
 
@@ -101,16 +118,16 @@ Everything works on a local network without an internet connection.
   <p><img src="docs/assets/notifications-reply-dark.png" alt="OpenLink Notifications showing a Field Notes reminder with a reply being composed" loading="lazy"></p>
   <p><img src="docs/assets/files-dark.png" alt="OpenLink Files showing the completed Coastal Notes image transfer from Android" loading="lazy"></p>
   <p><img src="docs/assets/clipboard-dark.png" alt="OpenLink Clipboard showing synthetic text shared from the Android emulator" loading="lazy"></p>
-  <p><img src="docs/assets/settings-dark.png" alt="OpenLink device settings with per-device phone controls" loading="lazy"></p>
+  <p><img src="docs/assets/settings-dark.png" alt="OpenLink Settings showing the System, Light and Dark theme options" loading="lazy"></p>
   <p align="center"><img src="docs/assets/android-screen-sharing.png" width="340" alt="OpenLink on Android showing screen-sharing permission and readiness for the connected PC" loading="lazy"></p>
 </details>
 
 ## Status
 
-Gallery is available in v0.3.0-alpha.1. Update both apps before using it.
+v0.4.0-alpha.1 adds Webcam. Update both apps before using it.
 
 OpenLink is in public alpha. Keep backups of files you transfer. See the
-[published release notes](https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.3.0-alpha.1) and
+[published release notes](https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.4.0-alpha.1) and
 [development status](docs/DEVELOPMENT_STATUS.md) for test coverage and open issues.
 
 | Platform | Minimum supported | Tested on |
@@ -123,29 +140,21 @@ Versions between the minimum and the tested ones are expected to work but have n
 ## Installation
 
 1. Download `OpenLink-windows-x64-setup.exe` and `OpenLink-android.apk` from the
-   [release page](https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.3.0-alpha.1),
-   or [build from source](#building-from-source). Check the public downloads against
-   [`SHA256SUMS.txt`](https://github.com/hellcat-xyz/OpenLink/releases/download/v0.3.0-alpha.1/SHA256SUMS.txt).
-2. **Windows:** run the installer. It is not code-signed yet, so SmartScreen shows "Windows
-   protected your PC" with an unknown publisher: select **More info › Run anyway**.
+   [release page](https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.4.0-alpha.1),
+   or [build from source](#building-from-source). Verify the downloads against
+   [`SHA256SUMS.txt`](https://github.com/hellcat-xyz/OpenLink/releases/download/v0.4.0-alpha.1/SHA256SUMS.txt).
+2. **Windows:** run the installer. WebView2 Runtime must already be installed. The unsigned installer may trigger a SmartScreen warning. After verifying the checksum, select **More info > Run anyway** if Windows offers that option.
 3. **Android:** open the APK on the phone. Android asks you to allow installs from the app you
    opened it with (browser or Files); allow it, install, then you can turn that permission off
-   again. The APK is signed with OpenLink's permanent release key (certificate SHA-256
-   `958167c050dcb2692ad15c7d866008c9d400628a6fb53ef2c378f73f33268def`); future updates install
-   over it only if they carry the same signature.
-4. Connect the PC and the phone to the same local network (Wi-Fi or the PC's Ethernet on the same
-   router). Mark the network as **Private** on Windows.
-5. On the PC, select **Pair a device**. On the phone, open OpenLink, allow local network access,
-   tap **Pair with a PC**, scan the QR code and confirm the six-digit code on the PC.
+   again. The APK uses the same OpenLink release certificate as the previous official APK. Android accepts in-place upgrades signed with that certificate.
 
 **Notification access on sideloaded apps:** Android blocks it with "Restricted setting" at first.
 Open Settings › Apps › OpenLink, tap ⋮ › **Allow restricted settings**, then turn on notification
 access in OpenLink.
 
-## Getting started
+## Secure pairing
 
-1. Install the desktop app and the Android app ([Installation](#installation), or
-   [Building from source](#building-from-source)).
+1. Connect both devices to the same local network and mark it **Private** on Windows.
 2. On the PC, select **Pair a device**. A QR code valid for five minutes appears.
 3. On the phone, allow local network access, tap **Pair with a PC** and scan the code.
 4. Check that the six digits match on both screens, then confirm on the PC.
@@ -190,7 +199,15 @@ WebView2 processes in the emulator test setup. The remaining tray process used 8
 commit on that PC. See the [verification report](docs/SCREEN_MIRRORING_VERIFICATION.md) for the
 test setup and measurements.
 
+### Webcam troubleshooting
+
+- If no quality is available, try the other camera or a lower capture mode. Keep OpenLink in the foreground on the phone while approving a request.
+- If a Windows app cannot find **OpenLink Camera**, check the optional component installation, start an approved virtual camera session and reopen the camera selector in that app. Webcam preview runs inside OpenLink.
+- If a 60 FPS session drops frames, use more light or switch to a 30 FPS mode. Switching capture mode requires fresh approval.
+
 ## Known limitations
+
+- Webcam is video-only. Choose either the in-app preview or the virtual camera for each session. Manual focus is unavailable. Sustained 60 FPS capture has yet to be independently measured on physical hardware.
 
 - **Notification mirroring requires Android 12 or later.** Android 10 and 11 cannot expose the notification privacy override through the public API used by OpenLink.
 
@@ -239,6 +256,7 @@ Each block starts from the repository root.
 
 ```powershell
 # Rust checks
+$env:CARGO_BUILD_JOBS = '1'
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
@@ -254,8 +272,8 @@ cd ..\..
 # Android app (set JAVA_HOME to your Android Studio's jbr folder)
 cd apps\android
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
-.\gradlew.bat :core:test :app:assembleDebug
-.\gradlew.bat :app:assembleRelease   # unsigned unless signing is configured, see docs/RELEASING.md
+.\gradlew.bat --max-workers=1 :core:test :app:assembleDebug
+.\gradlew.bat --max-workers=1 :app:assembleRelease   # unsigned unless signing is configured, see docs/RELEASING.md
 cd ..\..
 
 # Kotlin client against the Rust development server (needs JAVA_HOME as above)
