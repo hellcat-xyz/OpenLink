@@ -14,6 +14,10 @@ Copy-Item target/camera/OpenLinkCameraHost.exe target/debug/OpenLinkCameraHost.e
 
 The build runs an in-process source reader against the DLL. In an administrator PowerShell, run `./apps/desktop/native/camera/register-dev.ps1 -Action Install`. The script copies the DLL into Program Files before registering its x64 CLSID and rolls back a failed install. Keep the normal desktop application under the signed-in user's token. The development installer does not support in-place DLL replacement.
 
+### Optional packaged component
+
+After the native build, run `./apps/desktop/native/camera/build-installer.ps1` (NSIS required; Tauri's cached compiler is detected). The unsigned development installer is `target/camera/OpenLinkCamera-x64-setup.exe`. Remove the development registration first. The component installs into `C:\Program Files\OpenLink Camera` with elevated registration; run the desktop normally. It refuses existing registrations or directories rather than overwriting them. To update, stop all OpenLink camera sessions, close camera consumers, uninstall the old component in Windows Settings, reboot if requested, and install the new component. Windows 10 is preview-only; the optional installer requires x64 Windows 11.
+
 ### Exercise the camera
 
 Run `node apps/desktop/native/camera/check-inactive.mjs` while OpenLink is idle to enumerate the OS device and verify 30 neutral samples. Start **Virtual camera** on the Webcam page, approve on the synthetic emulator, then run `target/camera/CameraCheck.exe --live` or `node apps/desktop/scripts/check-webcam-browser.mjs`. These checks examine samples in memory. The browser requests only the enumerated OpenLink device.
