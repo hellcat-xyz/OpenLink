@@ -43,8 +43,10 @@ int wmain(int argc, wchar_t** argv) try {
     auto shutdown=wil::scope_exit([]{MFShutdown();});
     wil::unique_hmodule dll;
     com_ptr<IMFMediaSource> source;
-    bool live = argc == 2 && std::wstring_view(argv[1]) == L"--live";
-    bool system = live || (argc == 2 && std::wstring_view(argv[1]) == L"--system");
+    std::wstring_view arg = argc == 2 ? argv[1] : L"";
+    bool sixty = arg == L"--system60" || arg == L"--live60";
+    bool live = arg == L"--live" || arg == L"--live60";
+    bool system = live || sixty || arg == L"--system";
     if (system) source = installed();
     else {
         THROW_HR_IF(E_INVALIDARG,argc!=2);
@@ -73,6 +75,12 @@ int wmain(int argc, wchar_t** argv) try {
     THROW_IF_FAILED(type->SetGUID(MF_MT_SUBTYPE,MFVideoFormat_NV12));
     THROW_IF_FAILED(reader->SetCurrentMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM,nullptr,type.get()));
     THROW_IF_FAILED(reader->SetStreamSelection(MF_SOURCE_READER_FIRST_VIDEO_STREAM,TRUE));
+    com_ptr<IMFMediaType> actual;
+    THROW_IF_FAILED(reader->GetCurrentMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM,&actual));
+    UINT32 rate=0, denominator=0;
+    THROW_IF_FAILED(MFGetAttributeRatio(actual.get(),MF_MT_FRAME_RATE,&rate,&denominator));
+    THROW_HR_IF(E_UNEXPECTED,!denominator || rate != (sixty ? 60u : 30u)*denominator);
+    LONGLONG first=0;
     unsigned neutral=0, received=0;
     LONGLONG previous=0;
     for(unsigned attempt=0;attempt<120 && received<30;++attempt) {
@@ -86,6 +94,7 @@ int wmain(int argc, wchar_t** argv) try {
             fprintf(stderr,"Sample %u, flags %lu, time %lld, previous %lld\n",received,flags,time,previous);
             THROW_HR(E_UNEXPECTED);
         }
+        if (!received) first=time;
         ++received;
         previous=time;
         com_ptr<IMFMediaBuffer> buffer;
@@ -99,7 +108,8 @@ int wmain(int argc, wchar_t** argv) try {
         for (DWORD j=0;j<len;++j) if (data[j]!=(j<1280*720?16:128)) {black=false; break;}
         neutral+=black;
     }
-    printf("30 timestamped NV12 samples, %u neutral, %u non-neutral\n",neutral,30-neutral);
+    const double measured = previous>first ? (received-1)*1e7/(previous-first) : 0;
+    printf("30 timestamped NV12 samples, %u neutral, %u non-neutral, negotiated %u/%u fps, measured %.1f fps\n",neutral,30-neutral,rate,denominator,measured);
     THROW_HR_IF(E_UNEXPECTED,received!=30 || (live ? neutral==30 : neutral!=30));
     return 0;
 } catch(const wil::ResultException& e) {

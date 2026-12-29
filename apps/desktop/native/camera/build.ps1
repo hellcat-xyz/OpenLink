@@ -13,7 +13,7 @@ New-Item -ItemType Directory -Force $out | Out-Null
 Push-Location $out
 try {
     $sources = 'dllmain.cpp','winrtCommon.cpp','SimpleMediaSource.cpp','SimpleMediaStream.cpp','VirtualCameraMediaSourceActivate.cpp' | ForEach-Object { Join-Path $PSScriptRoot $_ }
-    & cl.exe /nologo /O2 /MT /EHsc /MP /std:c++20 /DUNICODE /D_UNICODE /LD "/I$WilInclude" $sources /link "/DEF:$PSScriptRoot/VirtualCameraMediaSource.def" /OUT:OpenLinkCamera.dll ole32.lib
+    & cl.exe /nologo /O2 /MT /EHsc /MP2 /std:c++20 /DUNICODE /D_UNICODE /LD "/I$WilInclude" $sources /link "/DEF:$PSScriptRoot/VirtualCameraMediaSource.def" /OUT:OpenLinkCamera.dll ole32.lib
     if ($LASTEXITCODE) { throw 'Media source build failed' }
     & cl.exe /nologo /O2 /MT /EHsc /std:c++20 /DUNICODE /D_UNICODE /DNOMINMAX "/I$WilInclude" "$PSScriptRoot/host.cpp" /link /OUT:OpenLinkCameraHost.exe mfplat.lib mf.lib mfuuid.lib wmcodecdspuuid.lib mfsensorgroup.lib advapi32.lib ole32.lib
     if ($LASTEXITCODE) { throw 'Camera host build failed' }

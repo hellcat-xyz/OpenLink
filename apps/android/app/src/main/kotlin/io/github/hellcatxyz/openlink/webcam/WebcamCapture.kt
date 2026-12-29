@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Rect
 import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CameraConstrainedHighSpeedCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
@@ -118,8 +119,7 @@ internal class WebcamCapture(
             }, handler)
             check(waitFor(opened) && active())
             val device = requireNotNull(camera.get())
-            @Suppress("DEPRECATION")
-            device.createCaptureSession(listOf(input), object : CameraCaptureSession.StateCallback() {
+            val callback = object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(value: CameraCaptureSession) {
                     session.set(value)
                     if (!active()) runCatching { session.getAndSet(null)?.close() }
@@ -131,7 +131,10 @@ internal class WebcamCapture(
                             if (modes?.contains(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO) == true)
                                 set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
                         }
-                        value.setRepeatingRequest(request.build(), null, handler)
+                        if (mode.highSpeed) {
+                            val fast = value as CameraConstrainedHighSpeedCaptureSession
+                            fast.setRepeatingBurst(fast.createHighSpeedRequestList(request.build()), null, handler)
+                        } else value.setRepeatingRequest(request.build(), null, handler)
                         repeating.set(request)
                     }.onFailure { failure.set(true) }
                     configured.countDown()
@@ -139,7 +142,10 @@ internal class WebcamCapture(
                 override fun onConfigureFailed(value: CameraCaptureSession) {
                     value.close(); failure.set(true); configured.countDown()
                 }
-            }, handler)
+            }
+            @Suppress("DEPRECATION")
+            if (mode.highSpeed) device.createConstrainedHighSpeedCaptureSession(listOf(input), callback, handler)
+            else device.createCaptureSession(listOf(input), callback, handler)
             check(waitFor(configured) && active())
             writer = Thread({ write(socket) }, "openlink-webcam-network").apply { start() }
 
@@ -149,7 +155,8 @@ internal class WebcamCapture(
             var rateCheck = 0L
             var lastAdjustment = 0L
             val request = requireNotNull(repeating.get())
-            val controls = cameraControls(chars)
+            // Constrained sessions override/limit manual controls; keep them disabled.
+            val controls = if (mode.fps == 60) 0 else cameraControls(chars)
             while (active()) {
                 val now = SystemClock.elapsedRealtime()
                 check(now - lastFrame < 5_000)

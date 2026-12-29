@@ -40,9 +40,9 @@ namespace winrt::WindowsSample::implementation
         spMediaType->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
         spMediaType->SetUINT32(MF_MT_ALL_SAMPLES_INDEPENDENT, TRUE);
         MFSetAttributeSize(spMediaType.get(), MF_MT_FRAME_SIZE, NUM_IMAGE_COLS, NUM_IMAGE_ROWS);
-        MFSetAttributeRatio(spMediaType.get(), MF_MT_FRAME_RATE, 30, 1);
+        MFSetAttributeRatio(spMediaType.get(), MF_MT_FRAME_RATE, m_frames.fps(), 1);
         // frame size * pixle bit size * framerate
-        uint32_t bitrate = (uint32_t)(NUM_IMAGE_COLS * 1.5 * NUM_IMAGE_ROWS * 8* 30);
+        uint32_t bitrate = (uint32_t)(NUM_IMAGE_COLS * 1.5 * NUM_IMAGE_ROWS * 8 * m_frames.fps());
         spMediaType->SetUINT32(MF_MT_AVG_BITRATE, bitrate);
         MFSetAttributeRatio(spMediaType.get(), MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
         mediaTypeList[0] = spMediaType.detach();
@@ -197,15 +197,27 @@ namespace winrt::WindowsSample::implementation
             &bufferLength));
         
 
+        // Pace before fetching the latest frame to minimize frame age.
+        auto now = MFGetSystemTime();
+        if (m_nextSample > now) {
+            const auto delay = m_nextSample - now;
+            wil::unique_handle timer(CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS));
+            LARGE_INTEGER due{};
+            due.QuadPart = -delay;
+            if (timer && SetWaitableTimer(timer.get(), &due, 0, nullptr, nullptr, FALSE))
+                WaitForSingleObject(timer.get(), INFINITE);
+            else Sleep(static_cast<DWORD>((delay + 9999) / 10000));
+        }
         HRESULT hr = m_frames.fill(bufferStart, pbuf, bufferLength, pitch);
         RETURN_IF_FAILED(buffer2D->Unlock2D());
         RETURN_IF_FAILED(hr);
-        auto now = MFGetSystemTime();
-        if (m_nextSample > now) Sleep(static_cast<DWORD>((m_nextSample - now) / 10000));
         now = MFGetSystemTime();
-        m_nextSample = now + 333333;
+        const auto period = m_frames.period();
+        // Keep steady cadence without catching up in bursts after a stalled reader.
+        m_nextSample = (std::max)(m_nextSample + period, now + period / 2);
+        if (m_nextSample < now || m_nextSample > now + period) m_nextSample = now + period;
         RETURN_IF_FAILED(sample->SetSampleTime(now));
-        RETURN_IF_FAILED(sample->SetSampleDuration(333333));
+        RETURN_IF_FAILED(sample->SetSampleDuration(period));
         if (pToken != nullptr)
         {
             RETURN_IF_FAILED(sample->SetUnknown(MFSampleExtension_Token, pToken));

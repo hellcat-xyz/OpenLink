@@ -18,11 +18,20 @@ use crate::identity::Fingerprint;
 use crate::protocol::{Key16, Message, ScreenQuality};
 use crate::transport::tls::ServerStream;
 
-const QUALITY: ScreenQuality = ScreenQuality {
-    short_side: 720,
-    fps: 30,
-    bitrate: 2_000_000,
-};
+fn requested_quality(mode: Option<u8>) -> ScreenQuality {
+    let mode = mode.unwrap_or(4).min(8);
+    let (short_side, bitrate) = match mode / 3 {
+        0 => (480, 1_000_000),
+        1 => (720, 2_000_000),
+        _ => (1080, 4_000_000),
+    };
+    let fps = [24, 30, 60][usize::from(mode % 3)];
+    ScreenQuality {
+        short_side,
+        fps,
+        bitrate: bitrate * if fps == 60 { 2 } else { 1 },
+    }
+}
 
 pub(in crate::engine) struct WebcamSession {
     gate: Gate,
@@ -233,7 +242,7 @@ impl Shared {
                     device_id: d.stored.id.clone(),
                     phase: ScreenPhase::Requested,
                     reason: None,
-                    requested: QUALITY,
+                    requested: requested_quality(mode),
                     size: None,
                     fps: None,
                     target_bitrate: None,
@@ -310,6 +319,9 @@ impl Shared {
             };
             if s.view.phase != ScreenPhase::Streaming || s.cancel.is_cancelled() {
                 continue;
+            }
+            if s.view.requested.fps == 60 {
+                return Err(CommandError::NotSupported);
             }
             let mask = d.feat.peer.and_then(|p| p.webcam_controls).unwrap_or(0);
             if mask & (1 << (control + 3 * u8::from(s.front))) == 0 {

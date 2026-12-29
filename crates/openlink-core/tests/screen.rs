@@ -548,18 +548,24 @@ async fn webcam_requires_approval_then_streams_and_revokes() -> R {
         tls,
         SessionConfig::new(Role::Client, hello(&[CAP_FEATURES, CAP_WEBCAM])?),
     );
+    wait(&mut handle.state, |s| {
+        matches!(s, SessionState::Established { .. }).then_some(())
+    })
+    .await
+    .map_err(|_| "webcam client did not finish its hello exchange")?;
     wait(&mut pc.snapshot, |s| {
         s.devices
             .iter()
             .find(|d| d.id == id && matches!(d.connection, ConnectionStatus::Connected { .. }))
             .map(|_| ())
     })
-    .await?;
+    .await
+    .map_err(|_| "webcam peer did not connect")?;
     send(
         &handle,
         Message::FeatureState(FeatureState {
             webcam_send: true,
-            webcam_modes: Some(1 << 4),
+            webcam_modes: Some((1 << 4) | (1 << 5)),
             webcam_controls: Some(3),
             ..FeatureState::default()
         }),
@@ -568,10 +574,11 @@ async fn webcam_requires_approval_then_streams_and_revokes() -> R {
     wait(&mut pc.features, |s| {
         s.devices
             .iter()
-            .find(|d| d.id == id && d.support.webcam)
+            .find(|d| d.id == id && d.support.webcam && d.peer.is_some_and(|p| p.webcam_send))
             .map(|_| ())
     })
-    .await?;
+    .await
+    .map_err(|_| "webcam capability and peer permission were not received")?;
     assert!(pc.engine.start_webcam(&id, false).is_err());
     pc.engine
         .set_permissions(
@@ -588,7 +595,8 @@ async fn webcam_requires_approval_then_streams_and_revokes() -> R {
             .find(|d| d.id == id && d.effective.webcam)
             .map(|_| ())
     })
-    .await?;
+    .await
+    .map_err(|_| "initial webcam permission did not take effect")?;
     assert!(pc.engine.start_webcam_mode(&id, true, Some(4)).is_err());
     assert!(pc.engine.start_webcam_mode(&id, false, Some(8)).is_err());
     assert!(pc.engine.start_webcam_mode(&id, false, Some(255)).is_err());
@@ -669,5 +677,76 @@ async fn webcam_requires_approval_then_streams_and_revokes() -> R {
     .await?;
     assert!(pc.engine.start_webcam(&id, false).is_err());
     assert!(pc.engine.adjust_webcam(0, 500).is_err());
+
+    // High-speed requests retain the same consent/revocation path and do not
+    // expose adjustments that a constrained camera session may ignore.
+    pc.engine
+        .set_permissions(
+            &id,
+            DevicePermissions {
+                webcam: true,
+                ..DevicePermissions::default()
+            },
+        )
+        .await?;
+    wait(&mut pc.features, |s| {
+        s.devices
+            .iter()
+            .find(|d| d.id == id && d.effective.webcam)
+            .map(|_| ())
+    })
+    .await
+    .map_err(|_| "restored webcam permission did not take effect")?;
+    let mut viewer = pc.engine.start_webcam_mode(&id, false, Some(5))?;
+    let camera = pc.engine.subscribe_webcam();
+    let snapshot = camera.borrow().clone();
+    let requested = snapshot
+        .session
+        .as_ref()
+        .ok_or("Missing webcam snapshot")?
+        .requested;
+    assert_eq!(requested.short_side, 720);
+    assert_eq!(requested.fps, 60);
+    assert_eq!(requested.bitrate, 4_000_000);
+    let claim = recv(&mut handle, |m| match m {
+        Message::WebcamStart {
+            stream,
+            token,
+            mode: Some(5),
+            front: false,
+        } => Some(Claim {
+            stream: *stream,
+            token: *token,
+        }),
+        _ => None,
+    })
+    .await?;
+    send(
+        &handle,
+        Message::WebcamApproved {
+            stream: claim.stream,
+        },
+    )
+    .await?;
+    recv(&mut handle, |m| match m {
+        Message::WebcamApproved { stream } if *stream == claim.stream => Some(()),
+        _ => None,
+    })
+    .await?;
+    let mut s = connect(
+        pc.addr,
+        client_config(&phone, pc.engine.fingerprint(), ALPN)?,
+    )
+    .await?;
+    s.write_all(&claim.encode()).await?;
+    s.flush().await?;
+    frame(&mut s, FLAG_CONFIG, 0, 0, CONFIG).await?;
+    frame(&mut s, FLAG_KEY, 1, 1_000, &[0, 0, 1, 0x65, 1]).await?;
+    assert_eq!(packet(&mut viewer).await?[0], VIEWER_CONFIG);
+    assert_eq!(packet(&mut viewer).await?[0], VIEWER_PICTURE);
+    assert!(pc.engine.adjust_webcam(0, 500).is_err());
+    pc.engine.stop_webcam();
+    assert!(tokio::time::timeout(WAIT, viewer.recv()).await?.is_none());
+    assert!(closed_by_pc(&mut s).await);
     Ok(())
 }

@@ -15,6 +15,7 @@ import android.view.Surface
 internal data class CameraMode(
     val index: Int, val camera: String, val size: Size, val fps: Int,
     val range: Range<Int>, val encoders: List<MediaCodecInfo>,
+    val highSpeed: Boolean = false,
 ) {
     val bitrate get() = when (size.height) {
         1080 -> 4_000_000
@@ -32,6 +33,8 @@ internal data class CameraMode(
                     setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
                     setInteger(MediaFormat.KEY_BIT_RATE, rates.clamp(bitrate))
                     setInteger(MediaFormat.KEY_FRAME_RATE, fps)
+                    // Rate-limit raw surface input, never discard encoded reference pictures.
+                    if (highSpeed) setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, fps.toFloat())
                     setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
                     setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
                 }
@@ -76,6 +79,8 @@ internal fun cameraModes(context: Context, front: Boolean): List<CameraMode> {
     val map = chars[CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP] ?: return emptyList()
     val sizes = map.getOutputSizes(MediaCodec::class.java).orEmpty()
     val ranges = chars[CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES].orEmpty()
+    val highSpeed = chars[CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES]
+        ?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_CONSTRAINED_HIGH_SPEED_VIDEO) == true
     val encoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter {
         it.isEncoder && it.supportedTypes.any { mime -> mime.equals("video/avc", true) }
     }.sortedByDescending { it.isHardwareAccelerated && !it.isSoftwareOnly }
@@ -84,9 +89,14 @@ internal fun cameraModes(context: Context, front: Boolean): List<CameraMode> {
             if (size !in sizes) continue
             val duration = map.getOutputMinFrameDuration(MediaCodec::class.java, size)
             for ((rate, fps) in listOf(24, 30, 60).withIndex()) {
-                // Camera HALs may round the duration up by a nanosecond.
-                if (duration > (1_000_000_000L + fps - 1) / fps) continue
-                val range = ranges.filter { it.upper == fps }.maxByOrNull { it.lower } ?: continue
+                // Prefer the regular path. Some cameras (e.g. Samsung) expose 120 fps
+                // only via a constrained session; use its raw frames at a capped 60 fps.
+                val regular = ranges.filter { it.upper == fps }.maxByOrNull { it.lower }
+                    ?.takeIf { duration > 0L && duration <= (1_000_000_000L + fps - 1) / fps }
+                val fast = if (regular == null && fps == 60 && highSpeed && size in map.highSpeedVideoSizes.orEmpty()) {
+                    map.getHighSpeedVideoFpsRangesFor(size).filter { it.lower == it.upper && it.upper == 120 }.firstOrNull()
+                } else null
+                val range = regular ?: fast ?: continue
                 val compatible = encoders.filter {
                     runCatching {
                         val caps = it.getCapabilitiesForType("video/avc")
@@ -94,7 +104,7 @@ internal fun cameraModes(context: Context, front: Boolean): List<CameraMode> {
                             caps.videoCapabilities?.areSizeAndRateSupported(size.width, size.height, fps.toDouble()) == true
                     }.getOrDefault(false)
                 }
-                if (compatible.isNotEmpty()) add(CameraMode(resolution * 3 + rate, camera, size, fps, range, compatible))
+                if (compatible.isNotEmpty()) add(CameraMode(resolution * 3 + rate, camera, size, fps, range, compatible, highSpeed = fast != null))
             }
         }
     }

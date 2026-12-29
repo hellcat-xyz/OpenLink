@@ -37,7 +37,7 @@ export function WebcamPage() {
   const mine = state?.device === device?.id ? state : null;
   const active = starting || (mine != null && ACTIVE.has(mine.phase));
   const otherActive = state != null && ACTIVE.has(state.phase) && state.device !== device?.id;
-  const controlMask = ((f?.peer?.webcam_controls ?? 0) >> (mine?.webcam_front ? 3 : 0)) & 7;
+  const controlMask = mine?.requested_fps === 60 ? 0 : ((f?.peer?.webcam_controls ?? 0) >> (mine?.webcam_front ? 3 : 0)) & 7;
   const mask = f?.peer?.webcam_modes;
   const modes = MODES.map((label, index) => ({ label, index })).filter(({index}) => mask != null && (mask & (1 << (index + (front ? 9 : 0)))) !== 0);
   const mode = modes.some((m) => m.index === preferredMode) ? preferredMode : (modes.find((m) => m.index === 4)?.index ?? modes[0]?.index ?? null);
@@ -152,9 +152,10 @@ export function WebcamPage() {
               {modes.map(({label,index}) => <option key={index} value={index}>{label}</option>)}
             </select></label>}
             {mask != null && modes.length === 0 && <p role="status">This camera has no compatible capture modes.</p>}
+            {mode != null && mode % 3 === 2 && <p className="screen-idle-text">60 fps capture may use a high-speed sensor mode; bright lighting helps. Manual adjustments are unavailable in 60 fps mode.</p>}
             <Button icon={Camera01Icon} disabled={!ready} onClick={() => void start()}>Start preview</Button>
             <Button disabled={!ready} onClick={() => void start(true)}>Start virtual camera</Button>
-            <p className="screen-idle-text">Video only; no audio or recording. Fresh phone consent is required for every session. The Windows virtual camera outputs 720p at 30 fps.</p>
+            <p className="screen-idle-text">Video only; no audio or recording. Fresh phone consent is required for every session. The Windows virtual camera outputs 720p at 30 or 60 fps, depending on the requested mode.</p>
             {mine?.phase === "ended" && <p role="status" className="screen-idle-text">{mine.reason === "stopped" ? "Camera stopped" : mine.reason === "timeout" ? "Request expired" : mine.reason === "revoked" ? "Camera permission revoked" : "Camera session ended"}</p>}</>}
         </div>}
         {active && <div className="screen-toolbar" role="toolbar" aria-label="Camera controls">
@@ -166,11 +167,13 @@ export function WebcamPage() {
             else stop();
           }}>Stop</Button>
         </div>}
-        {picture && stats && <dl className="screen-stats tabular" aria-label="Camera performance">
-          <div><dt>Resolution</dt><dd>{stats.width} × {stats.height}</dd></div>
-          <div><dt>Rendered</dt><dd>{stats.renderedFps} fps</dd></div>
-          <div><dt>Received</dt><dd>{((mine?.received_bitrate ?? 0) / 1_000_000).toFixed(1)} Mbit/s</dd></div>
-          <div><dt>Dropped</dt><dd>{stats.dropped}</dd></div>
+        {mine?.phase === "streaming" && <dl className="screen-stats tabular" aria-label="Camera performance">
+          <div><dt>Target</dt><dd>{mine.requested_fps} fps</dd></div>
+          {picture && stats && <div><dt>Resolution</dt><dd>{stats.width} × {stats.height}</dd></div>}
+          <div><dt>Incoming</dt><dd>{mine.received_fps} fps</dd></div>
+          {picture && stats && <div><dt>Rendered</dt><dd>{stats.renderedFps} fps</dd></div>}
+          <div><dt>Bitrate</dt><dd>{(mine.received_bitrate / 1_000_000).toFixed(1)} Mbit/s</dd></div>
+          <div><dt>Dropped</dt><dd>{picture && stats ? stats.dropped : mine.dropped}</dd></div>
         </dl>}
       </div>
       {otherActive && state?.webcam_viewer != null && <Button size="sm" variant="danger" onClick={() => void commands.stopWebcam(state.webcam_viewer!).catch((error) => toast({ title: "Could not stop camera", description: String(error), tone: "danger" }))}>Stop active camera</Button>}

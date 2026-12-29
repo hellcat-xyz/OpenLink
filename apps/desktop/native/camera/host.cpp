@@ -15,6 +15,7 @@
 #include <mutex>
 #include <algorithm>
 #include <cstdio>
+#include <string_view>
 #include <fcntl.h>
 #include <io.h>
 #include "frame-channel.h"
@@ -205,7 +206,9 @@ public:
     }
 };
 
-int main() try {
+int main(int argc, char** argv) try {
+    const UINT32 fps = argc == 2 && std::string_view(argv[1]) == "--60fps" ? 60 : 30;
+    THROW_HR_IF(E_INVALIDARG, argc > 2 || (argc == 2 && fps != 60));
     _setmode(_fileno(stdin),_O_BINARY);
     THROW_IF_FAILED(CoInitializeEx(nullptr,COINIT_MULTITHREADED));
     auto uninit=wil::scope_exit([]{CoUninitialize();});
@@ -220,6 +223,7 @@ int main() try {
         MFVirtualCameraLifetime_Session,MFVirtualCameraAccess_CurrentUser,L"OpenLink Camera",
         SourceId,nullptr,0,&camera));
     THROW_IF_FAILED(camera->SetGUID(CameraChannelAttribute,channel));
+    THROW_IF_FAILED(camera->SetUINT32(CameraRateAttribute,fps));
     THROW_IF_FAILED(camera->Start(nullptr));
     auto remove=wil::scope_exit([&]{camera->Stop(); camera->Remove(); camera->Shutdown();});
     puts("ready"); fflush(stdout);

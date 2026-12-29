@@ -29,9 +29,12 @@ fn host_path() -> Result<std::path::PathBuf, String> {
 }
 
 /// Starts the current-user virtual camera with neutral output until consent arrives.
-pub async fn launch() -> Result<Child, String> {
+pub async fn launch(fps: u8) -> Result<Child, String> {
     let path = host_path()?;
     let mut cmd = Command::new(path);
+    if fps == 60 {
+        cmd.arg("--60fps");
+    }
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     let mut child = cmd

@@ -437,7 +437,14 @@ pub async fn start_webcam(
                 return Err("A camera session is already active.".into());
             }
         }
-        Some(crate::camera_host::launch().await?)
+        Some(
+            crate::camera_host::launch(if mode.is_some_and(|m| m <= 8 && m % 3 == 2) {
+                60
+            } else {
+                30
+            })
+            .await?,
+        )
     } else {
         None
     };

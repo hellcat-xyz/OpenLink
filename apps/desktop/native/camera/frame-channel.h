@@ -4,6 +4,8 @@
 
 inline constexpr GUID CameraChannelAttribute =
     {0xb5042a9a,0xf181,0x45d0,{0xa8,0x04,0x3b,0xf2,0xd9,0x50,0x94,0xe1}};
+inline constexpr GUID CameraRateAttribute =
+    {0x7aa6f148,0xa28c,0x456c,{0xb1,0x1f,0x1d,0x76,0x12,0x95,0xd4,0x3b}};
 inline constexpr DWORD CameraWidth = 1280, CameraHeight = 720;
 inline constexpr DWORD FrameBytes = CameraWidth * CameraHeight * 3 / 2;
 
@@ -19,7 +21,12 @@ public:
         GUID id{};
         if (attributes && SUCCEEDED(attributes->GetGUID(CameraChannelAttribute, &id)))
             path = cameraPipe(id);
+        UINT32 rate = 30;
+        if (attributes && SUCCEEDED(attributes->GetUINT32(CameraRateAttribute, &rate)) && rate == 60) fps_ = 60;
     }
+
+    UINT32 fps() const { return fps_; }
+    LONGLONG period() const { return 10000000LL / fps_; }
 
     HRESULT fill(BYTE* start, BYTE* scan, DWORD length, LONG stride) {
         if (scan != start || stride < static_cast<LONG>(CameraWidth) ||
@@ -60,6 +67,7 @@ private:
         }
         return count == FrameBytes;
     }
+    UINT32 fps_ = 30;
     std::wstring path;
     std::unique_ptr<BYTE[]> bytes;
 };
