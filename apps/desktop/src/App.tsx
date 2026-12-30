@@ -9,12 +9,13 @@ import { NotificationsPage } from "./features/notifications/NotificationsPage";
 import { ClipboardPage } from "./features/clipboard/ClipboardPage";
 import { FilesPage } from "./features/files/FilesPage";
 import { MediaPage } from "./features/media/MediaPage";
-import { ScreenPage } from "./features/screen/ScreenPage";
 import { CommandPalette } from "./features/palette/CommandPalette";
 import { PairingDialog } from "./features/pairing/PairingDialog";
 import { useApp } from "./lib/app";
 
 const GalleryPage = lazy(() => import("./features/gallery/GalleryPage").then((module) => ({ default: module.GalleryPage })));
+
+const ScreenPage = lazy(() => import("./features/screen/ScreenPage").then((module) => ({ default: module.ScreenPage })));
 
 const WebcamPage = lazy(() => import("./features/webcam/WebcamPage").then((module) => ({ default: module.WebcamPage })));
 
@@ -34,7 +35,7 @@ function CurrentView() {
     case "media":
       return <MediaPage />;
     case "screen":
-      return <ScreenPage />;
+      return <Suspense fallback={null}><ScreenPage /></Suspense>;
     case "gallery":
       return <Suspense fallback={null}><GalleryPage /></Suspense>;
     case "webcam":
