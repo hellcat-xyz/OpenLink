@@ -28,10 +28,15 @@ $id = $proc[0].Id
 $exe = $proc[0].Path
 
 function Children {
-    # The browser is a direct child. Use the periodic sampler alongside this script to
-    # check all descendants, including renderers that briefly outlive the browser.
     $parents = [OpenLinkTest.ProcessTree]::Parents()
-    @(Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Where-Object { $parents[$_.Id] -eq $id }).Count
+    foreach ($process in (Get-Process msedgewebview2 -ErrorAction SilentlyContinue)) {
+        $parent = $process.Id
+        $visited = [System.Collections.Generic.HashSet[int]]::new()
+        while ($visited.Add($parent) -and $parents.ContainsKey($parent) -and $parents[$parent] -gt 0) {
+            $parent = $parents[$parent]
+            if ($parent -eq $id) { $process; break }
+        }
+    }
 }
 function MainWindow {
     [OpenLinkTest.Win]::FindMain([uint32]$id)
@@ -51,7 +56,7 @@ function Sample([int]$cycle, [double]$openMs, [double]$closeMs) {
         Handles     = $p.HandleCount
         Threads     = $p.Threads.Count
         CommitMB    = [math]::Round($p.PrivateMemorySize64 / 1MB, 1)
-        WebView2    = Children
+        WebView2    = @(Children).Count
         Established = @(Get-NetTCPConnection -OwningProcess $id -State Established -ErrorAction SilentlyContinue).Count
         OpenMs      = $openMs
         CloseMs     = $closeMs
@@ -60,11 +65,17 @@ function Sample([int]$cycle, [double]$openMs, [double]$closeMs) {
 
 function Close-MainWindow {
     $handle = MainWindow
+    # Include renderers and utility processes even if their parent exits first.
+    $webviews = @(Children)
     if ($handle -ne [IntPtr]::Zero -and
         -not [OpenLinkTest.Win]::PostMessage($handle, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)) {
         throw 'Could not close the window.'
     }
-    if (-not (WaitFor { (Children) -eq 0 -and (MainWindow) -eq [IntPtr]::Zero })) {
+    if (-not (WaitFor {
+        (MainWindow) -eq [IntPtr]::Zero -and
+            @($webviews | Where-Object { -not $_.HasExited }).Count -eq 0 -and
+            @(Children).Count -eq 0
+    })) {
         throw 'The window or WebView2 did not close. Check that release in the tray is enabled.'
     }
 }
