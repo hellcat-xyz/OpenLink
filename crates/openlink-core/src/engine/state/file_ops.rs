@@ -27,6 +27,8 @@ use crate::trust::now_ms;
 
 /// Time the phone has to send the header after the handshake.
 const HEADER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+/// Maximum cadence for progress updates and deadline checks while transfers are unfinished.
+const FILES_TICK: std::time::Duration = std::time::Duration::from_millis(250);
 
 fn random_key() -> Result<Key16, CommandError> {
     use aws_lc_rs::rand::SecureRandom as _;
@@ -167,12 +169,12 @@ impl Shared {
             if next.revision <= current.revision {
                 return false;
             }
-            let changed = FilesSnapshot {
-                revision: current.revision,
-                ..next.clone()
-            } != *current;
+            current.revision = next.revision;
+            if *current == next {
+                return false;
+            }
             *current = next;
-            changed
+            true
         });
     }
 
@@ -337,8 +339,26 @@ impl Shared {
             .find_map(|d| d.feat.files.path(&key, index))
     }
 
+    /// Wake on a published offer and stop scheduling ticks after the last transfer finishes.
+    pub(in crate::engine) async fn maintain_files(&self) {
+        let mut files = self.files_tx.subscribe();
+        while files
+            .wait_for(|snapshot| {
+                snapshot
+                    .transfers
+                    .iter()
+                    .any(|transfer| !transfer.status.is_finished())
+            })
+            .await
+            .is_ok()
+        {
+            tokio::time::sleep(FILES_TICK).await;
+            self.files_tick();
+        }
+    }
+
     /// Deadlines and speed samples; publishes while anything is running.
-    pub(in crate::engine) fn files_tick(&self) {
+    fn files_tick(&self) {
         let now = now_ms();
         let changed = {
             let mut state = self.lock();

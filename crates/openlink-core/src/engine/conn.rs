@@ -25,8 +25,6 @@ const MAX_PAIRING: usize = 4;
 const MAX_FILE: usize = 8;
 /// Screen video connections; one stream exists at a time, the second slot covers a replacement.
 const MAX_SCREEN: usize = 2;
-/// Interval of file-transfer deadlines and progress publication (4 Hz keeps the UI cheap).
-const FILES_TICK: Duration = Duration::from_millis(250);
 /// How often LAN addresses are re-read for the UI and QR codes.
 const ADDRESS_REFRESH: Duration = Duration::from_secs(30);
 /// Interval of feature timeouts and expiry.
@@ -122,14 +120,14 @@ pub(super) fn start(
         // second under the state lock; nothing is sent unless something is due.
         let mut features = tokio::time::interval(FEATURE_TICK);
         features.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        let mut files = tokio::time::interval(FILES_TICK);
-        files.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let files = shared.maintain_files();
+        tokio::pin!(files);
         loop {
             tokio::select! {
                 () = shared.cancel.cancelled() => break,
                 _ = refresh.tick() => shared.refresh_addresses(),
                 _ = features.tick() => shared.feature_tick(),
-                _ = files.tick() => shared.files_tick(),
+                () = &mut files => break,
                 accepted = listener.accept() => match accepted {
                     Ok((tcp, peer)) => {
                         let Some(total) = Slot::try_take(&counters.total, MAX_TOTAL) else {

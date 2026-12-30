@@ -8,6 +8,7 @@ import android.os.PersistableBundle
 import io.github.hellcatxyz.openlink.core.features.ClipTextException
 import io.github.hellcatxyz.openlink.core.features.ClipboardLedger
 import io.github.hellcatxyz.openlink.core.features.OutgoingClip
+import io.github.hellcatxyz.openlink.core.features.OutgoingState
 import io.github.hellcatxyz.openlink.core.features.PhoneEffective
 import io.github.hellcatxyz.openlink.core.protocol.ClipOrigin
 import io.github.hellcatxyz.openlink.core.protocol.ClipReason
@@ -24,6 +25,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -84,6 +86,7 @@ class ClipboardShare(private val context: Context, private val trust: TrustRepos
     init {
         scope.launch {
             while (isActive) {
+                _sent.first { transfers -> transfers.any { it.state == OutgoingState.SENDING } }
                 delay(1_000)
                 synchronized(lock) { if (ledger.expire()) _sent.value = ledger.sent }
             }

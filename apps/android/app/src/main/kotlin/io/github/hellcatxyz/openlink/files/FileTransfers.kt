@@ -33,10 +33,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -119,8 +121,9 @@ class FileTransfers(private val context: Context) {
     private var ticker: Job? = null
 
     private fun publish() {
-        val list = synchronized(lock) { entries.values.map { it.ui }.reversed() }
-        _transfers.value = list
+        val list = synchronized(lock) {
+            entries.values.map { it.ui }.reversed().also { _transfers.value = it }
+        }
         notifier.update(list, pcName)
     }
 
@@ -138,7 +141,7 @@ class FileTransfers(private val context: Context) {
         connector = connect
         pcName = name
         ticker?.cancel()
-        ticker = scope.launch { tick() }
+        ticker = scope.launch { tick(active) }
     }
 
     /** The session ended: transfers cannot outlive it (no resumption); partial files are removed. */
@@ -475,13 +478,15 @@ class FileTransfers(private val context: Context) {
 
     // ----- Progress and deadlines -----
 
-    private suspend fun tick() {
-        while (scope.isActive) {
+    private suspend fun tick(active: ClientSession) {
+        while (currentCoroutineContext().isActive) {
+            _transfers.first { transfers -> transfers.any { !it.phase.finished } }
             delay(TICK_MS)
             val now = System.currentTimeMillis()
             val expired = mutableListOf<Pair<String, Message>>()
             var changed = false
             synchronized(lock) {
+                if (session !== active) return
                 for (e in entries.values) {
                     val ui = e.ui
                     val deadline = ui.deadlineMs
@@ -511,7 +516,7 @@ class FileTransfers(private val context: Context) {
             }
             expired.forEach { (id, m) ->
                 notifier.cancelOffer(id)
-                session?.send(m)
+                active.send(m)
             }
             if (changed) publish()
         }
