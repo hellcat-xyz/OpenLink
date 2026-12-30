@@ -13,32 +13,14 @@
   .\scripts\window-cycles.ps1 -Cycles 50 -Out target\window-cycles.csv
 #>
 param(
-    [int]$Cycles = 50,
+    [ValidateRange(1, 10000)][int]$Cycles = 30,
     [string]$Out = "target\window-cycles.csv",
     [int]$TimeoutSeconds = 20
 )
 
 $ErrorActionPreference = 'Stop'
-Add-Type -Namespace OpenLinkTest -Name Win -MemberDefinition @'
-[DllImport("user32.dll")] public static extern bool PostMessage(System.IntPtr hWnd, uint msg, System.IntPtr w, System.IntPtr l);
-[DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr hWnd);
-public delegate bool EnumProc(System.IntPtr h, System.IntPtr l);
-[DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, System.IntPtr l);
-[DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint pid);
-[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(System.IntPtr h, System.Text.StringBuilder s, int n);
-// The main window: a top-level window of `pid` titled "OpenLink" (Tao's helper windows have no title).
-public static System.IntPtr FindMain(uint pid) {
-    System.IntPtr found = System.IntPtr.Zero;
-    EnumWindows((h, l) => {
-        uint owner; GetWindowThreadProcessId(h, out owner);
-        if (owner != pid) return true;
-        var sb = new System.Text.StringBuilder(64); GetWindowText(h, sb, 64);
-        if (sb.ToString() == "OpenLink") { found = h; return false; }
-        return true;
-    }, System.IntPtr.Zero);
-    return found;
-}
-'@
+. "$PSScriptRoot/desktop-window.ps1"
+. "$PSScriptRoot/process-tree.ps1"
 
 $proc = @(Get-Process openlink -ErrorAction Stop)
 if ($proc.Count -ne 1) { throw "Expected one openlink.exe, found $($proc.Count)." }
@@ -46,7 +28,10 @@ $id = $proc[0].Id
 $exe = $proc[0].Path
 
 function Children {
-    @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $id" | Where-Object Name -eq 'msedgewebview2.exe').Count
+    # The browser is a direct child. Use the periodic sampler alongside this script to
+    # check all descendants, including renderers that briefly outlive the browser.
+    $parents = [OpenLinkTest.ProcessTree]::Parents()
+    @(Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Where-Object { $parents[$_.Id] -eq $id }).Count
 }
 function MainWindow {
     [OpenLinkTest.Win]::FindMain([uint32]$id)
@@ -73,22 +58,33 @@ function Sample([int]$cycle, [double]$openMs, [double]$closeMs) {
     }
 }
 
+function Close-MainWindow {
+    $handle = MainWindow
+    if ($handle -ne [IntPtr]::Zero -and
+        -not [OpenLinkTest.Win]::PostMessage($handle, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)) {
+        throw 'Could not close the window.'
+    }
+    if (-not (WaitFor { (Children) -eq 0 -and (MainWindow) -eq [IntPtr]::Zero })) {
+        throw 'The window or WebView2 did not close. Check that release in the tray is enabled.'
+    }
+}
+
+Close-MainWindow
 $rows = New-Object System.Collections.Generic.List[object]
 for ($i = 1; $i -le $Cycles; $i++) {
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    if ((MainWindow) -eq [IntPtr]::Zero) {
-        Start-Process -FilePath $exe | Out-Null
-        if (-not (WaitFor { $h = MainWindow; $h -ne [IntPtr]::Zero -and [OpenLinkTest.Win]::IsWindowVisible($h) })) { throw "cycle ${i}: window did not open" }
+    Start-Process -FilePath $exe | Out-Null
+    if (-not (WaitFor { [OpenLinkTest.Win]::IsWindowVisible((MainWindow)) })) {
+        throw "Cycle ${i}: window did not open."
     }
     $openMs = $sw.ElapsedMilliseconds
     Start-Sleep -Milliseconds 500
     $sw.Restart()
-    [void][OpenLinkTest.Win]::PostMessage((MainWindow), 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
-    if (-not (WaitFor { (Children) -eq 0 -and (MainWindow) -eq [IntPtr]::Zero })) { throw "cycle ${i}: window or WebView2 did not close" }
+    Close-MainWindow
     $closeMs = $sw.ElapsedMilliseconds
     Start-Sleep -Milliseconds 1000
     $rows.Add((Sample $i $openMs $closeMs))
     Write-Host ("{0,3}: handles {1}, threads {2}, commit {3} MB, webview2 {4}, tcp {5}" -f $i, $rows[-1].Handles, $rows[-1].Threads, $rows[-1].CommitMB, $rows[-1].WebView2, $rows[-1].Established)
 }
-New-Item -ItemType Directory -Force -Path (Split-Path $Out) | Out-Null
+New-Item -ItemType Directory -Force -Path (Split-Path ([IO.Path]::GetFullPath($Out))) | Out-Null
 $rows | Export-Csv -NoTypeInformation -Path $Out

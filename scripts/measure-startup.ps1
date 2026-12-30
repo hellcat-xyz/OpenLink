@@ -1,25 +1,32 @@
 <#
 .SYNOPSIS
-  Starts an OpenLink build and reports the time until its main window is visible.
+  Starts a production OpenLink build and times the appearance of its visible main window.
 
 .DESCRIPTION
-  Polls every 10 ms for the visible window titled "OpenLink". From M5 the window is shown only after the
-  web content has rendered, so the figure includes the first paint; older builds showed an empty
-  window first. Run twice in a row for a warm start. The started instance keeps running.
-
-.EXAMPLE
-  .\scripts\measure-startup.ps1 -Exe .\target\release\openlink.exe
+  Run with OpenLink stopped. Record cold and warm runs separately. This tests window
+  visibility, which includes the normal frontend ready handshake or its native fallback.
+  Leaves the started instance running for further profiling. A timeout is an error.
 #>
-param([Parameter(Mandatory)][string]$Exe)
-
+param(
+    [Parameter(Mandatory)][string]$Exe,
+    [ValidateRange(1, 120)][int]$TimeoutSeconds = 15,
+    [string]$Scenario = 'warm',
+    [string]$Out
+)
 $ErrorActionPreference = 'Stop'
-$watch = [System.Diagnostics.Stopwatch]::StartNew()
-$p = Start-Process -FilePath $Exe -PassThru
-while ($watch.ElapsedMilliseconds -lt 15000) {
-    $p.Refresh()
-    if ($p.HasExited) { Write-Error "Process exited with $($p.ExitCode) (another instance running?)" }
-    # The single-instance plugin owns a hidden helper window; wait for the titled main window.
-    if ($p.MainWindowTitle -eq 'OpenLink') { break }
+. "$PSScriptRoot/desktop-window.ps1"
+if (Get-Process openlink -ErrorAction SilentlyContinue) { throw 'Quit the running OpenLink instance first.' }
+$path = (Resolve-Path -LiteralPath $Exe).Path
+$watch = [Diagnostics.Stopwatch]::StartNew()
+$p = Start-Process -FilePath $path -PassThru
+while ($watch.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
+    if ($p.HasExited) { throw "OpenLink exited with code $($p.ExitCode) before displaying its window." }
+    if ([OpenLinkTest.Win]::IsWindowVisible([OpenLinkTest.Win]::FindMain([uint32]$p.Id))) {
+        $row = [pscustomobject]@{ Scenario = $Scenario; CapturedUtc = [datetime]::UtcNow.ToString('o')
+            ProcessId = $p.Id; VisibleMs = $watch.ElapsedMilliseconds }
+        if ($Out) { $row | Export-Csv -LiteralPath $Out -Append -NoTypeInformation }
+        return $row
+    }
     Start-Sleep -Milliseconds 10
 }
-"pid {0}  window visible after {1} ms" -f $p.Id, $watch.ElapsedMilliseconds
+throw "OpenLink PID $($p.Id) did not display its main window within $TimeoutSeconds seconds."
