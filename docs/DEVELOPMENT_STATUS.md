@@ -7,6 +7,14 @@ Single source of truth for progress, risks, open questions and recorded results.
 - v0.4.0-alpha.1 adds Webcam. Android version code is 4. See the [release notes](release-notes/v0.4.0-alpha.1.md).
 - Physical screen-mirroring checks are tracked in the [verification report](SCREEN_MIRRORING_VERIFICATION.md) and [acceptance checklist](SCREEN_MIRRORING_ACCEPTANCE.md).
 
+## Performance engineering, 2026-12-30
+
+- Added local Windows process-tree and Android PSS sampling, startup timing and repeated window lifecycle checks. See [performance methodology and results](PERFORMANCE.md).
+- Desktop file-transfer maintenance and Android file and clipboard maintenance wait for pending work. Screen and its shared video module load on demand. Gallery thumbnail requests detach abort listeners when they settle.
+- Both Windows release builds held one OpenLink connection through 30 window cycles and returned to a single process in the tray. Median candidate tray footprint was 5.727 MiB private working set and 7.613 MiB private commit. Handle count increased during cycling on both builds.
+- Rust workspace checks, production desktop build and IPC checks, release-WebView Playwright navigation, Android release lint and Kotlin interoperability passed. API 37 instrumentation passed nine of ten tests. The Gallery initial revision assertion disagrees with the implementation in both the release tag and candidate. Physical Android power and sustained webcam performance remain open.
+- The API 37 emulator paired and reconnected through the release desktop builds. Both rendered an approved screen mirror and released the projection and foreground capture service on stop. Resource and frame-rate observations from the short synthetic comparison are recorded in the performance report.
+
 ## v0.4.0-alpha.1 verification, 2026-12-29
 
 - Rust workspace formatting, Clippy with warnings denied and the workspace test suite passed. The webcam integration test now waits for both endpoints to finish the hello exchange and the peer's webcam grant before exercising 30 and 60 fps requests, adjustment rejection, fresh approval and revocation. The first run timed out before that test synchronization fix. Bindings regenerated without a diff. The throughput benchmark and physical Windows clipboard test were ignored as configured.

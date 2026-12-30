@@ -79,7 +79,7 @@ This keeps unknown-type handling explicit and keeps a malformed body from being 
 ## 5. Desktop application: `apps/desktop`
 
 - **Tauri 2** shell with a React + TypeScript + Vite frontend rendered by WebView2.
-- The engine runs in the Tauri process. Closing the window hides it to the tray; the engine keeps running. "Quit" in the tray stops the engine gracefully. No Windows service: a per-user process needs no elevation, can show UI, and is simpler to install and debug.
+- The engine runs in the Tauri process. Closing to the tray destroys the window and WebView2 by default. With memory saver disabled, closing hides the window. The engine keeps running in either mode. "Quit" in the tray stops the engine gracefully. No Windows service: a per-user process needs no elevation, can show UI, and is simpler to install and debug.
 - `src-tauri` contains only glue: Tauri commands that call the engine, an event bridge from engine events to Tauri events, tray, window management, OS integration (network-profile detection, toasts, autostart). It contains no protocol logic.
 - IPC types are generated for TypeScript from Rust types (`tauri-specta`, confirmed in M3), so the UI never hand-writes wire shapes.
 - Tauri capabilities restrict the frontend to the specific commands it uses. The frontend has no filesystem, shell or HTTP plugin access beyond what a feature needs.
