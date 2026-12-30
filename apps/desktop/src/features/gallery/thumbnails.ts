@@ -28,6 +28,7 @@ export class Thumbnails {
   }
 
   load(id: string, signal: AbortSignal): Promise<string | null> {
+    if (signal.aborted) return Promise.resolve(null);
     const cached = this.cache.get(id);
     if (cached) {
       this.cache.delete(id);
@@ -35,12 +36,19 @@ export class Thumbnails {
       return Promise.resolve(cached.url);
     }
     return new Promise((resolve) => {
-      const work = { id, signal, resolve };
-      signal.addEventListener("abort", () => {
+      const abort = () => {
         const index = this.queue.indexOf(work);
         if (index !== -1) this.queue.splice(index, 1);
-        resolve(null);
-      }, { once: true });
+        work.resolve(null);
+      };
+      const work: Work = {
+        id, signal,
+        resolve: (url) => {
+          signal.removeEventListener("abort", abort);
+          resolve(url);
+        },
+      };
+      signal.addEventListener("abort", abort, { once: true });
       if (this.queue.length >= 128) this.queue.shift()?.resolve(null);
       this.queue.push(work);
       this.drain();
