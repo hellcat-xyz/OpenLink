@@ -100,25 +100,26 @@ class GalleryCatalogTest {
                 if (permission in permissions) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED
         }
         val access = GalleryAccess(context)
-        access.refresh()
         assertEquals(0L, access.changes.value)
+        access.refresh()
+        assertEquals(1L, access.changes.value)
         permissions += android.Manifest.permission.READ_MEDIA_IMAGES
         permissions += android.Manifest.permission.READ_MEDIA_VIDEO
         access.refresh()
-        assertEquals(1L, access.changes.value)
+        assertEquals(2L, access.changes.value)
         access.refresh()
-        assertEquals(1L, access.changes.value)
+        assertEquals(2L, access.changes.value)
         permissions.clear()
         permissions += android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
         access.refresh()
         assertTrue(access.current().selected)
-        assertEquals(2L, access.changes.value)
-        access.refresh()
         assertEquals(3L, access.changes.value)
+        access.refresh()
+        assertEquals(4L, access.changes.value)
         permissions.clear()
         access.refresh()
         assertTrue(!access.current().available)
-        assertEquals(4L, access.changes.value)
+        assertEquals(5L, access.changes.value)
     }
 
     private fun list(view: GalleryWire.View, album: String? = null, search: String = "", offset: Int = 0) =
