@@ -163,7 +163,8 @@ internal class FeatureLink(
                     is Message.FileOffer, is Message.FileResponse, is Message.FileCancel -> files.onMessage(m)
                     is io.github.hellcatxyz.openlink.core.protocol.ScreenMessage -> screen.onMessage(m)
                     is io.github.hellcatxyz.openlink.core.protocol.WebcamMessage -> webcam.onMessage(m)
-                    is io.github.hellcatxyz.openlink.core.protocol.ExplorerMessage.Open -> explorer.start(this, m)
+                    is io.github.hellcatxyz.openlink.core.protocol.ExplorerMessage.Open ->
+                        if (Capabilities.EXPLORER in peerCapabilities) explorer.start(this, m)
                     is io.github.hellcatxyz.openlink.core.protocol.GalleryMessage.Open -> if (effective.gallery) gallery.start(this, m)
                     else -> Unit
                 }

@@ -154,6 +154,7 @@ class TrustRepository(context: Context) {
         require(next.folders.size <= 32 && next.folders.distinctBy { it.tree }.size == next.folders.size)
         require(next.folders.all { folder ->
             folder.label.isNotBlank() && folder.label.toByteArray().size <= 255 &&
+                folder.label.none { it.isISOControl() || it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069' } &&
                 folder.access.keys.all { id -> _pcs.value.any { it.id == id } }
         })
         try {

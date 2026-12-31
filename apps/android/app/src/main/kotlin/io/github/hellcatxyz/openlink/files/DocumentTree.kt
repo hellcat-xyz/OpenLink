@@ -52,11 +52,30 @@ internal class DocumentTree(
 
     private val handles = LinkedHashMap<String, Node>()
     private val reverse = HashMap<Node, String>()
-    private var listing: Pair<String, List<Node>>? = null
+    private data class Listing(val id: String, val rows: List<Node>, val next: Int)
+    private var listing: Listing? = null
     private fun token() = key16(ByteArray(16).also(random::nextBytes))
     private fun remember(node: Node): String = reverse.getOrPut(node) {
         if (handles.size >= 16384) throw FolderError(7)
         token().also { handles[it] = node }
+    }
+
+    /** IDs can be path-based and later reused. Retire the old subtree on every local mutation. */
+    private fun retire(n: Node) {
+        val removed = mutableSetOf(n.item.doc)
+        if (n.item.folder) {
+            val children = handles.values.filter { it.share == n.share }.groupBy { it.parent }
+            val pending = ArrayDeque<String>()
+            pending.add(n.item.doc)
+            while (pending.isNotEmpty()) {
+                for (child in children[pending.removeFirst()].orEmpty()) {
+                    if (removed.add(child.item.doc)) pending.add(child.item.doc)
+                }
+            }
+        }
+        handles.entries.removeAll { (_, node) ->
+            (node.share == n.share && node.item.doc in removed).also { if (it) reverse.remove(node) }
+        }
     }
 
     private fun authorize(share: FolderShare, write: Boolean = false) {
@@ -153,12 +172,12 @@ internal class DocumentTree(
             listing = null
             val rows = ArrayList<Node>()
             children(n) { rows.add(Node(n.share, n.item.doc, it)); false }
-            listing = id to rows
+            listing = Listing(id, rows, 0)
         }
-        val rows = listing?.takeIf { it.first == id }?.second ?: throw FolderError(2)
+        val rows = listing?.takeIf { it.id == id && it.next == offset }?.rows ?: throw FolderError(2)
         require(offset <= rows.size)
         val end = minOf(offset + 96, rows.size)
-        if (end == rows.size) listing = null
+        listing = if (end == rows.size) null else Listing(id, rows, end)
         return page(rows.subList(offset, end), end.takeIf { it < rows.size })
     }
 
@@ -205,13 +224,16 @@ internal class DocumentTree(
             "delete" -> {
                 authorize(n.share, true)
                 if (!DC.deleteDocument(resolver, n.uri)) throw FolderError(2)
+                retire(n)
                 page(emptyList())
             }
             "rename" -> {
                 val name = requireNotNull(r.name)
                 checkName(parent, name, r.keep)
                 resolve(id, true)
-                updated(parent, DC.renameDocument(resolver, n.uri, name))
+                val result = DC.renameDocument(resolver, n.uri, name) ?: throw FolderError(2)
+                retire(n)
+                updated(parent, result)
             }
             "move", "copy" -> {
                 val target = destination(requireNotNull(r.to))
@@ -234,7 +256,9 @@ internal class DocumentTree(
                     checkName(target, n.item.name, false)
                     resolve(id, true)
                     authorize(target.share, true)
-                    updated(target, DC.moveDocument(resolver, n.uri, parent.uri, target.uri))
+                    val result = DC.moveDocument(resolver, n.uri, parent.uri, target.uri) ?: throw FolderError(2)
+                    retire(n)
+                    updated(target, result)
                 }
             }
             else -> throw FolderError(4)
@@ -306,7 +330,7 @@ internal class DocumentTree(
             try {
                 val volume = android.system.Os.fstatvfs(fd.fileDescriptor)
                 val block = volume.f_frsize.coerceAtLeast(1L)
-                if ((size + block - 1) / block > volume.f_bavail) throw FolderError(8)
+                if (size > 0 && 1 + (size - 1) / block > volume.f_bavail) throw FolderError(8)
             } catch (e: Exception) {
                 fd.close()
                 throw e
