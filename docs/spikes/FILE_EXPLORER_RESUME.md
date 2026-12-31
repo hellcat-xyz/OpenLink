@@ -51,3 +51,14 @@ from apps/desktop. Rebuild Android with :core:test :app:assembleDebug :app:assem
 Run SharedFoldersTest with -e e2e explorer after picking OpenLinkSynthetic on the disposable
 emulator. Run ignored explorer_device with OPENLINK_TEST_ADB set. No resume, overwrite,
 cross-share moves or outbound drag. Large transfer and resource results pending.
+
+## F6 to F9
+
+cee5154 integrates the pinned binary transport, file pipelines and isolated PDF renderer.
+Rust core + desktop 198 passed, 2 ignored including the real clipboard and throughput
+benchmark. Generated 69 commands. Production build and the Edge interaction test passed
+with 1,201 synthetic rows at 1060x700 dark and 800x560 light. PNGs in target/explorer-ui.
+The first Edge test lacked listener and clipboard mock state. Fixed test data.
+Repeat after the transfer-summary change. Side-by-side grad-explorer3.log succeeded,
+including the Settings entry needed for revoking shares after unpairing. OpenLinkSynthetic
+is the only permitted emulator fixture. The physical A26 was absent.

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-explorer-transfer"
+description = "Enables the explorer_transfer command without any pre-configured scope."
+commands.allow = ["explorer_transfer"]
+
+[[permission]]
+identifier = "deny-explorer-transfer"
+description = "Denies the explorer_transfer command without any pre-configured scope."
+commands.deny = ["explorer_transfer"]

@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { lazy, Suspense, memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { IconSvgElement } from "@hugeicons/react";
 import {
   ArrowDown02Icon,
@@ -40,6 +40,7 @@ import { openPairing, useEngine, type DeviceView } from "../../lib/engine";
 import { deviceFeatures, setPermissions, useFeatures } from "../../lib/features";
 import { files, formatBytes, formatEta, isActive, transferStatus, useFiles, type Transfer } from "../../lib/files";
 import { DeviceSwitcher, deviceLabel, useSelectedDevice } from "../shared/DeviceSwitcher";
+import { FolderActivity } from "./FolderProgress";
 import "./files.css";
 
 const TYPE_ICONS: [RegExp, IconSvgElement][] = [
@@ -58,7 +59,7 @@ function shortPath(path: string) {
 }
 
 /** An icon chosen from the file name only; contents are never inspected. */
-function fileTypeIcon(name: string): IconSvgElement {
+export function fileTypeIcon(name: string): IconSvgElement {
   return TYPE_ICONS.find(([pattern]) => pattern.test(name))?.[1] ?? File01Icon;
 }
 
@@ -227,7 +228,11 @@ function DropDialog({ devices, selected }: { devices: DeviceView[]; selected: De
   );
 }
 
+const Explorer = lazy(() => import("./Explorer"));
+
 export function FilesPage() {
+  const [tab, setTab] = useState<"browse" | "transfers">("transfers");
+  const browse = tab === "browse";
   const device = useSelectedDevice();
   const devices = useEngine((s) => s.view?.devices ?? []);
   const f = useFeatures((s) => deviceFeatures(s.view, device?.id));
@@ -254,7 +259,7 @@ export function FilesPage() {
 
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "o") {
+      if (!browse && event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "o") {
         event.preventDefault();
         pick();
       }
@@ -275,11 +280,13 @@ export function FilesPage() {
   const header = (
     <PageHeader
       title="Files"
-      subtitle={view?.download_dir ? <span title={view.download_dir}>Saving to {shortPath(view.download_dir)}</span> : undefined}
+      subtitle={!browse && view?.download_dir ? <span title={view.download_dir}>Saving to {shortPath(view.download_dir)}</span> : undefined}
       actions={
         <>
+          {device && <SegmentedControl label="Files view" value={tab} onValueChange={setTab}
+            options={[{ value: "browse", label: "Browse" }, { value: "transfers", label: waiting.length ? "Transfers (" + waiting.length + ")" : "Transfers" }]} />}
           {device ? <DeviceSwitcher device={device} /> : null}
-          <Button size="sm" icon={Folder01Icon} onClick={() => void run(() => commands.openDownloadFolder(), "Folder not opened")}>
+          {!browse && <><Button size="sm" icon={Folder01Icon} onClick={() => void run(() => commands.openDownloadFolder(), "Folder not opened")}>
             Open folder
           </Button>
           {device ? (
@@ -287,6 +294,7 @@ export function FilesPage() {
               Send files
             </Button>
           ) : null}
+          </>}
           <IconButton icon={Settings02Icon} label="File settings" size="sm" onClick={() => navigate("settings", "files")} />
         </>
       }
@@ -313,11 +321,20 @@ export function FilesPage() {
     );
   }
 
+  if (browse) {
+    return <>{header}<Suspense fallback={<div className="page-center" role="status">Opening folders...</div>}>
+      <Explorer key={device.id + "/" + f?.explorer_epoch} device={device.id} connected={device.connection === "connected" && !!f?.connected}
+        supported={!!f?.supports_explorer} />
+    </Suspense></>;
+  }
+
+  const activity = <FolderActivity device={device.id} />;
   const p = device.permissions;
   if (!p.files_send && !p.files_receive && transfers.length === 0) {
     return (
       <>
         {header}
+        {activity}
         <div className="page-center">
           <EmptyState
             icon={Folder01Icon}
@@ -373,6 +390,7 @@ export function FilesPage() {
   return (
     <>
       {header}
+      {activity}
       <div className="files-page">
         {banner}
         <button

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-explorer-progress"
+description = "Enables the explorer_progress command without any pre-configured scope."
+commands.allow = ["explorer_progress"]
+
+[[permission]]
+identifier = "deny-explorer-progress"
+description = "Denies the explorer_progress command without any pre-configured scope."
+commands.deny = ["explorer_progress"]

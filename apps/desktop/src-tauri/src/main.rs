@@ -7,6 +7,7 @@ mod backend;
 mod camera_host;
 mod clipboard_win;
 mod commands;
+mod explorer;
 mod feature_bridge;
 mod feature_commands;
 mod features_view;
@@ -82,6 +83,13 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             screen::stop_webcam,
             screen::request_webcam_keyframe,
             screen::adjust_webcam,
+            explorer::explorer_start,
+            explorer::explorer_stop,
+            explorer::explorer_page,
+            explorer::explorer_preview,
+            explorer::explorer_transfer,
+            explorer::explorer_progress,
+            explorer::explorer_cancel,
             gallery::gallery_start,
             gallery::gallery_stop,
             gallery::gallery_list,
@@ -209,6 +217,7 @@ fn main() {
             app.manage(files::DropStore::default());
             app.manage(screen::ScreenState::default());
             app.manage(screen::WebcamState::default());
+            app.manage(explorer::ExplorerState::default());
             app.manage(gallery::GalleryState::default());
             let handle = app.handle().clone();
             tray::create(&handle)?;
@@ -227,6 +236,7 @@ fn main() {
             WindowEvent::Destroyed => {
                 screen::viewer_gone(window.app_handle());
                 screen::webcam_viewer_gone(window.app_handle());
+                explorer::viewer_gone(window.app_handle());
                 gallery::viewer_gone(window.app_handle());
                 window::on_destroyed(window.app_handle());
             }
@@ -247,6 +257,7 @@ fn main() {
                     api.prevent_close();
                     screen::viewer_gone(app);
                     screen::webcam_viewer_gone(app);
+                    explorer::viewer_gone(app);
                     gallery::viewer_gone(app);
                     let _ = window.hide();
                 }

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-explorer-stop"
+description = "Enables the explorer_stop command without any pre-configured scope."
+commands.allow = ["explorer_stop"]
+
+[[permission]]
+identifier = "deny-explorer-stop"
+description = "Denies the explorer_stop command without any pre-configured scope."
+commands.deny = ["explorer_stop"]

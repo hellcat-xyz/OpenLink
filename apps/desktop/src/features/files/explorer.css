@@ -1,0 +1,65 @@
+.explorer, .ex-body, .ex-table {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.explorer { padding: 10px var(--space-6) 12px; font-size: var(--text-md); container-type: inline-size; }
+.ex-bar, .ex-bar label, .ex-crumbs, .ex-crumbs button { display: flex; align-items: center; gap: 5px; }
+.ex-bar { min-height: 38px; flex-wrap: wrap; color: var(--text-secondary); }
+.ex-crumbs { flex: 1; min-width: 100px; overflow: auto; scrollbar-width: thin; }
+.ex-crumbs button { flex-shrink: 0; border: 0; background: none; color: var(--text-secondary); font: inherit; padding: 4px; cursor: pointer; }
+.ex-crumbs button:hover { color: var(--text-primary); background: var(--bg-hover); border-radius: 5px; }
+.ex-crumbs button:last-child { color: var(--text-primary); font-weight: 550; }
+.ex-search, .ex-bar select, .ex-question input, .ex-question select {
+  height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border);
+  color: var(--text-primary); background: var(--bg-elevated); font: inherit;
+}
+.ex-search:focus-within { outline: 1px solid var(--accent); }
+.ex-search input { width: 142px; border: 0; background: transparent; color: inherit; font: inherit; }
+.ex-search input:focus-visible { outline: none; }
+.ex-tools { padding: 4px 0 10px; gap: 8px; font-size: var(--text-sm); }
+.ex-bar input[type=checkbox], .ex-progress progress { accent-color: var(--accent); }
+.ex-spacer { flex: 1; }
+.ex-main { display: flex; flex: 1; min-height: 0; border-block: 1px solid var(--border); position: relative; }
+.ex-scroll { overflow: auto; flex: 1; min-height: 0; padding: 3px 0; scrollbar-gutter: stable; }
+.ex-scroll:focus-visible { outline-offset: -1px; }
+.ex-scroll:focus-visible .ex-active { box-shadow: inset 0 0 0 1px var(--accent); }
+.ex-line {
+  display: grid; align-items: center; grid-template-columns: minmax(0,1fr) 15% 26% 14%;
+  padding: 0 10px; gap: 8px; text-align: left; font-variant-numeric: tabular-nums;
+}
+.ex-line span, .ex-line bdi, .ex-tile bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ex-line span:last-child { text-align: right; }
+.ex-head { height: 31px; border-bottom: 1px solid var(--border); padding-right: 24px; }
+.ex-scroll button[role=option] {
+  position: absolute; font: inherit; background: none; border: 0; color: var(--text-primary); border-radius: 6px; cursor: default;
+}
+.ex-scroll button:hover { background: var(--bg-hover); }
+.ex-scroll button[aria-selected=true] { background: color-mix(in srgb, var(--accent) 14%, var(--bg-hover)); }
+.ex-line span:first-child, .ex-tile span { display: flex; align-items: center; gap: 10px; }
+.ex-line svg, .ex-tile svg { flex: none; color: var(--text-secondary); }
+.ex-line .ex-folder, .ex-tile .ex-folder { color: var(--accent); }
+.ex-tile span { flex-direction: column; }
+.ex-tile bdi { max-width: 95%; }
+.ex-line span:not(:first-child), .ex-head, .ex-foot, .ex-progress, .ex-inspector dt { color: var(--text-secondary); font-size: var(--text-sm); }
+.ex-foot { margin-top: 5px; }
+.ex-inspector { width: min(36%, 320px); border-left: 1px solid var(--border); padding: 12px; overflow: auto; overflow-wrap: anywhere; }
+.ex-inspector strong { max-width: 78%; color: var(--text-primary); }
+.ex-inspector :is(img,video,audio) { width: 100%; max-height: 220px; object-fit: contain; }
+.ex-inspector pre { white-space: pre-wrap; max-height: 260px; overflow: auto; user-select: text; font-size: var(--text-sm); }
+.ex-inspector dd { margin: 3px 0 12px; user-select: text; }
+.ex-question { display: grid; gap: 12px; overflow-wrap: anywhere; }
+.ex-question input { width: 100%; }
+.ex-question select { margin: 0 6px; }
+.ex-table { container-type: inline-size; }
+@container (max-width: 580px) {
+  .ex-line { grid-template-columns: minmax(0,1fr) 24% 20%; }
+  .ex-line span:nth-child(3) { display: none; }
+  .ex-inspector { width: min(300px, 88%); position: absolute; inset: 0 0 0 auto; background: var(--bg-elevated); }
+}
+@container (max-width: 390px) {
+  .ex-line { grid-template-columns: minmax(0,1fr) 26%; }
+  .ex-line span:nth-child(2) { display: none; }
+}

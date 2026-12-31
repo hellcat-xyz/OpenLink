@@ -64,6 +64,13 @@ export const commands = {
 	requestWebcamKeyframe: (viewer: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("request_webcam_keyframe", { viewer }, options),
 	/** Adjust the current camera. A stale viewer cannot affect a new session. */
 	adjustWebcam: (viewer: number, control: number, value: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("adjust_webcam", { viewer, control, value }, options),
+	explorerStart: (device: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("explorer_start", { device }, options),
+	explorerStop: (viewer: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("explorer_stop", { viewer }, options),
+	explorerPage: (viewer: number, operation: Operation, options?: InvokeOptions) => __TAURI_INVOKE<DocumentPage_Serialize>("explorer_page", { viewer, operation }, options),
+	explorerPreview: (viewer: number, id: string, kind: string, options?: InvokeOptions) => __TAURI_INVOKE<Preview>("explorer_preview", { viewer, id, kind }, options),
+	explorerTransfer: (viewer: number, selection: Selection, keep: boolean, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("explorer_transfer", { viewer, selection, keep }, options),
+	explorerProgress: (options?: InvokeOptions) => __TAURI_INVOKE<FolderProgress_Serialize | null>("explorer_progress", undefined, options),
+	explorerCancel: (viewer: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("explorer_cancel", { viewer }, options),
 	galleryStart: (device: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("gallery_start", { device }, options),
 	galleryStop: (viewer: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("gallery_stop", { viewer }, options),
 	galleryList: (viewer: number, query: Query_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<GalleryPage_Serialize>("gallery_list", { viewer, query }, options),
@@ -320,6 +327,8 @@ export type DeviceFeaturesView_Deserialize = {
 	supports_webcam: boolean,
 	/**  The phone supports browsing its gallery. */
 	supports_gallery: boolean,
+	supports_explorer: boolean,
+	explorer_epoch: number,
 	/**  Changes when the authorized gallery catalog changes. */
 	gallery_revision: number,
 	/**  Changes when all previously visible gallery media must be discarded. */
@@ -366,6 +375,8 @@ export type DeviceFeaturesView_Serialize = {
 	supports_webcam: boolean,
 	/**  The phone supports browsing its gallery. */
 	supports_gallery: boolean,
+	supports_explorer: boolean,
+	explorer_epoch: number,
 	/**  Changes when the authorized gallery catalog changes. */
 	gallery_revision: number,
 	/**  Changes when all previously visible gallery media must be discarded. */
@@ -513,6 +524,40 @@ export type DismissView =
 { state: "failed"; 
 /**  `not_found`, `not_dismissible`, `not_permitted`, `failed`. */
 reason: string };
+
+export type Document = Document_Serialize | Document_Deserialize;
+
+export type DocumentPage = DocumentPage_Serialize | DocumentPage_Deserialize;
+
+export type DocumentPage_Deserialize = {
+	items: Document_Deserialize[],
+	next?: number | null,
+};
+
+export type DocumentPage_Serialize = {
+	items: Document_Serialize[],
+	next: number | null,
+};
+
+export type Document_Deserialize = {
+	id: string,
+	name: string,
+	mime: string,
+	folder: boolean,
+	size?: number | null,
+	modified?: number | null,
+	actions: string[],
+};
+
+export type Document_Serialize = {
+	id: string,
+	name: string,
+	mime: string,
+	folder: boolean,
+	size: number | null,
+	modified: number | null,
+	actions: string[],
+};
 
 /**  Files dropped on the window, waiting for the user to pick a device. */
 export type DroppedFiles = {
@@ -693,6 +738,30 @@ export type FilesView_Serialize = {
 	transfers: TransferItemView_Serialize[],
 	/**  Folder for received files, for display. */
 	download_dir: string | null,
+};
+
+export type FolderProgress = FolderProgress_Serialize | FolderProgress_Deserialize;
+
+export type FolderProgress_Deserialize = {
+	viewer: number,
+	device: string,
+	bytes: number,
+	total: number,
+	speed: number,
+	completed: number,
+	skipped: number,
+	result?: string | null,
+};
+
+export type FolderProgress_Serialize = {
+	viewer: number,
+	device: string,
+	bytes: number,
+	total: number,
+	speed: number,
+	completed: number,
+	skipped: number,
+	result: string | null,
 };
 
 export type GalleryBytes = unknown;
@@ -961,6 +1030,8 @@ export type NotificationView_Serialize = {
 	reply_state: ReplyView,
 };
 
+export type Operation = { op: "roots" } | { op: "list"; id: string; offset: number } | { op: "stat"; id: string } | { op: "mkdir"; id: string; name: string; keep: boolean } | { op: "rename"; id: string; name: string; keep: boolean } | { op: "copy"; id: string; to: string; keep: boolean } | { op: "move"; id: string; to: string } | { op: "delete"; id: string };
+
 /**  Pairing window state. */
 export type PairingView = PairingView_Serialize | PairingView_Deserialize;
 
@@ -1167,6 +1238,8 @@ export type PermissionsView_Serialize = {
 	/**  Webcam access. */
 	webcam: boolean,
 };
+
+export type Preview = unknown;
 
 /**  QR module matrix, row-major, `1` dark. */
 export type QrView = {
@@ -1376,6 +1449,8 @@ export type ScreenStateView_Serialize = {
 	 */
 	queue_delay_ms: number,
 };
+
+export type Selection = { kind: "download"; ids: string[] } | { kind: "files"; to: string } | { kind: "folder"; to: string } | { kind: "drop"; to: string; id: number };
 
 /**
  *  User preferences. Unknown fields in the file are ignored and missing ones take defaults, so

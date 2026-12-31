@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-explorer-page"
+description = "Enables the explorer_page command without any pre-configured scope."
+commands.allow = ["explorer_page"]
+
+[[permission]]
+identifier = "deny-explorer-page"
+description = "Denies the explorer_page command without any pre-configured scope."
+commands.deny = ["explorer_page"]

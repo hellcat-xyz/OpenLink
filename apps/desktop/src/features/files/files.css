@@ -291,3 +291,15 @@
   background: var(--accent);
   color: var(--text-on-accent);
 }
+.folder-progress {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px var(--space-6);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.folder-progress progress { accent-color: var(--accent); flex: 1; }
+.explorer .folder-progress { padding-inline: 0; }

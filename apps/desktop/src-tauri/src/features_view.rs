@@ -320,6 +320,8 @@ pub struct DeviceFeaturesView {
     pub supports_webcam: bool,
     /// The phone supports browsing its gallery.
     pub supports_gallery: bool,
+    pub supports_explorer: bool,
+    pub explorer_epoch: u32,
     /// Changes when the authorized gallery catalog changes.
     pub gallery_revision: u32,
     /// Changes when all previously visible gallery media must be discarded.
@@ -442,6 +444,8 @@ pub fn from_snapshot(s: &FeaturesSnapshot) -> FeaturesView {
                 supports_ring: d.support.ring,
                 supports_screen: d.support.screen,
                 supports_webcam: d.support.webcam,
+                supports_explorer: d.support.explorer,
+                explorer_epoch: d.explorer_epoch,
                 supports_gallery: d.support.gallery,
                 gallery_revision: d.gallery_revision,
                 gallery_epoch: d.gallery_epoch,

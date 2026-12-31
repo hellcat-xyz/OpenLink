@@ -118,6 +118,7 @@ pub struct DroppedFiles {
 pub struct DropStore {
     next: AtomicU32,
     current: Mutex<Option<(u32, Vec<PathBuf>)>>,
+    folders: Mutex<Option<(u32, Vec<PathBuf>)>>,
 }
 
 #[allow(clippy::cast_precision_loss)]
@@ -284,12 +285,17 @@ pub fn on_drag_drop(app: &AppHandle, event: &tauri::DragDropEvent) {
             };
             let mut files = Vec::new();
             let mut kept = Vec::new();
+            let mut folders = Vec::new();
             let mut skipped = 0u32;
             for path in paths
                 .iter()
                 .take(openlink_core::files::MAX_FILES_PER_TRANSFER)
             {
-                match std::fs::metadata(path) {
+                match std::fs::symlink_metadata(path) {
+                    Ok(meta) if meta.is_dir() => {
+                        folders.push(path.clone());
+                        skipped += 1;
+                    }
                     Ok(meta) if meta.is_file() => {
                         files.push(FileItemView {
                             name: path
@@ -311,11 +317,25 @@ pub fn on_drag_drop(app: &AppHandle, event: &tauri::DragDropEvent) {
             )
             .unwrap_or(u32::MAX);
             let id = store.next.fetch_add(1, Ordering::SeqCst) + 1;
+            *store.folders.lock().unwrap_or_else(PoisonError::into_inner) = Some((id, folders));
             *store.current.lock().unwrap_or_else(PoisonError::into_inner) = Some((id, kept));
             crate::commands::show_main_window(app);
             let _ = app.emit(DROP_EVENT, DroppedFiles { id, files, skipped });
         }
         _ => {}
+    }
+}
+
+impl DropStore {
+    pub(crate) fn take_for_explorer(&self, id: u32) -> Result<Vec<PathBuf>, String> {
+        let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut folders = self.folders.lock().unwrap_or_else(PoisonError::into_inner);
+        if current.as_ref().map(|x| x.0) != Some(id) || folders.as_ref().map(|x| x.0) != Some(id) {
+            return Err("Drop these items again.".into());
+        }
+        let mut paths = current.take().unwrap_or_default().1;
+        paths.extend(folders.take().unwrap_or_default().1);
+        Ok(paths)
     }
 }
 
