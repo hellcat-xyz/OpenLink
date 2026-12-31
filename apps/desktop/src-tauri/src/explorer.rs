@@ -42,6 +42,7 @@ struct Batch {
     device: String,
     progress: Arc<Progress>,
     bytes: AtomicU64,
+    acknowledged: AtomicU32,
     skipped: AtomicU32,
     since: Instant,
     cancel: std::sync::Weak<Explorer>,
@@ -308,7 +309,7 @@ pub fn explorer_progress(state: State<'_, ExplorerState>) -> Option<FolderProgre
         bytes,
         total: batch.bytes.load(Ordering::Relaxed) as f64,
         speed: bytes / batch.since.elapsed().as_secs_f64().max(0.1),
-        completed: batch.progress.files_done.load(Ordering::Relaxed) as u32,
+        completed: batch.acknowledged.load(Ordering::Relaxed),
         skipped: batch.skipped.load(Ordering::Relaxed),
         result,
     })
@@ -444,6 +445,7 @@ pub async fn explorer_transfer(
         progress: Arc::default(),
         bytes: AtomicU64::new(0),
         skipped: AtomicU32::new(0),
+        acknowledged: AtomicU32::new(0),
         since: Instant::now(),
         result: Mutex::new(None),
         cancel: Arc::downgrade(&lease),
@@ -595,10 +597,17 @@ async fn run(
                 };
                 match result {
                     Err(CommandError::Refused(s)) if !keep && s == "Name already exists" => {
+                        if meta.is_file() {
+                            batch.bytes.fetch_sub(meta.len(), Ordering::Relaxed);
+                        }
                         skip(batch)
                     }
                     Err(err) => return Err(message(err)),
-                    Ok(()) => {}
+                    Ok(()) => {
+                        if meta.is_file() {
+                            batch.acknowledged.fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
                 }
             }
             Work::Down(id, dir, depth) => {
@@ -648,6 +657,7 @@ async fn run(
                         .download(entry, dir, batch.progress.clone())
                         .await
                         .map_err(message)?;
+                    batch.acknowledged.fetch_add(1, Ordering::Relaxed);
                 }
             }
         }

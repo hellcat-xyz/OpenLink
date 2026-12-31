@@ -38,7 +38,16 @@ try {
         })), revision: 1 };
         if (cmd === "explorer_start") return ++current;
         if (cmd === "explorer_preview") return new TextEncoder().encode("<script>never executed</script>").buffer;
-        if (cmd === "explorer_progress") return window.progress ?? null;
+        if (cmd === "explorer_transfer") {
+          window.transfer = args;
+          window.progress = { device: "Pixel", viewer: args.viewer, bytes: 1024, total: 2048, completed: 0, skipped: 0, speed: 1024, result: null };
+          return true;
+        }
+        if (cmd === "explorer_cancel") {
+          if (args.viewer !== window.progress.viewer) throw Error("wrong lease");
+          window.progress.result = "Transfer stopped";
+        }
+        if (cmd === "explorer_progress") return structuredClone(window.progress ?? null);
         if (cmd === "explorer_page") {
           const q = args.operation;
           window.calls.push(q);
@@ -84,6 +93,23 @@ try {
   await page.getByRole("searchbox").fill("REPORT 1199");
   await page.getByText("1 item", { exact: true }).waitFor();
   await page.getByRole("searchbox").fill("");
+  await page.getByRole("searchbox").fill("response");
+  await page.getByLabel("Include subfolders").check();
+  await option("Old response").waitFor();
+  await page.getByRole("searchbox").fill("");
+  await page.getByText("1201 items", { exact: true }).waitFor();
+  await option("Report 1.txt").click();
+  await key("Control+c");
+  await key("Control+v");
+  await page.getByText("Copy selection", {exact:true}).waitFor();
+  await button("Cancel").click();
+  await button("Download").click();
+  await page.getByRole("dialog").getByRole("button", { name: /Choose/ }).click();
+  await page.getByRole("progressbar", {name:"Bytes transferred"}).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.transfer.selection), {kind:"download", ids:["f1"]});
+  await page.locator(".folder-progress").getByRole("button", {name:"Cancel"}).click();
+  await page.getByText("Transfer stopped", {exact:true}).waitFor();
+  await page.getByText("1201 items", {exact:true}).waitFor();
   await page.getByLabel("Sort by").selectOption("size");
   await button("Sort descending").click();
   await option("Report 1199.txt").waitFor();

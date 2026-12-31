@@ -117,8 +117,13 @@ pub struct DroppedFiles {
 #[derive(Default)]
 pub struct DropStore {
     next: AtomicU32,
-    current: Mutex<Option<(u32, Vec<PathBuf>)>>,
-    folders: Mutex<Option<(u32, Vec<PathBuf>)>>,
+    current: Mutex<Option<NativeDrop>>,
+}
+
+struct NativeDrop {
+    id: u32,
+    files: Vec<PathBuf>,
+    folders: Vec<PathBuf>,
 }
 
 #[allow(clippy::cast_precision_loss)]
@@ -317,8 +322,11 @@ pub fn on_drag_drop(app: &AppHandle, event: &tauri::DragDropEvent) {
             )
             .unwrap_or(u32::MAX);
             let id = store.next.fetch_add(1, Ordering::SeqCst) + 1;
-            *store.folders.lock().unwrap_or_else(PoisonError::into_inner) = Some((id, folders));
-            *store.current.lock().unwrap_or_else(PoisonError::into_inner) = Some((id, kept));
+            *store.current.lock().unwrap_or_else(PoisonError::into_inner) = Some(NativeDrop {
+                id,
+                files: kept,
+                folders,
+            });
             crate::commands::show_main_window(app);
             let _ = app.emit(DROP_EVENT, DroppedFiles { id, files, skipped });
         }
@@ -329,13 +337,11 @@ pub fn on_drag_drop(app: &AppHandle, event: &tauri::DragDropEvent) {
 impl DropStore {
     pub(crate) fn take_for_explorer(&self, id: u32) -> Result<Vec<PathBuf>, String> {
         let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut folders = self.folders.lock().unwrap_or_else(PoisonError::into_inner);
-        if current.as_ref().map(|x| x.0) != Some(id) || folders.as_ref().map(|x| x.0) != Some(id) {
-            return Err("Drop these items again.".into());
-        }
-        let mut paths = current.take().unwrap_or_default().1;
-        paths.extend(folders.take().unwrap_or_default().1);
-        Ok(paths)
+        let mut drop = current
+            .take_if(|d| d.id == id)
+            .ok_or("Drop these items again.")?;
+        drop.files.extend(drop.folders);
+        Ok(drop.files)
     }
 }
 
@@ -389,13 +395,10 @@ pub async fn send_dropped_files(
 ) -> Result<String, String> {
     let paths = {
         let mut current = store.current.lock().unwrap_or_else(PoisonError::into_inner);
-        match current.take() {
-            Some((drop_id, paths)) if drop_id == id => paths,
-            other => {
-                *current = other;
-                return Err("These files are no longer selected; drop them again.".into());
-            }
-        }
+        current
+            .take_if(|d| d.id == id)
+            .ok_or("Drop these files again.")?
+            .files
     };
     if paths.is_empty() {
         return Err("Only files can be sent; folders are skipped.".into());
@@ -409,7 +412,7 @@ pub async fn send_dropped_files(
 #[tauri::command]
 pub fn discard_dropped_files(store: State<'_, DropStore>, id: u32) {
     let mut current = store.current.lock().unwrap_or_else(PoisonError::into_inner);
-    if current.as_ref().is_some_and(|(d, _)| *d == id) {
+    if current.as_ref().is_some_and(|d| d.id == id) {
         *current = None;
     }
 }
