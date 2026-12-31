@@ -71,6 +71,7 @@ fun AppRoot(app: OpenLinkApplication, requestedRoute: MutableStateFlow<Route?> =
     val link by app.connections.link.collectAsStateWithLifecycle()
     val pairing by app.connections.pairing.collectAsStateWithLifecycle()
     val pcs by app.trust.pcs.collectAsStateWithLifecycle()
+    val sharing by app.trust.sharing.collectAsStateWithLifecycle()
     val navigator = rememberSaveable(
         saver = listSaver(save = { it.stack.map(Route::name) }, restore = { Navigator(it.map(Route::valueOf)) }),
     ) { Navigator(listOf(Route.HOME)) }
@@ -83,7 +84,7 @@ fun AppRoot(app: OpenLinkApplication, requestedRoute: MutableStateFlow<Route?> =
     val screenState by app.screen.state.collectAsStateWithLifecycle()
     LaunchedEffect(requested, onboarded) {
         val route = requested ?: return@LaunchedEffect
-        if (onboarded && pcs.isNotEmpty()) navigator.push(route)
+        if (onboarded && (pcs.isNotEmpty() || route == Route.FILES)) navigator.push(route)
         requestedRoute.value = null
     }
 
@@ -137,6 +138,7 @@ fun AppRoot(app: OpenLinkApplication, requestedRoute: MutableStateFlow<Route?> =
                         files = when {
                             transfers.any { it.phase == io.github.hellcatxyz.openlink.files.Phase.AWAITING_DECISION } -> "Files from the PC are waiting"
                             transfers.any { it.phase == io.github.hellcatxyz.openlink.files.Phase.RUNNING } -> "Transferring"
+                            sharing.enabled && sharing.folders.any { it.access.isNotEmpty() } -> "Folders shared"
                             effective.filesToPc || effective.filesFromPc -> "Ready"
                             pcs.firstOrNull()?.permissions?.let { it.filesSend || it.filesReceive } == true -> "On, not active right now"
                             else -> "Off"
@@ -204,6 +206,9 @@ fun AppRoot(app: OpenLinkApplication, requestedRoute: MutableStateFlow<Route?> =
                             }
                         }
                         Section(title = "This phone") {
+                            ListRow(title = "Shared folders", subtitle = "Manage access to local folders",
+                                icon = HugeIcons.Folder, onClick = { navigator.push(Route.FILES) })
+                            RowDivider()
                             ListRow(
                                 title = "Identity key",
                                 subtitle = app.identity?.security?.label ?: (app.identityError ?: "Unavailable"),

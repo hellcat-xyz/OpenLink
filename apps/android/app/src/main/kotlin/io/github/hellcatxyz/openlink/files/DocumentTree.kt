@@ -113,11 +113,12 @@ internal class DocumentTree(
 
     private fun actions(n: Node, write: Boolean): List<String> = buildList {
         val i = n.item
-        if (!i.folder && i.size != null) { add("download"); add("copy") }
+        if (!i.folder && i.size != null) add("download")
         if (i.has(Doc.FLAG_SUPPORTS_THUMBNAIL)) add("thumbnail")
         if (write) {
             if (i.folder && i.has(Doc.FLAG_DIR_SUPPORTS_CREATE)) add("create")
             if (n.parent != null) {
+                if (!i.folder && i.size != null) add("copy")
                 if (i.has(Doc.FLAG_SUPPORTS_RENAME)) add("rename")
                 if (i.has(Doc.FLAG_SUPPORTS_MOVE)) add("move")
                 if (i.has(Doc.FLAG_SUPPORTS_DELETE)) add("delete")
@@ -196,7 +197,7 @@ internal class DocumentTree(
             authorize(parent.share, true)
             return updated(parent, DC.createDocument(resolver, parent.uri, Doc.MIME_TYPE_DIR, name))
         }
-        val n = resolve(id, r.op != "copy")
+        val n = resolve(id, true)
         if (r.op !in actions(n, n.share.access[pc] == true)) throw FolderError(4)
         val parentDoc = requireNotNull(n.parent)
         val parent = Node(n.share, null, stat(n.share, n.document(parentDoc)))
@@ -258,6 +259,12 @@ internal class DocumentTree(
     private fun input(uri: Uri) = ParcelFileDescriptor.AutoCloseInputStream(
         resolver.openFileDescriptor(uri, "r", signal) ?: throw FolderError(2))
 
+    /** Called by the file pipeline between chunks, including just before finalization. */
+    fun live(r: Request): Boolean {
+        val share = handles[r.id]?.share ?: return false
+        return runCatching { authorize(share, r.op == "upload") }.isSuccess
+    }
+
     fun download(r: Request): StreamSource = source(resolve(requireNotNull(r.id)), requireNotNull(r.size))
 
     private fun source(n: Node, length: Long): StreamSource {
@@ -296,6 +303,14 @@ internal class DocumentTree(
             if (i.size != 0L || !i.has(Doc.FLAG_SUPPORTS_WRITE) || !i.has(Doc.FLAG_SUPPORTS_RENAME) ||
                 !i.has(Doc.FLAG_SUPPORTS_DELETE)) throw FolderError(4)
             val fd = resolver.openFileDescriptor(uri, "w", signal) ?: throw FolderError(2)
+            try {
+                val volume = android.system.Os.fstatvfs(fd.fileDescriptor)
+                val block = volume.f_frsize.coerceAtLeast(1L)
+                if ((size + block - 1) / block > volume.f_bavail) throw FolderError(8)
+            } catch (e: Exception) {
+                fd.close()
+                throw e
+            }
             return object : ParcelFileDescriptor.AutoCloseOutputStream(fd) {
                 override fun close() {
                     try { if (fd.fileDescriptor.valid()) fd.fileDescriptor.sync() } finally { super.close() }

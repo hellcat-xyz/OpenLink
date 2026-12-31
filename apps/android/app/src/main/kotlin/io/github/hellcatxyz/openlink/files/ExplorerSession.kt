@@ -39,7 +39,8 @@ internal class ExplorerSession(
 
     private var lease: Lease? = null
     private val worker = Mutex()
-    private var lastOpen = -500L
+    private var openWindow = 0L
+    private var opened = 0
 
     @Synchronized fun close() {
         lease?.cancel()
@@ -48,8 +49,8 @@ internal class ExplorerSession(
 
     @Synchronized fun start(scope: CoroutineScope, message: ExplorerMessage.Open) {
         val now = SystemClock.elapsedRealtime()
-        if (!established() || now - lastOpen < 100) return
-        lastOpen = now
+        if (now - openWindow >= 1000) { openWindow = now; opened = 0 }
+        if (!established() || ++opened > 4) return
         close()
         val policy = trust.sharing.value
         val next = Lease(policy.epoch)
@@ -104,11 +105,19 @@ internal class ExplorerSession(
                             out.write(payload)
                             out.flush()
                             if (status != 0) continue
+                            var checked = time
+                            fun cancelled(): Boolean {
+                                if (!current()) return true
+                                val tick = SystemClock.elapsedRealtime()
+                                if (tick - checked < 500) return false
+                                checked = tick
+                                return !docs.live(r)
+                            }
                             source?.let {
-                                FileStream.send(input, out, listOf(it), Progress(), { !current() }) { socket.soTimeout = 120000 }
+                                FileStream.send(input, out, listOf(it), Progress(), ::cancelled) { socket.soTimeout = 120000 }
                             }
                             sink?.let {
-                                FileStream.receive(input, out, listOf(requireNotNull(r.size)), it, Progress()) { !current() }
+                                FileStream.receive(input, out, listOf(requireNotNull(r.size)), it, Progress(), ::cancelled)
                             }
                         }
                     }
