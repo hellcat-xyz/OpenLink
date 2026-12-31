@@ -63,6 +63,7 @@ async fn setup(supports_gallery: bool) -> (Engine, Identity, SocketAddr, Session
     let mut caps = vec![Capability::new(CAP_FEATURES).unwrap()];
     if supports_gallery {
         caps.push(Capability::new(CAP_GALLERY).unwrap());
+        caps.push(Capability::new(openlink_core::protocol::CAP_EXPLORER).unwrap());
     }
     let hello = Hello {
         app_version: AppVersion::new("0.2.0").unwrap(),
@@ -169,6 +170,10 @@ async fn assert_closed(socket: &mut ClientStream) {
 #[tokio::test]
 async fn legacy_client_cannot_open_gallery_even_if_it_claims_a_grant() {
     let (engine, _, _, handle, id) = setup(false).await;
+    assert!(matches!(
+        engine.open_explorer(&id),
+        Err(CommandError::NotSupported)
+    ));
     set_grant(&engine, &handle, true).await;
     assert!(matches!(
         engine.open_gallery(&id),
@@ -320,5 +325,53 @@ async fn interruption_cancels_inflight_and_oversize_is_rejected_before_allocatio
         tokio::join!(receive, abort);
         assert!(gallery.closed());
     }
+    engine.shutdown().await;
+}
+
+#[tokio::test]
+async fn document_lease_is_distinct_and_reset_cancels_inflight() {
+    use openlink_core::engine::explorer::Request as Op;
+    let (engine, phone, addr, mut handle, id) = setup(true).await;
+    let lease = engine.open_explorer(&id).unwrap();
+    let key = timeout(WAIT, async {
+        loop {
+            if let Some(SessionEvent::Received(Message::ExplorerOpen { token })) =
+                handle.events.recv().await
+            {
+                return token;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    let mut wrong = claim(&engine, &phone, addr, key).await;
+    assert_closed(&mut wrong).await;
+    let mut socket = connect(
+        addr,
+        client_config(&phone, engine.fingerprint(), ALPN_GALLERY).unwrap(),
+    )
+    .await
+    .unwrap();
+    socket.write_all(b"OLX1").await.unwrap();
+    socket.write_all(&key.0).await.unwrap();
+    socket.flush().await.unwrap();
+    let (page, ()) = tokio::join!(lease.page(Op::Roots), async {
+        let req = request(&mut socket).await;
+        assert_eq!(req, serde_json::json!({"op":"roots","seq":1}));
+        socket.write_u32(1).await.unwrap();
+        respond(&mut socket, br#"{"items":[]}"#).await;
+    });
+    assert!(page.unwrap().items.is_empty());
+    let (page, ()) = tokio::join!(lease.page(Op::Roots), async {
+        assert_eq!(request(&mut socket).await["seq"], 2);
+        handle
+            .commands
+            .send(SessionCommand::Send(Message::ExplorerReset))
+            .await
+            .unwrap();
+        assert_closed(&mut socket).await;
+    });
+    assert!(page.is_err());
+    assert!(lease.closed());
     engine.shutdown().await;
 }

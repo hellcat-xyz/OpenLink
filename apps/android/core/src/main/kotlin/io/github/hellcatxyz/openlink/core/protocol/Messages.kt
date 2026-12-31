@@ -329,6 +329,7 @@ public val Message.capability: String?
         is ExtMessage.RingRequest, is ExtMessage.RingStop, is ExtMessage.RingState -> Capabilities.RING
         is WebcamMessage -> Capabilities.WEBCAM
         is ScreenMessage -> Capabilities.SCREEN
+        is ExplorerMessage -> Capabilities.EXPLORER
         is GalleryMessage -> Capabilities.GALLERY
         else -> null
     }
@@ -346,6 +347,7 @@ public object Capabilities {
     public const val RING: String = "ring"
     public const val WEBCAM: String = "webcam"
     public const val SCREEN: String = "screen"
+    public const val EXPLORER: String = "explorer"
     public const val GALLERY: String = "gallery"
 }
 

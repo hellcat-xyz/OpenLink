@@ -11,6 +11,7 @@
 //! cannot stall networking.
 
 mod conn;
+pub mod explorer;
 mod features_view;
 pub mod gallery;
 mod pairing;
@@ -629,7 +630,12 @@ impl Engine {
 
     /// Opens a gallery lease for the current authenticated control session.
     pub fn open_gallery(&self, id: &str) -> Result<gallery::Gallery, CommandError> {
-        self.inner.open_gallery(id)
+        self.inner.open_gallery(id, false)
+    }
+
+    /// Open a distinct document lease bound to this authenticated connection.
+    pub fn open_explorer(&self, id: &str) -> Result<explorer::Explorer, CommandError> {
+        self.inner.open_gallery(id, true).map(explorer::Explorer)
     }
 
     /// Asks the phone to share its screen within quality. Ends any other stream first. The

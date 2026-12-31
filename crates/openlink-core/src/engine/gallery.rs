@@ -55,6 +55,7 @@ pub enum Request<'a> {
 }
 
 pub(crate) struct Job {
+    pub transfer: Option<super::explorer::Transfer>,
     pub payload: Vec<u8>,
     pub max_response: usize,
     pub reply: oneshot::Sender<Result<Vec<u8>, CommandError>>,
@@ -96,9 +97,19 @@ impl Gallery {
         if payload.len() > MAX_REQUEST {
             return Err(CommandError::InvalidInput("gallery request"));
         }
+        self.submit(payload, max_response, None).await
+    }
+
+    pub(super) async fn submit(
+        &self,
+        payload: Vec<u8>,
+        max_response: usize,
+        transfer: Option<super::explorer::Transfer>,
+    ) -> Result<Vec<u8>, CommandError> {
         let (reply, result) = oneshot::channel();
         self.queue
             .try_send(Job {
+                transfer,
                 payload,
                 max_response,
                 reply,

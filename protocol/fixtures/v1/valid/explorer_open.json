@@ -1,0 +1,5 @@
+{
+  "state": "established",
+  "payload": "{\"type\":\"explorer_open\",\"id\":9,\"body\":{\"token\":\"AAAAAAAAAAAAAAAAAAAAAA\"}}",
+  "canonical": { "type": "explorer_open", "id": 9, "body": { "token": "AAAAAAAAAAAAAAAAAAAAAA" } }
+}

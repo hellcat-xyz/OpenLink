@@ -51,6 +51,8 @@ pub(in crate::engine) struct DeviceFeatureState {
     /// The screen-mirroring stream of this device, if any (v0.3).
     pub screen: Option<super::screen_ops::ScreenSession>,
     pub webcam: Option<super::webcam_ops::WebcamSession>,
+    pub explorer: Option<super::gallery_ops::PendingGallery>,
+    pub explorer_epoch: u32,
     pub gallery: Option<super::gallery_ops::PendingGallery>,
     pub gallery_revision: u32,
     pub gallery_epoch: u32,
@@ -71,6 +73,8 @@ impl Default for DeviceFeatureState {
             ext: crate::features::ext::ExtState::default(),
             screen: None,
             webcam: None,
+            explorer: None,
+            explorer_epoch: 0,
             gallery: None,
             gallery_revision: 0,
             gallery_epoch: 0,
@@ -119,6 +123,8 @@ fn send_state(device: &mut Device, now: u64) {
 /// A new connection replaced the old one, or the session ended: the peer's state is unknown
 /// again, notifications become stale, queued feature messages and sends in flight are cancelled.
 pub(super) fn reset_session(device: &mut Device, clipboard: &mut ClipboardBook) {
+    device.feat.explorer = None;
+    device.feat.explorer_epoch = device.feat.explorer_epoch.wrapping_add(1);
     device.feat.gallery = None;
     device.feat.gallery_epoch = device.feat.gallery_epoch.wrapping_add(1);
     device.feat.support = PeerSupport::default();
@@ -251,6 +257,11 @@ fn handle(
     let eff = effective(device);
     let id = device.stored.id.clone();
     match message {
+        Message::ExplorerReset if device.feat.support.explorer => {
+            device.feat.explorer = None;
+            device.feat.explorer_epoch = device.feat.explorer_epoch.wrapping_add(1);
+            true
+        }
         Message::GalleryChanged { reset } if eff.gallery => {
             if reset {
                 device.feat.gallery = None;
@@ -424,6 +435,7 @@ fn build(state: &State) -> FeaturesSnapshot {
                 notifications,
                 unseen: u32::try_from(store.unseen()).unwrap_or(u32::MAX),
                 icon_revision: device.feat.icon_revision,
+                explorer_epoch: device.feat.explorer_epoch,
                 gallery_revision: device.feat.gallery_revision,
                 gallery_epoch: device.feat.gallery_epoch,
                 ext: ExtView {

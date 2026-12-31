@@ -49,6 +49,9 @@
             </intent-filter>
         </activity>
 
+        <service android:name=".files.PdfPreview" android:isolatedProcess="true"
+            android:process=":pdf" android:exported="false" />
+
         <service
             android:name=".connection.ConnectionService"
             android:exported="false"

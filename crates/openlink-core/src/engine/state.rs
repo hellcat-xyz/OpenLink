@@ -294,6 +294,7 @@ impl Shared {
                     crate::protocol::CAP_SCREEN,
                     crate::protocol::CAP_WEBCAM,
                     crate::protocol::CAP_GALLERY,
+                    crate::protocol::CAP_EXPLORER,
                 ],
             )?,
             pairing_hello: hello(config, &[])?,

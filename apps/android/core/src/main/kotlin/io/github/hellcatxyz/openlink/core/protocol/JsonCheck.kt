@@ -48,6 +48,19 @@ internal object JsonCheck {
         }
     }
 
+    /** On previously scanned flat objects, counting separators detects even escaped duplicate keys. */
+    fun fieldCount(p: ByteArray): Int {
+        var i = 0
+        var fields = 0
+        while (i < p.size) {
+            when (p[i++].toInt()) {
+                '"'.code -> i = skipString(p, i)
+                ':'.code -> fields++
+            }
+        }
+        return fields
+    }
+
     /** Validates one string body starting after its opening quote; returns the index after it. */
     private fun skipString(p: ByteArray, start: Int): Int {
         var i = start

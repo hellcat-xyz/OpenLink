@@ -250,6 +250,11 @@ internal object ExtCodec {
                 reason,
             )
         }
+        "explorer_open" -> objectOrEmpty(body).let {
+            if (it.size != 1) bodyError("token")
+            ExplorerMessage.Open(it.requiredString("token").also { if (!isKey16(it)) bodyError("token") })
+        }
+        "explorer_reset" -> ExplorerMessage.Reset.also { if (objectOrEmpty(body).isNotEmpty()) bodyError("reset") }
         "gallery_open" -> GalleryMessage.Open(objectOrEmpty(body).requiredString("token").also { if (!isKey16(it)) bodyError("token") })
         "gallery_changed" -> objectOrEmpty(body).let { GalleryMessage.Changed(it.containsKey("reset") && it.requiredBoolean("reset")) }
         else -> WebcamCodec.decode(type, body) ?: ScreenCodec.decode(type, body)
@@ -336,6 +341,8 @@ internal object ExtCodec {
             m.remainingS?.let { put("remaining_s", it) }
             m.reason?.let { put("reason", it.wire) }
         }
+        is ExplorerMessage.Open -> buildJsonObject { put("token", m.token) }
+        ExplorerMessage.Reset -> null
         is GalleryMessage.Open -> buildJsonObject { put("token", m.token) }
         is GalleryMessage.Changed -> if (m.reset) buildJsonObject { put("reset", true) } else null
         else -> WebcamCodec.body(m) ?: ScreenCodec.body(m)

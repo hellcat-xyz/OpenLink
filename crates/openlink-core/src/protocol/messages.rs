@@ -391,6 +391,13 @@ pub enum Message {
         /// Why.
         reason: FileCancelReason,
     },
+    /// PC to phone: open a scoped document connection.
+    ExplorerOpen {
+        /// Single use, bound to this control session.
+        token: super::Key16,
+    },
+    /// Discard previous handles and listings.
+    ExplorerReset,
     /// PC to phone: requests one authenticated gallery connection.
     GalleryOpen {
         /// Single-use token bound to the current control session.
@@ -489,6 +496,8 @@ impl Message {
             Self::FileOffer(_) => "file_offer",
             Self::FileResponse { .. } => "file_response",
             Self::FileCancel { .. } => "file_cancel",
+            Self::ExplorerOpen { .. } => "explorer_open",
+            Self::ExplorerReset => "explorer_reset",
             Self::GalleryOpen { .. } => "gallery_open",
             Self::GalleryChanged { .. } => "gallery_changed",
             Self::WebcamStart { .. } => "webcam_start",
@@ -530,6 +539,7 @@ impl Message {
             Self::FileOffer(_) | Self::FileResponse { .. } | Self::FileCancel { .. } => {
                 Some(super::files::CAP_FILES)
             }
+            Self::ExplorerOpen { .. } | Self::ExplorerReset => Some(super::CAP_EXPLORER),
             Self::GalleryOpen { .. } | Self::GalleryChanged { .. } => Some(super::CAP_GALLERY),
             Self::WebcamStart { .. }
             | Self::WebcamApproved { .. }

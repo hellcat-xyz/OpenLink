@@ -25,6 +25,8 @@ pub use webcam::CAP_WEBCAM;
 
 /// Read-only browsing of the Android device's authorized media collection.
 pub const CAP_GALLERY: &str = "gallery";
+/// Browsing explicitly shared local document trees.
+pub const CAP_EXPLORER: &str = "explorer";
 pub mod screen_frame;
 
 pub use decode::{ConnState, DecodeError, decode};

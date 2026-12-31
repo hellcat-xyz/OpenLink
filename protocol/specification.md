@@ -692,6 +692,46 @@ The phone displays the requesting PC and camera facing. After fresh approval and
 
 The separate mutually authenticated TLS connection negotiates `openlink-webcam/1`. Its 36-byte preface contains ASCII `OLW1`, the 16 raw stream bytes and 16 raw token bytes. There is a single ten-second deadline for the preface. Successful admission consumes the token. The connection uses the bounded AVC framing in §11.11.3. Ending the control session or revoking either grant invalidates the data connection. A new control connection requires a new request and consent.
 
+### 11.14 `explorer` (development)
+
+Requires both `features` and `explorer`. PC sends `explorer_open` with a canonical 16-byte
+single-use token as in ?11.12. Use that pinned TLS transport and claim deadline with
+magic OLX1, a separate slot, and a separate token namespace. No Gallery or ordinary
+file-offer grant confers folder access. Empty roots are valid. Phone sends
+`explorer_reset` without a body when grants change. Both ends discard the lease,
+outstanding operations, handles and listings on reset or session end.
+
+Sequential requests use the ?11.12 length prefix and 8192 byte bound. Every flat JSON
+object has op and strictly increasing integer seq (1..2147483647). No extra fields.
+Responses prepend the same big-endian u32 seq to ?11.12 status/length/data. Additional
+empty error statuses are 6 name conflict, 7 limit, 8 insufficient storage. Invalid
+framing, replay or wrong correlation closes the lease. Close to cancel. Refresh and
+inspect the destination after any uncertain outcome. Never replay mutations.
+
+| op | Additional fields | Success |
+| --- | --- | --- |
+| roots | none | Authorized folders |
+| list | id, offset (0..16384) | Immediate children. Start at zero and continue sequentially |
+| stat | id | One current entry |
+| mkdir, rename | id, name, keep | New entry with current ID |
+| copy, move | id, to, keep | Empty page or resulting entry |
+| delete | id | Empty page |
+| thumbnail | id | JPEG up to 256 KiB |
+| preview, pdf | id | Original bytes or raster PDF preview up to 2 MiB |
+| upload | id, name, size, keep | Empty payload followed by ?11.7.3 file stream |
+| download | id, size | Empty payload followed by ?11.7.3 file stream |
+
+Each id or to is a canonical 16-byte opaque key issued for this lease. Name is one
+safe component up to 255 UTF-8 bytes. Size is an exact nonnegative safe integer.
+Boolean keep requests a unique name on collision when supported. False rejects known
+conflicts. Replacement is unsupported. The current file stream runs immediately on
+this claimed binary channel without a second header, one file with SHA-256 and ACK.
+Stream failures end the lease. No resume offset is advertised. Pages are at most
+256 KiB with items (0..96 entries) and optional next offset. Each item has id, name,
+mime, folder boolean, optional size and modified (Unix ms), and actions drawn from
+create, rename, move, copy, delete, download, thumbnail. Do not infer grants from
+metadata. Phone rechecks before access and finalization.
+
 ## 12. Versioning
 
 - The major version changes only for incompatible changes. It is carried in ALPN (`openlink/<major>`) and in `hello.protocol`.

@@ -41,6 +41,7 @@ class OpenLinkApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        if (android.os.Process.isIsolated()) return
         BuildConfigInfo.init(this)
         preferences = Preferences(this)
         trust = TrustRepository(this)

@@ -32,3 +32,22 @@ pipelines. Reuse baseline evidence in docs/PERFORMANCE.md and DEVELOPMENT_STATUS
 Files > Shared folders, verified system authority, persisted grants and atomic per-PC access
 alongside trust. Initial side-by-side :app:compileDebugKotlin passed. Exercise the actual picker
 and revocation after wiring. F3-F5 edits in progress in DocumentTree, ExplorerWire and engine.
+
+## F3 to F5
+
+2c65bdc contains folder consent. Added explorer_open/reset, OLX1 token isolation, bounded
+sequential requests, paged immediate-child queries, read/write checks, opaque lease-local
+handles, staging and the existing SHA-256 file pipelines. Same-share moves only. Streamed
+file copies verify by rereading the destination. Shared fixtures and the Kotlin suite passed
+(69 tests), plus debug and debug test packaging before adding PDF and live interop test.
+The initial JVM negative test showed duplicate JSON keys survived parsing. Added a raw
+field count to the strict scanner for flat explorer requests and reran successfully.
+The Windows directory pin test hit sandbox restrictions on an ancestor of the temp folder.
+The same host probe passed. Test now uses the writable workspace.
+
+Next finish F6 to F9 testing. Run cargo test --offline -j 1 -p openlink-core -p openlink-desktop
+(target/tests-explorer.log), regenerate bindings, npm run build and node scripts/explorer.test.mjs
+from apps/desktop. Rebuild Android with :core:test :app:assembleDebug :app:assembleDebugAndroidTest.
+Run SharedFoldersTest with -e e2e explorer after picking OpenLinkSynthetic on the disposable
+emulator. Run ignored explorer_device with OPENLINK_TEST_ADB set. No resume, overwrite,
+cross-share moves or outbound drag. Large transfer and resource results pending.

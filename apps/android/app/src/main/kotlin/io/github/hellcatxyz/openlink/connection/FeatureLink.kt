@@ -48,6 +48,7 @@ internal class FeatureLink(
     private val webcam: io.github.hellcatxyz.openlink.webcam.WebcamShare,
     private val gallery: io.github.hellcatxyz.openlink.gallery.GallerySession,
     private val galleryAccess: io.github.hellcatxyz.openlink.gallery.GalleryAccess,
+    private val explorer: io.github.hellcatxyz.openlink.files.ExplorerSession,
     private val onEffective: (PhoneEffective) -> Unit,
 ) {
     private val mutex = Mutex()
@@ -121,6 +122,12 @@ internal class FeatureLink(
                     if (effective.gallery) session.send(io.github.hellcatxyz.openlink.core.protocol.GalleryMessage.Changed(reset = true))
                 }
             }
+            if (Capabilities.EXPLORER in peerCapabilities) launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                trust.sharing.drop(1).collect {
+                    explorer.close()
+                    session.send(io.github.hellcatxyz.openlink.core.protocol.ExplorerMessage.Reset)
+                }
+            }
             // Feature messages dropped under backpressure: the snapshot repairs the PC's view.
             launch {
                 session.droppedFeatureEvents.drop(1).collect { if (effective.notifications) hub.pushSnapshot() }
@@ -156,6 +163,7 @@ internal class FeatureLink(
                     is Message.FileOffer, is Message.FileResponse, is Message.FileCancel -> files.onMessage(m)
                     is io.github.hellcatxyz.openlink.core.protocol.ScreenMessage -> screen.onMessage(m)
                     is io.github.hellcatxyz.openlink.core.protocol.WebcamMessage -> webcam.onMessage(m)
+                    is io.github.hellcatxyz.openlink.core.protocol.ExplorerMessage.Open -> explorer.start(this, m)
                     is io.github.hellcatxyz.openlink.core.protocol.GalleryMessage.Open -> if (effective.gallery) gallery.start(this, m)
                     else -> Unit
                 }
@@ -165,6 +173,7 @@ internal class FeatureLink(
             mediaEpoch.incrementAndGet()
             // A ring never outlives the session that started it.
             ringer.stop(RingReason.DISCONNECTED)
+            explorer.close()
             webcam.detach(session)
             gallery.close()
             files.cancelGallery()

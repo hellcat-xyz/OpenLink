@@ -122,6 +122,8 @@ pub struct PeerSupport {
     pub screen: bool,
     /// Separately authorized webcam capability.
     pub webcam: bool,
+    /// Separately scoped document trees.
+    pub explorer: bool,
     /// `gallery`.
     pub gallery: bool,
 }
@@ -141,6 +143,7 @@ impl PeerSupport {
             ring: features && capabilities.contains(CAP_RING),
             screen: features && capabilities.contains(crate::protocol::CAP_SCREEN),
             webcam: features && capabilities.contains(crate::protocol::CAP_WEBCAM),
+            explorer: features && capabilities.contains(crate::protocol::CAP_EXPLORER),
             gallery: features && capabilities.contains(crate::protocol::CAP_GALLERY),
         }
     }

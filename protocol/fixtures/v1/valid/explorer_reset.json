@@ -1,0 +1,5 @@
+{
+  "state": "established",
+  "payload": "{\"type\":\"explorer_reset\",\"id\":10}",
+  "canonical": { "type": "explorer_reset", "id": 10 }
+}
