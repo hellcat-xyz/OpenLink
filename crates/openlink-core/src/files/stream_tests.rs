@@ -132,3 +132,33 @@ fn files_committed_before_cancellation_are_kept_and_reported() {
     assert_eq!(std::fs::read(&first).unwrap(), b"first");
     assert_eq!(entries(&dir), vec!["a.txt".to_owned()]);
 }
+
+#[tokio::test]
+async fn cancelled_sender_releases_a_starved_buffer_pool() {
+    let dir = temp_dir("sender_backpressure");
+    let path = dir.join("input");
+    let size = (CHUNK * (BUFFERS + 2)) as u64;
+    File::create(&path).unwrap().set_len(size).unwrap();
+    let (mut sender, mut receiver) = tokio::io::duplex(1);
+    let cancel = CancellationToken::new();
+    let progress = Progress::default();
+    let sources = Arc::from([Source {
+        path: path.clone(),
+        size,
+        modified: None,
+    }]);
+    let test = async {
+        let (outcome, ()) = tokio::join!(send(&mut sender, sources, &progress, &cancel), async {
+            receiver.read_u8().await.unwrap();
+            // Keep TLS backpressured until the disk worker has exhausted all buffers.
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            cancel.cancel();
+        });
+        assert!(matches!(outcome, Err(StreamError::Cancelled)));
+    };
+    tokio::time::timeout(Duration::from_secs(5), test)
+        .await
+        .unwrap();
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}

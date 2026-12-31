@@ -309,8 +309,10 @@ where
         result = run => result,
         () = cancel.cancelled() => Err(StreamError::Cancelled),
     };
-    // Dropping the receiver unblocks the worker.
+    // The worker may be blocked sending a chunk or waiting for a recycled buffer.
+    // Close both ends before joining, even when cancellation interrupted a TLS write.
     drop(data_rx);
+    drop(free_tx);
     let _ = worker.await;
     outcome
 }
