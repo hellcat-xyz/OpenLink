@@ -197,6 +197,22 @@ fn key(id: &str) -> Result<&str, String> {
         .ok_or_else(|| "Invalid item.".into())
 }
 
+fn checked_name(name: &str) -> Result<&str, String> {
+    if name.is_empty()
+        || name.len() > 255
+        || name.trim() != name
+        || name.ends_with('.')
+        || name.chars().any(|c| {
+            c.is_control()
+                || "/\\:*?\"<>|".contains(c)
+                || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+    {
+        return Err("Choose a valid file name of at most 255 UTF-8 bytes.".into());
+    }
+    Ok(name)
+}
+
 #[tauri::command]
 pub async fn explorer_page(
     state: State<'_, ExplorerState>,
@@ -214,12 +230,12 @@ pub async fn explorer_page(
         Operation::Delete { id } => Request::Delete { id: key(id)? },
         Operation::Mkdir { id, name, keep } => Request::Mkdir {
             id: key(id)?,
-            name,
+            name: checked_name(name)?,
             keep: *keep,
         },
         Operation::Rename { id, name, keep } => Request::Rename {
             id: key(id)?,
-            name,
+            name: checked_name(name)?,
             keep: *keep,
         },
         Operation::Copy { id, to, keep } => Request::Copy {
@@ -464,7 +480,7 @@ pub async fn explorer_transfer(
 // Hold every component without FILE_SHARE_DELETE through the no-replace commit.
 // OPEN_REPARSE_POINT inspects the component itself, never a junction target.
 #[cfg(windows)]
-fn pin(path: &Path) -> Result<Vec<File>, String> {
+fn pin(path: &Path, destination: bool) -> Result<Vec<File>, String> {
     use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
     use std::path::{Component, Prefix};
     if !path.is_absolute()
@@ -476,8 +492,12 @@ fn pin(path: &Path) -> Result<Vec<File>, String> {
     let mut guards = Vec::new();
     for part in path.ancestors().collect::<Vec<_>>().into_iter().rev() {
         let file = fs::OpenOptions::new()
-            .access_mode(0)
-            .share_mode(3)
+            // FILE_LIST_DIRECTORY / FILE_READ_DATA participates in share checks.
+            // A metadata-only open (zero access) did not prevent a rename on NTFS.
+            .access_mode(1)
+            // Finalization requires write sharing on the receiving directory.
+            // Keep delete sharing off on every component, including the leaf.
+            .share_mode(if destination && part == path { 3 } else { 1 })
             .custom_flags(0x0220_0000)
             .open(part)
             .map_err(|_| LOCAL)?;
@@ -490,7 +510,7 @@ fn pin(path: &Path) -> Result<Vec<File>, String> {
 }
 
 #[cfg(not(windows))]
-fn pin(path: &Path) -> Result<Vec<File>, String> {
+fn pin(path: &Path, _destination: bool) -> Result<Vec<File>, String> {
     for part in path.ancestors() {
         if fs::symlink_metadata(part).map_err(|_| LOCAL)?.is_symlink() {
             return Err(LOCAL.into());
@@ -550,13 +570,14 @@ async fn run(
                 if depth > 32 {
                     return Err(TOO_MANY.into());
                 }
-                let _guard = pin(&path)?;
+                let _guard = pin(&path, false)?;
                 let meta = fs::symlink_metadata(&path).map_err(|_| LOCAL)?;
                 let name = path
                     .file_name()
                     .and_then(|n| n.to_str())
                     .filter(|n| n.len() <= 255)
                     .ok_or(LOCAL)?;
+                let name = checked_name(name)?;
                 let result = if meta.is_dir() {
                     match lease
                         .page(Request::Mkdir {
@@ -614,7 +635,7 @@ async fn run(
                 if depth > 32 || !visited.insert(id.clone()) {
                     return Err(TOO_MANY.into());
                 }
-                let _guard = pin(&dir)?;
+                let _guard = pin(&dir, true)?;
                 let page = lease
                     .page(Request::Stat { id: &id })
                     .await
@@ -669,11 +690,55 @@ async fn run(
 mod tests {
     use super::*;
     #[test]
+    fn rejects_names_that_would_break_the_lease() {
+        for name in [
+            "..",
+            "a/b",
+            "x\\y",
+            ":",
+            "a.",
+            "x ",
+            "",
+            "\u{202e}exe",
+            "a\0b",
+        ] {
+            assert!(checked_name(name).is_err());
+        }
+        assert!(checked_name(&"x".repeat(256)).is_err());
+        assert!(checked_name("\u{1f30d}.txt").is_ok());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn rejects_external_paths_and_holds_the_download_root() -> std::io::Result<()> {
+        assert!(pin(Path::new(r"\\server\share"), true).is_err());
+        assert!(pin(Path::new(r"C:\Windows\.."), true).is_err());
+        let base = std::env::current_dir()?
+            .join(Key16::random().ok_or(std::io::ErrorKind::Other)?.to_wire());
+        fs::create_dir(&base)?;
+        let guards = pin(&base, true).map_err(std::io::Error::other)?;
+        let child = base.join("synthetic");
+        fs::write(&child, b"test")?;
+        let child_guards = pin(&child, false).map_err(std::io::Error::other)?;
+        assert_eq!(fs::read(&child)?, b"test");
+        assert!(fs::OpenOptions::new().write(true).open(&child).is_err());
+        drop(child_guards);
+        let published = openlink_core::files::stream::finalize(&base, "published", &child)?;
+        fs::remove_file(published)?;
+        let renamed = base.with_extension("changed");
+        let result = fs::rename(&base, &renamed);
+        drop(guards);
+        fs::remove_dir(if result.is_err() { base } else { renamed })?;
+        assert!(result.is_err());
+        Ok(())
+    }
+
+    #[test]
     fn never_merges_into_existing_folders() -> std::io::Result<()> {
         let base = std::env::current_dir()?
             .join(Key16::random().ok_or(std::io::ErrorKind::Other)?.to_wire());
         fs::create_dir(&base)?;
-        let guards = pin(&base).map_err(std::io::Error::other)?;
+        let guards = pin(&base, true).map_err(std::io::Error::other)?;
         let one = folder(&base, "../NUL", false)
             .map_err(std::io::Error::other)?
             .ok_or(std::io::ErrorKind::Other)?;
