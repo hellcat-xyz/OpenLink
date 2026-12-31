@@ -102,6 +102,7 @@ fun FilesScreen(app: OpenLinkApplication, onBack: () -> Unit) {
     }
 
     ScreenScaffold(title = "Files", onBack = onBack) {
+        SharedFolders(app, pcs)
         if (pc == null) {
             Banner("Not paired with a PC", "Pair with your PC first.", Tone.NEUTRAL, HugeIcons.Computer)
             return@ScreenScaffold

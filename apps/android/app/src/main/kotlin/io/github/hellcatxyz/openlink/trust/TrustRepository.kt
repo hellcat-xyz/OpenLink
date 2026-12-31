@@ -72,7 +72,24 @@ data class PcPermissions(
 }
 
 @Serializable
-private data class StoreFile(val format: Int = 1, val pcs: List<TrustedPc> = emptyList())
+data class FolderShare(
+    val tree: String,
+    val label: String,
+    /** Absent means denied. False means read only. */
+    val access: Map<String, Boolean> = emptyMap(),
+)
+
+@Serializable
+data class Sharing(val enabled: Boolean = false, val folders: List<FolderShare> = emptyList(), val epoch: Long = 0) {
+    fun without(id: String): Sharing = if (folders.none { id in it.access }) this else copy(
+        folders = folders.map { it.copy(access = it.access - id) }, epoch = epoch + 1,
+    )
+}
+
+@Serializable
+private data class StoreFile(
+    val format: Int = 1, val pcs: List<TrustedPc> = emptyList(), val sharing: Sharing = Sharing(),
+)
 
 /**
  * The phone's trust store: one owner, whole-file atomic replacement with [AtomicFile]
@@ -90,6 +107,9 @@ class TrustRepository(context: Context) {
     var recovered: Boolean = false
         private set
 
+    private val _sharing = MutableStateFlow(Sharing())
+    val sharing = _sharing.asStateFlow()
+
     init {
         synchronized(lock) { _pcs.value = load() }
     }
@@ -99,6 +119,7 @@ class TrustRepository(context: Context) {
         return try {
             val contents = json.decodeFromString(StoreFile.serializer(), file.readFully().decodeToString())
             if (contents.format != 1) throw IOException("format ${contents.format}")
+            _sharing.value = contents.sharing
             contents.pcs
         } catch (e: Exception) {
             file.baseFile.renameTo(File(file.baseFile.parentFile, "trusted-pcs.damaged-${System.currentTimeMillis()}.json"))
@@ -107,10 +128,10 @@ class TrustRepository(context: Context) {
         }
     }
 
-    private fun write(pcs: List<TrustedPc>) {
+    private fun write(pcs: List<TrustedPc>, sharing: Sharing = _sharing.value) {
         val stream = file.startWrite()
         try {
-            stream.write(json.encodeToString(StoreFile.serializer(), StoreFile(pcs = pcs)).encodeToByteArray())
+            stream.write(json.encodeToString(StoreFile.serializer(), StoreFile(pcs = pcs, sharing = sharing)).encodeToByteArray())
             file.finishWrite(stream)
         } catch (e: IOException) {
             file.failWrite(stream)
@@ -121,8 +142,27 @@ class TrustRepository(context: Context) {
     /** Persists first, then publishes (adding trust takes effect only once stored). */
     fun upsert(pc: TrustedPc) = synchronized(lock) {
         val next = listOf(pc) + _pcs.value.filter { it.id != pc.id }
-        write(next)
+        val safe = _sharing.value.without(pc.id)
+        write(next, safe)
+        _sharing.value = safe
         _pcs.value = next
+    }
+
+    fun changeSharing(change: (Sharing) -> Sharing) = synchronized(lock) {
+        val old = _sharing.value
+        val next = change(old).copy(epoch = old.epoch + 1)
+        require(next.folders.size <= 32 && next.folders.distinctBy { it.tree }.size == next.folders.size)
+        require(next.folders.all { folder ->
+            folder.label.isNotBlank() && folder.label.toByteArray().size <= 255 &&
+                folder.access.keys.all { id -> _pcs.value.any { it.id == id } }
+        })
+        try {
+            write(_pcs.value, next)
+            _sharing.value = next
+        } catch (e: IOException) {
+            _sharing.value = old.copy(enabled = false, epoch = next.epoch)
+            throw e
+        }
     }
 
     /** Applies [change] to one PC; persistence failures of metadata are ignored (retried next time). */
@@ -165,6 +205,7 @@ class TrustRepository(context: Context) {
 
     /** Removal takes effect in memory first, then is written (specification §9). */
     fun remove(id: String): Boolean = synchronized(lock) {
+        _sharing.value = _sharing.value.without(id)
         val next = _pcs.value.filter { it.id != id }
         _pcs.value = next
         try {

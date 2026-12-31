@@ -24,6 +24,10 @@
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
 
+    <queries>
+        <provider android:authorities="com.android.externalstorage.documents" />
+    </queries>
+
     <application
         android:name=".OpenLinkApplication"
         android:allowBackup="false"
