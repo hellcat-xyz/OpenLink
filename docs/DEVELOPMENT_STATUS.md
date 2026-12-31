@@ -20,7 +20,7 @@ Single source of truth for progress, risks, open questions and recorded results.
   authorization, tree operations and staged files. A Windows Rust test engine verified
   1 KiB and 64 MiB transfers with SHA-256. Repeating an interrupted upload exposed a
   blocked disk reader. Closing the free buffer channel restored normal shutdown.
-- Rust core and desktop passed 203 tests. The opt-in device test ran separately
+- Rust core and desktop passed 205 tests and strict Clippy. The opt-in device test ran separately
   in all three modes. Kotlin core passed 70 tests. The latest debug emulator
   round trip, cancellation and mid-upload revocation checks passed. The Windows
   guard test exposed a rename race during development. Read access and appropriate

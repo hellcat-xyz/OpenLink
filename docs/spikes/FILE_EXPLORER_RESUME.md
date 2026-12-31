@@ -160,6 +160,19 @@ Rust tests-explorer-verified.log had 203 passed and three ignored, including the
 separately run device test. The other two require the real clipboard or standalone
 throughput benchmark. See docs/PERFORMANCE.md and docs/THREAT_MODEL.md.
 
+### Current checkpoint
+
+Local documentation in cb8f82c. cfe2b63 checks the whole recursive work queue before
+adding children and tests that mixed native drops can only be consumed once. Fixed
+two nested condition warnings. Final checks on the feature branch passed with
+cargo fmt --all -- --check, cargo clippy --offline -j1 -p openlink-core -p
+openlink-desktop --all-targets -- -D warnings, and cargo test --offline -j1
+-p openlink-core -p openlink-desktop (205 passed, three opt-in tests ignored).
+See target/explorer-lint-final.log and target/tests-explorer-complete.log.
+Rechecked the 69-command IPC manifest and git diff c187385 --check. No emulator
+remains running. The live emulator and optimized Tauri measurements precede
+the final Windows guard and queue edits. Keep the validation caveats below.
+
 ### Remaining release work
 
 1. Repeat on the A26 using side-by-side debug and an owner-picked synthetic folder,
