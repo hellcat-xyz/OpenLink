@@ -155,3 +155,74 @@ Use `adb -s SERIAL shell am start -W` with the matching package on a disposable 
 - Capture a handle trace from an administrator session over at least 30 close cycles. Correlate allocation and close stacks with each cycle, then sample again after several minutes in the tray. Identify the owning layer before changing the window lifecycle.
 - Run the Galaxy A26 with an owner-authorized synthetic workload to capture connected screen-off and Doze PSS, CPU scheduling and battery usage. Use the same conditions for sustained 720p30 and 720p60 camera runs, verify decoder acceleration and count unique capture frames separately from virtual camera output.
 - Record live Windows and Android memory while transferring a disk-backed synthetic file larger than the application budget. Include both peers, compare cancellation and cleanup, and repeat across transfer sizes and concurrent sessions. Add active video and Gallery recovery captures using the same pre- and post-feature settling time.
+
+## Shared folder development measurements, 2026-12-31
+
+Local Windows to API 37 (two cores, 2 GiB, read-only AVD). The debug side-by-side
+Android app used a real persisted picker grant for a synthetic Documents subfolder.
+An ephemeral Rust debug test engine paired over the emulator host loopback bridge.
+This measures the pinned TLS and SAF path. It excludes radio performance and the
+desktop UI. Times include digest verification and acknowledgements.
+
+| Payload | Upload to Android | Download to Windows | SHA-256 |
+| --- | ---: | ---: | --- |
+| 1 KiB | 265 ms | 80 ms | Equal |
+| 64 MiB | 32.31 s (1.98 MiB/s) | 48.68 s (1.31 MiB/s) | Equal |
+
+- Sampled test process private commit started around 2.46 MiB connected, peaked at
+  6.89 MiB and returned to 2.70 MiB at completion. Peak total working set was
+  18.09 MiB, peak handles 141 and peak threads 11. Peak Android PSS was 98,747 KiB.
+  The phone ran debug instrumentation in the foreground. See target/explorer-live.csv.
+- After 30 empty directory reads, three full passes over 1,200 children took
+  1.99, 2.53 and 1.89 s. One PDF preview and one image preview returned JPEG
+  payloads of 12,379 and 2,863 bytes. The browser retains no multi-item thumbnail
+  cache. Decoded image memory is separate. At the first pass the client sampled
+  3.07 MiB private commit, 134 handles and nine threads. It reached 7.23 MiB and
+  135 handles during upload. After cancellation at 2 MiB and reconnect it returned
+  to 2.99 MiB, 133 handles and nine threads. The synthetic directory was empty.
+  The initial run left a blocked sender thread. Releasing the buffer channel fixed
+  it and the repeat exited normally. See target/explorer-recovery.csv.
+- Process samples are roughly one second apart. Peaks between samples and Tokio
+  task counts are unknown. No forced collection or working set trimming was used.
+- Vite produced a 550.52 kB entry (544.45 kB on the performance branch) and a
+  separate 17.14 kB explorer chunk, 6.62 kB gzipped. The existing large entry
+  chunk warning remains. No new runtime dependency was added.
+
+### Connected desktop with synthetic phone data
+
+One optimized local Tauri test build used production frontend assets, a separate app
+identifier and WebView2 profile, an ephemeral in-memory identity, a loopback listener
+and discovery disabled. Test-only source adaptations stayed under target/explorer-host.
+It included 111198d and the sender fix. This capture predates subsequent lease and
+name-validation hardening. The emulator ran the side-by-side debug build with Android
+instrumentation. Playwright connected to the test WebView2 over loopback. Counters
+are from the repository samplers in target/perf/explorer-344e85af.
+
+| State | Samples | Processes | Tree private working set | Tree private commit | WebView2 private working set | WebView2 private commit | Mean CPU, one core |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,200 items displayed | 9 | 7 | 136.219 MiB | 196.488 MiB | 131.340 MiB | 190.000 MiB | 1.542% |
+| Transfers after browsing | 11 | 7 | 145.629 MiB | 206.648 MiB | 140.531 MiB | 199.891 MiB | 1.064% |
+| Connected tray | 16 | 1 | 5.012 MiB | 6.621 MiB | 0 | 0 | 0.000% |
+
+Memory and counts are medians. CPU uses differences between stable samples. No CPU
+time increment was observed over the short tray window. OpenLink had 361 handles
+and 24 threads with the catalog displayed, 359 and 23 after five refreshes and a PDF
+preview, then 331 and 20 in the tray. Reopening the window showed the phone still
+connected. Android background PSS after sending the phone UI home was 87.065 MiB
+(median of six samples). The Android instrumentation process was still active.
+
+For context c187385 recorded 5.727 / 7.613 MiB in the connected tray with 0.100%
+CPU and 86.456 / 306.369 MiB for the open tree. The current open working set was
+59.173 MiB higher in this run. The different pages, short sampling intervals,
+automation, identity and discovery settings preclude attributing that difference to
+the feature. The historical emulator background PSS of 22.688 MiB was a shrunk,
+unpaired build. Repeat with matched release profiles, workload and phone before
+drawing a performance conclusion. Sustained cycles, Tokio task counts and physical
+power usage remain open.
+
+A later repeat on the updated debug device test, without the process sampler,
+took 200 ms up and 75 ms down for 1 KiB, then 20.33 s up and 17.83 s down
+for 64 MiB (3.15 and 3.59 MiB/s). Digests matched. This repeat ran alongside
+Rust regression tests. Timing variability and host load rule out a reliable
+before/after throughput comparison. The separate access-revocation test stopped
+an upload after 2 MiB and found no partials after reauthorization.

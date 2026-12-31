@@ -98,3 +98,59 @@ Scope: the communication between the OpenLink desktop app (Windows) and the Andr
 - T22–T26: tests in `crates/openlink-core/tests/features.rs` (defaults off, both endpoints required, revocation clears and cancels, dismissal results, reconnect staleness and no replayed alerts, re-delivered clipboard refused after reconnect, two-phone isolation, older peer without capabilities, burst with resync), `tests/control.rs` (gate cancels a queued message, dropped feature messages counted), unit tests in `features/` and the shared fixtures; Kotlin `FeaturesTest` (phone policy, text cleaning, snapshot parts, clipboard ledger, loop model).
 - Unsafe code: only `apps/desktop/src-tauri/src/clipboard_win.rs` (D-25); every block states its invariants; verified against the real Windows clipboard by its ignored test.
 - Logs: no notification text, clipboard text or icon data is logged on either side; debug logs name only device id prefixes and message types.
+
+## Shared document trees review (development)
+
+- Trust boundary. Only the authenticated, still-established PC can claim a pending OLX1
+  lease. Its token cannot claim Gallery. Sharing starts disabled. Each share maps PC pins
+  to read-only or read/write. Unpair and new pairing remove the pin from that map. A grant
+  edit changes the policy epoch, invalidates outstanding handles and closes the socket.
+  An Android permission change outside OpenLink is checked on the next access and during
+  file streaming. A previously authorized PC can retain what it already saw.
+- Confused deputy. Accept only canonical picker trees owned by the system external-storage
+  package. Do not resolve remote paths or URIs. The session table binds a random key to
+  a grant, provider ID, parent and observed metadata. Descendant checks use the provider.
+  Reject stale file revisions, unrecognized operations, virtual documents and unauthorized
+  mutations. Provider flags are checked again for each action. Root rename/delete are absent.
+- Integrity. Authorize staged writes, verify length and SHA-256, sync before finalization,
+  check the grant again and rename with provider conflict handling. No copy-delete moves.
+  Windows accepts only native-selected paths, holds directory handles through publication,
+  rejects reparse points, reduces each incoming name to one component and uses no-replace
+  moves. Never automatically launch a received item. Test case, Unicode and reserved-name
+  collisions in the shared stream suite. A malicious local process able to rewrite normal
+  user files remains outside the protection of authenticated transport.
+- Content and denial of service. Bound requests, responses, handle count, folder traversal
+  and queues. Drop invalid correlation, framing and replay. Restrict preview types. Render
+  UTF-8 as text, images as Android-generated JPEG, local audio/video as typed blobs and
+  PDFs in a separate isolated Android process with one read-only descriptor. Disable
+  scriptable content and external media fetching. Provider operations may block despite
+  cancellation. There is no continuously running index or background preview worker.
+- Residual review before release. Android's external storage document IDs may be reused
+  after an out-of-band delete and recreation. Metadata checks cannot prove identity after
+  a same-name, same-size, same-timestamp replacement. Directory changes cannot be made
+  conditional through SAF. A provider may complete a call after a cancel or disconnect.
+  Lost acknowledgements require inspecting the destination before retry. A crash can
+  strand staging files. Re-test these races, low storage, unsupported vendor behavior,
+  OS permission loss and Windows junction substitution on real hardware before release.
+
+### Verification on the development branch
+
+A synthetic Windows rename test exposed that opening an NTFS directory for
+metadata alone did not prevent renaming it. Opening for directory listing and
+denying delete sharing prevented substitution by rename. Denying write sharing
+on the final destination also blocked publication, so this directory permits
+write sharing. A local probe created a real junction into a second synthetic
+directory, checked rejection of the junction and a nested target, and verified
+that a staged file could be renamed inside the guarded destination. See
+[Windows sharing modes](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew).
+The probe covers an existing junction and rename while held. It does not
+establish protection against every race by another local process with write
+access. Do not choose a destination controlled by an untrusted local user.
+
+The API 37 debug test removed the PC grant during a 64 MiB upload. The PC
+lost its lease, received no roots on a new lease and could not stat the old
+handle. After a new explicit grant, the synthetic folder was empty. A separate
+test covered an unavailable grant before commit, an unknown PC and denied
+creation through a read-only lease. Hostile custom providers are excluded by
+the provider allowlist. Other manufacturers and external OS permission loss
+during a blocked provider call still need verification.

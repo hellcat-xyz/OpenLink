@@ -62,3 +62,119 @@ The first Edge test lacked listener and clipboard mock state. Fixed test data.
 Repeat after the transfer-summary change. Side-by-side grad-explorer3.log succeeded,
 including the Settings entry needed for revoking shares after unpairing. OpenLinkSynthetic
 is the only permitted emulator fixture. The physical A26 was absent.
+
+## F9 recovery checkpoint
+
+c98f094 adds the Files browser. fad171c updates Android stream checks and makes
+Settings accessible without a paired PC. The disposable API 37 image remained
+available, with the side-by-side package, one OpenLinkSynthetic persisted grant,
+a Catalog containing 1,200 files, preview.png and preview.pdf. SharedFoldersTest
+covered grant validation, fresh handle scope, read-only denial, create, read,
+rename, copy, move, permanent delete and lost authorization before publication.
+
+The opt-in Rust test paired with Android using a fresh ephemeral identity over
+10.0.2.2, verified SHA-256 on 1 KiB and 64 MiB round trips and unpaired
+(target/explorer-live.log). The first catalog test stalled after cancellation
+despite reconnecting with no partials. The test process was stopped after
+verification. The disk reader was waiting for a buffer from the cancelled sender.
+Closing both channels before joining fixed the stall. The second run
+(target/explorer-recovery.log) passed in 28.66s including repeated catalog reads,
+JPEG and PDF preview, cancellation at 2 MiB, reconnect and empty-folder assertion.
+The updated production UI build, IPC check and Edge interaction script passed.
+Progress mock needed structuredClone to simulate a fresh IPC snapshot.
+
+Next run isolated Tauri process and background measurements, recheck the Rust
+suite, retire the emulator, and consolidate the threat review and user docs.
+
+## Reproducing the synthetic run
+
+Use an empty disposable Medium_Phone_API_37.0 AVD on emulator-5554. Start with
+-read-only -no-snapshot -cores 2 -memory 2048. Under apps/android build with
+gradlew.bat --offline --max-workers=1 -PopenlinkSideBySide=true :core:test
+:app:assembleDebug :app:assembleDebugAndroidTest. Check output-metadata.json
+for io.github.hellcatxyz.openlink.webcamtest and its .test companion before
+installing the two debug APKs. Use adb -s emulator-5554 explicitly.
+
+1. Create only Documents/OpenLinkSynthetic and pick it through Files on the emulator.
+   Leave the label unchanged. Use no existing paired PC. For catalog coverage add
+   Catalog with 1,200 synthetic children, preview.png and a small preview.pdf.
+2. Run shell am instrument -w -e e2e explorer -e class
+   io.github.hellcatxyz.openlink.SharedFoldersTest
+   io.github.hellcatxyz.openlink.webcamtest.test/androidx.test.runner.AndroidJUnitRunner.
+3. Set OPENLINK_TEST_ADB to the full host platform-tools adb.exe path. From the root
+   run cargo test --offline -j1 -p openlink-core --test explorer_device -- --ignored
+   --nocapture --test-threads=1. Set OPENLINK_TEST_CATALOG=1 for the second run.
+   The QR and comparison code stay out of logs. The test exchanges synthetic content,
+   unpairs and clears its permissions. Verify the final Android instrumentation result.
+4. Use adb -s emulator-5554 emu kill after finishing. Never run the ignored test on
+   a normal app profile. Do not install either artifact over a production package.
+
+## Desktop verification
+
+398106b fixed backpressured cancellation. 111198d counts acknowledged transfers,
+stores each native drop as one unit and expands Edge coverage. The isolated local
+release-profile run used a disposable copy under target/explorer-host, a separate
+identifier, memory-only generated identity and loopback-only listener. Initial
+harness compile marked the wrong config mutable. First navigation looked under
+the Settings nav group. Corrected in the disposable harness and used Ctrl+5.
+Run 344e85af paired, opened OpenLinkSynthetic in Files, displayed 1,200 entries,
+refreshed five times, previewed PDF, switched to Transfers, closed the window,
+sampled tray and background, reopened still connected, unpaired and exited.
+See docs/PERFORMANCE.md. No comparison to production hardware is implied.
+The isolation adaptations are absent from product source. The optimized test
+build took about 11 minutes after building core. Reuse these results for this
+revision. Do not reuse a test binary to report future revision measurements.
+
+## Authorization hardening
+
+4baf679 adds 13 shared request examples. 2fbd5bf enforces sequential page offsets
+and retires stale handles after move, rename and delete. The app now also requires
+the PC to advertise the explorer capability. Android grad-explorer4.log succeeded
+with 70 Kotlin tests, debug APK and debug test APK. One Kotlin unused runCatching
+result warning in the best-effort partial cleanup. Reinstalled only the checked
+.webcamtest packages on emulator-5554 and reran the SharedFoldersTest class.
+The runner reported OK (3 tests), with interop gated on a QR argument. The two
+standalone methods include actual provider storage refusal at 2^53-1 bytes and
+recreation of the same folder label. The separate Rust-driven test passes the QR.
+
+A third test mode uses OPENLINK_TEST_REVOKE=1 with the catalog fixtures. The test-only
+Android instrumentation watches two short-lived markers in its own private cache.
+The Windows test sends those via run-as for the debug package only. Check for an
+empty roots response, denied old handle, and no partial after restoring access.
+
+## F9 and F10
+
+3845861 adds opt-in device tests. aed3208 holds native guards until transfer workers
+finish. 8dacb36 uses real read access on Windows. The original zero-access directory
+open allowed a rename. Denying write sharing everywhere blocked finalization. Allow
+write sharing on the destination directory only, and deny delete sharing throughout.
+The synthetic NTFS junction probe and the real no-replace publication regression passed.
+The first failed staging probe left a two-byte fixture, subsequently verified and removed.
+
+All three live modes passed on the updated Android and Rust engine builds. Logs under
+target are explorer-live-final, explorer-cancel-final and explorer-revocation. The last
+mode revoked access after 2 MiB, verified empty roots and denied the stale handle,
+then restored permission and verified no partial. Repeat SHA-256 matched both sizes.
+The A26 never appeared. Stopped the disposable emulator. adb devices returned empty.
+Rust tests-explorer-verified.log had 203 passed and three ignored, including the
+separately run device test. The other two require the real clipboard or standalone
+throughput benchmark. See docs/PERFORMANCE.md and docs/THREAT_MODEL.md.
+
+### Remaining release work
+
+1. Repeat on the A26 using side-by-side debug and an owner-picked synthetic folder,
+   also testing process death, reboot, external permission loss, Wi-Fi changes,
+   simultaneous phones and vendor flags. No production app replacement.
+2. Exercise native drops and recursive upload/download with real Windows dialogs
+   in a disposable profile. Check long paths, links, concurrent conflicts and
+   interruption after finalization. The automated round trips use native engine
+   calls, not the drag/drop or folder picker path. Verify large on-phone copy near
+   the metadata request timeout and recheck outcomes after any lost response.
+3. Repeat the paired tray and UI comparisons against c187385 under identical
+   profiles without automation overhead, with final code and release-equivalent
+   APKs. Collect sustained handle and task counts and device power. Re-run the
+   full Android regression matrix including the previously known Gallery assertion.
+4. Restart from byte zero only. There is no negotiated resume checkpoint or safe
+   conditional replace. No native outbound drag, cross-share move or Android folder
+   copy. Inspect destinations after interrupted actions before manually retrying.
+   Review these limitations before considering a release. No versions changed.

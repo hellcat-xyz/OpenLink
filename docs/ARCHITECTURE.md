@@ -234,3 +234,31 @@ Specification §11.7, decisions D-12 and D-26, threat T27.
 - **Downloads.** MediaStore content URIs enter the existing file-offer engine. Normal transfer
   permission, acceptance, integrity checks, destination naming and cancellation still apply.
   Revocation stops pending Gallery offers and active Gallery-origin transfers.
+
+## 16. Shared folders (development)
+
+The [Files browser](SHARED_FOLDERS.md) loads on demand. Ordinary transfers and
+Gallery retain independent permissions. A paired PC can request an explorer lease
+when both peers negotiate [explorer](../protocol/specification.md#1114-explorer-development).
+The phone checks per-share grants independently for reads and mutations.
+
+- Android keeps picker grants in the system and persists share labels and access
+  lists with device trust. A changed sharing epoch cancels the active lease.
+  ExplorerWire validates flat requests in Kotlin core. ExplorerSession binds the
+  authenticated PC and epoch to DocumentTree, which owns provider calls, handles
+  and one listing snapshot. There is no periodic storage scan.
+- The Rust engine reuses the pinned binary Gallery listener. Separate magic, tokens,
+  pending slots and cancellation keep the two services independent. Each lease
+  executes one request at a time. An upload or download switches the same socket
+  into the existing single-file SHA-256 pipeline until its acknowledgement.
+- Tauri mediates selections, inbound drops, batch traversal and directory guards.
+  IPC exposes bounded metadata, binary previews and transfer counters. The webview
+  never supplies a local path. Closing it releases the viewer while an authorized
+  transfer can finish in the native task. The next window can inspect its status.
+- The UI keys browser state to the phone and authorization epoch, discards obsolete
+  page responses and renders a window of rows. Search walks immediate-child pages
+  within a bounded scope on demand. Switching to another phone clears selection,
+  history, preview URLs and the internal copy/cut selection.
+- Android renders PDF page one in an isolated process and obtains thumbnails from
+  the local provider. Text and allowlisted small media previews remain in memory
+  only while open. Original files are never launched by the explorer.

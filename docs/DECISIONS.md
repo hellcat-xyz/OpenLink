@@ -267,3 +267,20 @@ Keep COM activation and sample production in a small x64 native DLL and decode t
 The source adapts Microsoft's MIT-licensed Windows camera sample. The native components use Microsoft's header-only Windows Implementation Libraries v1.0.250325.1 (MIT) for COM, handle ownership and HRESULT handling. The existing Windows SDK supplies C++/WinRT, Media Foundation and the H.264 decoder. See the native camera directory for the source revision, license and build instructions.
 
 For v0.4, the normal Camera2 session remains preferred. A supported fixed 120 fps constrained session can supply a 60 fps target through MediaCodec surface input rate limiting, preserving the encoded reference chain. Both endpoints disable camera adjustments for all 60 fps sessions. Native delivery offers 720p at 30 or 60 fps and uses the latest fresh decoded frame at each output sample deadline.
+
+### Shared folders on local document trees (development)
+
+Use Android's native picker and the verified system external-storage documents
+provider. The system grant alone is insufficient. A separate disabled-by-default
+policy ties each tree to approved paired identities. Reuse pinned TLS, Gallery
+framing and the existing file stream with separate lease tokens and a distinct
+capability. There are no new runtime dependencies.
+
+Document IDs can change, timestamps can be missing and a descriptor may be a pipe.
+The first protocol uses forward-only streaming and restarts after interruption.
+It has no authenticated resume checkpoint or conditional replace. Keep both uses
+provider naming or Windows no-replace publication. A move requires a native move
+within one tree. File copy stages and checks the destination before publishing.
+There is no copy-and-delete fallback. Native outbound Windows shell drag would
+require delayed data objects, stream lifetime management and cancellation after
+the window closes. Download is the supported export action.

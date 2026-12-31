@@ -126,6 +126,9 @@ Available capture modes depend on the Android camera and H.264 encoder. The app 
 
 v0.4.0-alpha.1 adds Webcam. Update both apps before using it.
 
+The development branch adds [Shared folders](docs/SHARED_FOLDERS.md) under Files.
+Both devices need a development build. Folder access starts disabled.
+
 OpenLink is in public alpha. Keep backups of files you transfer. See the
 [published release notes](https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.4.0-alpha.1) and
 [development status](docs/DEVELOPMENT_STATUS.md) for test coverage and open issues.

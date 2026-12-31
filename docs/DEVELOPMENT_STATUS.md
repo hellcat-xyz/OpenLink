@@ -7,6 +7,36 @@ Single source of truth for progress, risks, open questions and recorded results.
 - v0.4.0-alpha.1 adds Webcam. Android version code is 4. See the [release notes](release-notes/v0.4.0-alpha.1.md).
 - Physical screen-mirroring checks are tracked in the [verification report](SCREEN_MIRRORING_VERIFICATION.md) and [acceptance checklist](SCREEN_MIRRORING_ACCEPTANCE.md).
 
+## Shared folder development, 2026-12-31
+
+- Unreleased work on feat/remote-file-explorer builds on c187385. The calling branch
+  remains separate. Both apps still report v0.4.0-alpha.1.
+- [Shared folders](SHARED_FOLDERS.md) adds explicit per-PC Android consent and a
+  lazy Files browser using pinned TLS, opaque lease-scoped document handles and
+  existing file stream workers. The first implementation accepts only the verified
+  system external-storage documents provider. See the [protocol](../protocol/specification.md#1114-explorer-development)
+  and [security review](THREAT_MODEL.md#shared-document-trees-review-development).
+- API 37 side-by-side debug instrumentation exercised the real system picker grant,
+  authorization, tree operations and staged files. A Windows Rust test engine verified
+  1 KiB and 64 MiB transfers with SHA-256. Repeating an interrupted upload exposed a
+  blocked disk reader. Closing the free buffer channel restored normal shutdown.
+- Rust core and desktop passed 203 tests. The opt-in device test ran separately
+  in all three modes. Kotlin core passed 70 tests. The latest debug emulator
+  round trip, cancellation and mid-upload revocation checks passed. The Windows
+  guard test exposed a rename race during development. Read access and appropriate
+  sharing modes now keep the root pinned through actual no-replace publication.
+- An isolated optimized Tauri build paired with the emulator, opened Files,
+  displayed 1,200 entries and a PDF preview, released WebView2 in the tray and
+  reopened still connected. Its open working set was above the historic reference
+  under different conditions. No performance improvement is inferred.
+- The desktop production bundle, 69-command IPC check and synthetic Edge navigation
+  test passed. The [performance report](PERFORMANCE.md) separates measurements by
+  process and workload. Hardware, provider and release gates remain tracked in the
+  [resume notes](spikes/FILE_EXPLORER_RESUME.md).
+- No automatic restart, conditional replacement, on-phone recursive folder copy,
+  cross-share move, shell mounting or outbound native drag. Interrupted transfers
+  require inspecting the destination before selecting missing files to send again.
+
 ## Performance engineering, 2026-12-30
 
 - Added local Windows process-tree and Android PSS sampling, startup timing and repeated window lifecycle checks. See [performance methodology and results](PERFORMANCE.md).
