@@ -9,9 +9,11 @@
 .ex-bar, .ex-bar label, .ex-crumbs, .ex-crumbs button { display: flex; align-items: center; gap: 5px; }
 .ex-bar { min-height: 38px; flex-wrap: wrap; color: var(--text-secondary); }
 .ex-crumbs { flex: 1; min-width: 100px; overflow: auto; scrollbar-width: thin; }
-.ex-crumbs button { flex-shrink: 0; border: 0; background: none; color: var(--text-secondary); font: inherit; padding: 4px; cursor: pointer; }
+.ex-crumbs button { min-width: 52px; border: 0; background: none; color: var(--text-secondary); font: inherit; padding: 4px; cursor: pointer; }
 .ex-crumbs button:hover { color: var(--text-primary); background: var(--bg-hover); border-radius: 5px; }
-.ex-crumbs button:last-child { color: var(--text-primary); font-weight: 550; }
+.ex-crumbs button span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.ex-crumbs button svg { flex-shrink: 0; }
+.ex-crumbs button:last-child { flex-shrink: 0; max-width: 70%; color: var(--text-primary); font-weight: 550; }
 .ex-search, .ex-bar select, .ex-question input, .ex-question select {
   height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border);
   color: var(--text-primary); background: var(--bg-elevated); font: inherit;

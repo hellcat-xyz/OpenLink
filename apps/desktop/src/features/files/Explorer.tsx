@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ContextMenu } from "radix-ui";
 import {
   ArrowLeft01Icon, ArrowRight01Icon, ArrowUp02Icon, ArrowDown02Icon, Folder01Icon,
@@ -92,6 +92,7 @@ function Browser({ viewer, progress, reconnect, started }: {
   const [scroll, setScroll] = useState(0);
   const [cursor, setCursor] = useState(0);
   const anchor = useRef(0);
+  const crumbs = useRef<HTMLElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const stop = useRef<AbortController | null>(null);
   const toast = useToast();
@@ -115,6 +116,10 @@ function Browser({ viewer, progress, reconnect, started }: {
     if (locked || !history[index + delta]) return;
     setSearch(""); setRecursive(false); setIndex(index + delta);
   }
+  useLayoutEffect(() => {
+    const nav = crumbs.current;
+    if (nav) nav.scrollLeft = nav.scrollWidth;
+  }, [path, size[0]]);
   useEffect(() => {
     const node = list.current!;
     const observer = new ResizeObserver(([entry]) => {
@@ -305,9 +310,9 @@ function Browser({ viewer, progress, reconnect, started }: {
     <div className="ex-bar">
       <IconButton label="Back" icon={ArrowLeft01Icon} disabled={!index || locked} onClick={() => travel(-1)} />
       <IconButton label="Forward" icon={ArrowRight01Icon} disabled={index === history.length - 1 || locked} onClick={() => travel(1)} />
-      <nav aria-label="Folder path" className="ex-crumbs">
-        <button onClick={() => navigate([])}>Shared folders</button>
-        {path.map((p, i) => <button key={p.id} title={p.name} onClick={() => navigate(path.slice(0, i + 1))}><Icon size={13} icon={ArrowRight01Icon} />{p.name}</button>)}
+      <nav ref={crumbs} aria-label="Folder path" className="ex-crumbs">
+        <button title="Shared folders" aria-current={folder ? undefined : "location"} onClick={() => navigate([])}><span>Shared folders</span></button>
+        {path.map((p, i) => <button key={p.id} title={p.name} aria-current={i === path.length - 1 ? "location" : undefined} onClick={() => navigate(path.slice(0, i + 1))}><Icon size={13} icon={ArrowRight01Icon} /><span>{p.name}</span></button>)}
       </nav>
       <IconButton label="Refresh" icon={ReloadIcon} disabled={locked} onClick={refresh} />
       <label className="ex-search"><Icon icon={Search01Icon} size={15} /><input aria-label="Search current folder" placeholder="Search here…" type="search"

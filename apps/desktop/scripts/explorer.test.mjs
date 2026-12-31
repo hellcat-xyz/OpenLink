@@ -124,6 +124,15 @@ try {
   await page.evaluate(() => document.documentElement.dataset.theme = "light");
   await page.waitForTimeout(250);
   await page.screenshot({ path: "../../target/explorer-ui/light.png" });
+  await option("Drafts").dblclick();
+  const current = page.locator(".ex-crumbs [aria-current=location]");
+  await page.getByText("Old response", {exact:true}).waitFor();
+  assert.equal(await current.innerText(), "Drafts");
+  assert.ok(await current.evaluate(node => {
+    const path = node.parentElement.getBoundingClientRect();
+    const item = node.getBoundingClientRect();
+    return item.right <= path.right + 1 && item.left >= path.left - 1;
+  }));
   await page.getByText("Galaxy", { exact: true }).first().click();
   await option("Work").waitFor();
   assert.equal(await option("Report 1199.txt").count(), 0);
