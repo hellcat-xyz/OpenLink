@@ -561,3 +561,25 @@ pub async fn choose_download_folder(
         .await?;
     Ok(Some(dir.display().to_string()))
 }
+
+#[cfg(test)]
+mod drop_tests {
+    use super::*;
+
+    #[test]
+    fn explorer_claims_files_and_folders_once() -> Result<(), String> {
+        let store = DropStore::default();
+        *store.current.lock().unwrap_or_else(PoisonError::into_inner) = Some(NativeDrop {
+            id: 42,
+            files: vec!["sample.txt".into()],
+            folders: vec!["nested".into()],
+        });
+        assert!(store.take_for_explorer(41).is_err());
+        assert_eq!(
+            store.take_for_explorer(42)?,
+            [PathBuf::from("sample.txt"), PathBuf::from("nested")]
+        );
+        assert!(store.take_for_explorer(42).is_err());
+        Ok(())
+    }
+}

@@ -187,11 +187,10 @@ pub(in crate::engine) async fn serve(
         let Ok(Ok(response)) = result else { return };
         if response.is_ok()
             && let Some(transfer) = job.transfer
+            && let Err(error) = transfer.run(&mut stream, &cancel).await
         {
-            if let Err(error) = transfer.run(&mut stream, &cancel).await {
-                let _ = job.reply.send(Err(error));
-                return;
-            }
+            let _ = job.reply.send(Err(error));
+            return;
         }
         let _ = job.reply.send(response);
     }

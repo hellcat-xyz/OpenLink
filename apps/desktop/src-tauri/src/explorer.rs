@@ -338,10 +338,9 @@ pub fn explorer_cancel(state: State<'_, ExplorerState>, viewer: u32) {
         .batch
         .as_ref()
         .filter(|b| b.viewer == viewer && b.active())
+        && let Some(lease) = batch.cancel.upgrade()
     {
-        if let Some(lease) = batch.cancel.upgrade() {
-            lease.close();
-        }
+        lease.close();
     }
 }
 
@@ -535,6 +534,13 @@ fn folder(dir: &Path, name: &str, keep: bool) -> Result<Option<PathBuf>, String>
     Err(LOCAL.into())
 }
 
+fn check_budget(done: usize, queued: usize, adding: usize, depth: usize) -> Result<(), String> {
+    if (adding != 0 && depth > 32) || done.saturating_add(queued).saturating_add(adding) > LIMIT {
+        return Err(TOO_MANY.into());
+    }
+    Ok(())
+}
+
 fn skip(batch: &Batch) {
     batch.skipped.fetch_add(1, Ordering::Relaxed);
 }
@@ -561,15 +567,13 @@ async fn run(
         if lease.closed() {
             return Err("Transfer stopped.".into());
         }
+        let depth = match &item {
+            Work::Up(_, _, d) | Work::Down(_, _, d) => *d,
+        };
+        check_budget(count, queue.len(), 1, depth)?;
         count += 1;
-        if count > LIMIT {
-            return Err(TOO_MANY.into());
-        }
         match item {
             Work::Up(path, to, depth) => {
-                if depth > 32 {
-                    return Err(TOO_MANY.into());
-                }
                 let _guard = pin(&path, false)?;
                 let meta = fs::symlink_metadata(&path).map_err(|_| LOCAL)?;
                 let name = path
@@ -590,9 +594,7 @@ async fn run(
                         Ok(page) => {
                             let child = page.items.first().filter(|e| e.folder).ok_or(LOCAL)?;
                             for entry in fs::read_dir(&path).map_err(|_| LOCAL)? {
-                                if count + queue.len() >= LIMIT {
-                                    return Err(TOO_MANY.into());
-                                }
+                                check_budget(count, queue.len(), 1, depth + 1)?;
                                 queue.push(Work::Up(
                                     entry.map_err(|_| LOCAL)?.path(),
                                     child.id.clone(),
@@ -632,7 +634,7 @@ async fn run(
                 }
             }
             Work::Down(id, dir, depth) => {
-                if depth > 32 || !visited.insert(id.clone()) {
+                if !visited.insert(id.clone()) {
                     return Err(TOO_MANY.into());
                 }
                 let _guard = pin(&dir, true)?;
@@ -656,9 +658,7 @@ async fn run(
                             .page(Request::List { id: &id, offset })
                             .await
                             .map_err(message)?;
-                        if count + queue.len() + page.items.len() > LIMIT {
-                            return Err(TOO_MANY.into());
-                        }
+                        check_budget(count, queue.len(), page.items.len(), depth + 1)?;
                         queue.extend(
                             page.items
                                 .into_iter()
@@ -689,6 +689,15 @@ async fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn traversal_checks_the_entire_queue_before_adding_children() {
+        assert!(check_budget(1000, 3000, 96, 32).is_ok());
+        assert!(check_budget(1001, 3000, 96, 32).is_err());
+        assert!(check_budget(1, 0, 1, 33).is_err());
+        assert!(check_budget(4096, 0, 0, 33).is_ok());
+        assert!(check_budget(1, usize::MAX, 1, 1).is_err());
+    }
+
     #[test]
     fn rejects_names_that_would_break_the_lease() {
         for name in [
