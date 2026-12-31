@@ -137,9 +137,13 @@ const MAX: u64 = 9_007_199_254_740_991;
 
 fn parse(bytes: &[u8], offset: Option<u32>) -> Result<Page, CommandError> {
     let invalid = || CommandError::InvalidInput("folder response");
+    if bytes.len() > 256 * 1024 {
+        return Err(invalid());
+    }
     let page: Page = serde_json::from_slice(bytes).map_err(|_| invalid())?;
     let mut seen = std::collections::HashSet::new();
-    if page.items.len() > 96
+    if offset.is_some_and(|n| n > 16384 || page.items.len() > (16384 - n) as usize)
+        || page.items.len() > 96
         || page.next.is_some_and(|next| {
             next > 16384
                 || page.items.is_empty()
@@ -153,6 +157,7 @@ fn parse(bytes: &[u8], offset: Option<u32>) -> Result<Page, CommandError> {
                 || e.name.chars().any(|c| {
                     c.is_control() || matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}')
                 })
+                || e.mime.is_empty()
                 || e.mime.len() > 128
                 || !e
                     .mime
@@ -266,6 +271,14 @@ mod tests {
         let valid = serde_json::json!({"items":[{"id":"AAAAAAAAAAAAAAAAAAAAAA","name":"sample","mime":"text/plain","folder":false,"actions":[]}],"next":1});
         assert!(parse(valid.to_string().as_bytes(), Some(0)).is_ok());
         assert!(parse(valid.to_string().as_bytes(), Some(1)).is_err());
+        assert!(parse(br#"{"items":[],"next":0}"#, Some(0)).is_err());
+        assert!(parse(br#"{"items":[]}"#, Some(u32::MAX)).is_err());
+        assert!(parse(br#"{"items":[],"unexpected":true}"#, None).is_err());
+        let mut end = valid.clone();
+        if let Some(obj) = end.as_object_mut() {
+            obj.remove("next");
+        }
+        assert!(parse(end.to_string().as_bytes(), Some(16384)).is_err());
         for (key, value) in [
             ("name", serde_json::json!("a\u{202e}cod")),
             ("size", serde_json::json!(MAX + 1)),

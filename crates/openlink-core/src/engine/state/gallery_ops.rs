@@ -94,13 +94,21 @@ impl Shared {
         tokio::spawn(async move {
             tokio::select! {
                 () = deadline.cancelled() => {},
-                () = tokio::time::sleep(CLAIM_TIMEOUT) => {
-                    let mut state = shared.lock();
-                    if let Some(device) = state.devices.get_mut(&fp)
-                        && (if explorer { &device.feat.explorer } else { &device.feat.gallery }).as_ref().is_some_and(|lease| lease.token == token && lease.jobs.is_some())
-                    {
-                        if explorer { device.feat.explorer = None; } else { device.feat.gallery = None; }
-                    }
+                () = tokio::time::sleep(CLAIM_TIMEOUT) => {},
+            }
+            // Drop unclaimed jobs on cancellation too. A later lease owns a different token.
+            let mut state = shared.lock();
+            if let Some(device) = state.devices.get_mut(&fp) {
+                let slot = if explorer {
+                    &mut device.feat.explorer
+                } else {
+                    &mut device.feat.gallery
+                };
+                if slot
+                    .as_ref()
+                    .is_some_and(|lease| lease.token == token && lease.jobs.is_some())
+                {
+                    *slot = None;
                 }
             }
         });

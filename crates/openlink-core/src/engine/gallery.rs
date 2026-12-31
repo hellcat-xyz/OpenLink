@@ -107,6 +107,7 @@ impl Gallery {
         transfer: Option<super::explorer::Transfer>,
     ) -> Result<Vec<u8>, CommandError> {
         let (reply, result) = oneshot::channel();
+        let streaming = transfer.is_some();
         self.queue
             .try_send(Job {
                 transfer,
@@ -118,6 +119,11 @@ impl Gallery {
                 mpsc::error::TrySendError::Full(_) => CommandError::Busy,
                 mpsc::error::TrySendError::Closed(_) => CommandError::NotConnected,
             })?;
+        // Keep the caller's pinned directory handles until the disk worker has
+        // finished cleanup. The lease owner drops queued jobs on cancellation.
+        if streaming {
+            return result.await.unwrap_or(Err(CommandError::NotConnected));
+        }
         tokio::select! {
             biased;
             () = self.cancel.cancelled() => Err(CommandError::NotConnected),
@@ -129,5 +135,44 @@ impl Gallery {
 impl Drop for Gallery {
     fn drop(&mut self) {
         self.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{engine::explorer::Transfer, files::stream::Source};
+
+    #[tokio::test]
+    async fn cancellation_waits_for_the_transfer_worker_to_release_its_job() {
+        let (queue, mut jobs) = mpsc::channel(1);
+        let lease = Gallery {
+            queue,
+            cancel: CancellationToken::new(),
+        };
+        let source = Source {
+            path: "unused".into(),
+            size: 0,
+            modified: None,
+        };
+        let job = Transfer::Upload(source, Default::default());
+        let call = lease.submit(Vec::new(), 0, Some(job));
+        tokio::pin!(call);
+        let mut queued = None;
+        tokio::select! {
+            biased;
+            _ = &mut call => {},
+            job = jobs.recv() => queued = job,
+        }
+        assert!(queued.is_some());
+        lease.close();
+        let finished = tokio::select! {
+            biased;
+            _ = &mut call => true,
+            () = std::future::ready(()) => false,
+        };
+        assert!(!finished);
+        drop(queued);
+        assert!(matches!(call.await, Err(CommandError::NotConnected)));
     }
 }
