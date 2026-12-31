@@ -1,0 +1,15 @@
+[
+  {"op":"roots","seq":1},
+  {"op":"list","id":"AAAAAAAAAAAAAAAAAAAAAA","offset":96,"seq":2},
+  {"op":"stat","id":"AAAAAAAAAAAAAAAAAAAAAA","seq":3},
+  {"op":"mkdir","id":"AAAAAAAAAAAAAAAAAAAAAA","name":"sample.txt","keep":false,"seq":4},
+  {"op":"rename","id":"AAAAAAAAAAAAAAAAAAAAAA","name":"sample.txt","keep":false,"seq":5},
+  {"op":"copy","id":"AAAAAAAAAAAAAAAAAAAAAA","to":"AQEBAQEBAQEBAQEBAQEBAQ","keep":false,"seq":6},
+  {"op":"move","id":"AAAAAAAAAAAAAAAAAAAAAA","to":"AQEBAQEBAQEBAQEBAQEBAQ","keep":false,"seq":7},
+  {"op":"delete","id":"AAAAAAAAAAAAAAAAAAAAAA","seq":8},
+  {"op":"thumbnail","id":"AAAAAAAAAAAAAAAAAAAAAA","seq":9},
+  {"op":"pdf","id":"AAAAAAAAAAAAAAAAAAAAAA","seq":10},
+  {"op":"preview","id":"AAAAAAAAAAAAAAAAAAAAAA","seq":11},
+  {"op":"upload","id":"AAAAAAAAAAAAAAAAAAAAAA","name":"sample.txt","size":4294967297,"keep":false,"seq":12},
+  {"op":"download","id":"AAAAAAAAAAAAAAAAAAAAAA","size":4294967297,"seq":13}
+]

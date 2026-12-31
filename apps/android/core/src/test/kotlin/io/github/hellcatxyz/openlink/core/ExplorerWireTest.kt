@@ -4,9 +4,22 @@ import io.github.hellcatxyz.openlink.core.protocol.ExplorerWire
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
+import java.io.File
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 
 class ExplorerWireTest {
     private val id = "AAAAAAAAAAAAAAAAAAAAAA"
+
+    @Test fun readsSharedRequestSequence() {
+        val file = File(System.getProperty("openlink.fixtures"), "explorer/requests.json")
+        val wire = ExplorerWire()
+        val requests = Json.parseToJsonElement(file.readText()).jsonArray.map { wire.decode(it.toString().toByteArray()) }
+        assertEquals((1..13).toList(), requests.map { it.seq })
+        assertEquals(96, requests[1].offset)
+        assertEquals(4294967297L, requests.last().size)
+        assertEquals(requests[5].to, requests[6].to)
+    }
 
     @Test fun replayAndOutOfOrder() {
         val wire = ExplorerWire()

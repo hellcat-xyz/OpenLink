@@ -375,3 +375,38 @@ async fn document_lease_is_distinct_and_reset_cancels_inflight() {
     assert!(lease.closed());
     engine.shutdown().await;
 }
+
+#[test]
+fn document_requests_match_shared_wire_sequence() {
+    use openlink_core::engine::explorer::Request as Op;
+    let cases: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+        "../../../protocol/fixtures/v1/explorer/requests.json"
+    ))
+    .unwrap();
+    let id = "AAAAAAAAAAAAAAAAAAAAAA";
+    let to = "AQEBAQEBAQEBAQEBAQEBAQ";
+    let name = "sample.txt";
+    let keep = false;
+    let operations = [
+        Op::Roots,
+        Op::List { id, offset: 96 },
+        Op::Stat { id },
+        Op::Mkdir { id, name, keep },
+        Op::Rename { id, name, keep },
+        Op::Copy { id, to, keep },
+        Op::Move { id, to, keep },
+        Op::Delete { id },
+        Op::Thumbnail { id },
+        Op::Pdf { id },
+        Op::Preview { id },
+    ];
+    assert_eq!(cases.len(), operations.len() + 2);
+    for (index, op) in operations.iter().enumerate() {
+        let mut payload = serde_json::to_value(op).unwrap();
+        payload["seq"] = (index + 1).into();
+        assert_eq!(payload, cases[index]);
+    }
+    for case in &cases[11..] {
+        assert_eq!(case["size"], 4_294_967_297_u64);
+    }
+}
