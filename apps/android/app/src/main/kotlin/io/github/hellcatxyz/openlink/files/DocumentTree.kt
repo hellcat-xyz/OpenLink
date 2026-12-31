@@ -12,6 +12,7 @@ import android.util.Size
 import io.github.hellcatxyz.openlink.core.files.StreamSink
 import io.github.hellcatxyz.openlink.core.files.StreamSource
 import io.github.hellcatxyz.openlink.core.protocol.ExplorerWire.Request
+import io.github.hellcatxyz.openlink.core.protocol.ExplorerWire
 import io.github.hellcatxyz.openlink.core.protocol.FeatureLimits
 import io.github.hellcatxyz.openlink.core.protocol.key16
 import io.github.hellcatxyz.openlink.trust.FolderShare
@@ -286,18 +287,112 @@ internal class DocumentTree(
     /** Called by the file pipeline between chunks, including just before finalization. */
     fun live(r: Request): Boolean {
         val share = handles[r.id]?.share ?: return false
-        return runCatching { authorize(share, r.op == "upload") }.isSuccess
+        return runCatching { authorize(share, r.op == "upload" || r.op == "push") }.isSuccess
+    }
+
+    private data class Prepared(
+        val request: Request, val offset: Long, val digest: String, val file: java.io.File? = null,
+    )
+    private var prepared: Prepared? = null
+
+    /** Any intervening frame consumes the offer, even if the next operation fails. */
+    fun resetOffer() { prepared = null }
+
+    fun prepare(r: Request): ByteArray {
+        val size = requireNotNull(r.size)
+        require(size in ExplorerWire.MIN_RESUME..ExplorerWire.MAX_RESUME)
+        val write = r.op == "prepare_write"
+        val id = requireNotNull(r.id)
+        val n = if (write) destination(id) else resolve(id)
+        val grant = resolver.persistedUriPermissions.singleOrNull { it.uri == n.tree && it.isReadPermission }
+            ?: throw SecurityException()
+        val scope = Checkpoints.key(pc, policy.epoch.toString(), n.share.tree,
+            grant.persistedTime.toString(), n.item.doc, size.toString())
+        if (write) {
+            val name = requireNotNull(r.name)
+            checkName(n, name, r.keep)
+            val key = Checkpoints.key(scope, name, requireNotNull(r.version), requireNotNull(r.digest))
+            val file = Checkpoints.obtain(context, policy.epoch, key, size)
+            // Probe only our own fresh document, never an existing destination.
+            val probe = Pending(n, name, size, r.keep)
+            try {
+                probe.open(0).use { if (!probe.seekable) throw FolderError(4) }
+            } finally { probe.discard(0) }
+            val offset = file.length()
+            val hash = if (offset == 0L) EMPTY_DIGEST else file.inputStream().use {
+                Checkpoints.digest(it, offset, guard(n.share, true))
+            }
+            prepared = Prepared(r, offset, hash, file)
+            return buildJsonObject { put("offset", offset); put("digest", hash) }.toString().toByteArray()
+        }
+        if (n.item.modified == null || n.item.folder || n.item.size != size) throw FolderError(4)
+        val hash = input(n.uri).use {
+            if (!Checkpoints.canSeek(it.fd)) throw FolderError(4)
+            Checkpoints.digest(it, size, guard(n.share, false))
+        }
+        if (resolve(id).item != n.item) throw FolderError(2)
+        val key = Checkpoints.key(scope, n.item.modified.toString(), hash)
+        prepared = Prepared(r, size, hash)
+        return buildJsonObject { put("key", key); put("digest", hash) }.toString().toByteArray()
+    }
+
+    private fun guard(share: FolderShare, write: Boolean): () -> Unit {
+        var last = -500L
+        return {
+            if (!current()) throw SecurityException()
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - last >= 500) { authorize(share, write); last = now }
+        }
+    }
+
+    private fun consume(r: Request, write: Boolean): Prepared {
+        val offer = prepared
+        prepared = null
+        require(offer != null && offer.request.id == r.id && (offer.file != null) == write)
+        require(r.start <= offer.offset && (r.start != 0L || r.digest == EMPTY_DIGEST))
+        return offer
+    }
+
+    fun resumeUpload(r: Request): Pair<Long, StreamSink> {
+        val offer = consume(r, true)
+        val request = offer.request
+        val size = requireNotNull(request.size)
+        val n = destination(requireNotNull(r.id))
+        if (r.start != 0L && (offer.offset != r.start || offer.digest != r.digest)) throw FolderError(9)
+        return size - r.start to Checkpoints.Upload(requireNotNull(offer.file), r.start, size,
+            requireNotNull(request.digest), stage(n, requireNotNull(request.name), size, request.keep),
+            guard(n.share, true))
+    }
+
+    fun resumeDownload(r: Request): StreamSource {
+        val offer = consume(r, false)
+        val n = resolve(requireNotNull(r.id))
+        if (r.start > 0L && input(n.uri).use {
+                Checkpoints.digest(it, r.start, guard(n.share, false))
+            } != r.digest) throw FolderError(9)
+        return source(n, requireNotNull(offer.request.size), r.start)
+    }
+
+    private companion object {
+        const val EMPTY_DIGEST = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
 
     fun download(r: Request): StreamSource = source(resolve(requireNotNull(r.id)), requireNotNull(r.size))
 
-    private fun source(n: Node, length: Long): StreamSource {
+    private fun source(n: Node, length: Long, start: Long = 0): StreamSource {
         require(!n.item.folder && n.item.size == length)
         return object : StreamSource {
-            override val size = length
+            override val size = length - start
             override fun open(): InputStream {
                 authorize(n.share)
-                return object : java.io.FilterInputStream(input(n.uri)) {
+                val stream = input(n.uri)
+                if (start > 0L) try {
+                    if (android.system.Os.lseek(stream.fd, start, android.system.OsConstants.SEEK_SET) != start) throw IOException()
+                } catch (failure: Exception) {
+                    stream.close()
+                    throw IOException(failure)
+                }
+                return object : java.io.FilterInputStream(stream) {
                     override fun close() {
                         super.close()
                         if (stat(n.share, n.uri) != n.item) throw IOException()
@@ -318,6 +413,8 @@ internal class DocumentTree(
 
     private inner class Pending(val parent: Node, val name: String, val size: Long, val keep: Boolean) : StreamSink {
         private var temp: Uri? = null
+        var seekable = false
+            private set
         override fun open(index: Int): OutputStream {
             authorize(parent.share, true)
             val uri = DC.createDocument(resolver, parent.uri, "application/octet-stream", "OpenLink-${token()}.part")
@@ -328,6 +425,7 @@ internal class DocumentTree(
                 !i.has(Doc.FLAG_SUPPORTS_DELETE)) throw FolderError(4)
             val fd = resolver.openFileDescriptor(uri, "w", signal) ?: throw FolderError(2)
             try {
+                seekable = Checkpoints.canSeek(fd.fileDescriptor)
                 val volume = android.system.Os.fstatvfs(fd.fileDescriptor)
                 val block = volume.f_frsize.coerceAtLeast(1L)
                 if (size > 0 && 1 + (size - 1) / block > volume.f_bavail) throw FolderError(8)
@@ -359,7 +457,7 @@ internal class DocumentTree(
         }
 
         override fun discard(index: Int) {
-            temp?.let { runCatching { DC.deleteDocument(resolver, it) } }
+            try { temp?.let { DC.deleteDocument(resolver, it) } } catch (_: Exception) { /* Permission lost. */ }
             temp = null
         }
     }

@@ -95,7 +95,7 @@ private data class StoreFile(
  * The phone's trust store: one owner, whole-file atomic replacement with [AtomicFile]
  * (specification §9.1). A file that cannot be parsed is moved aside, never overwritten silently.
  */
-class TrustRepository(context: Context) {
+class TrustRepository(private val context: Context) {
     private val file = AtomicFile(File(context.noBackupFilesDir, "trusted-pcs.json"))
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val lock = Any()
@@ -112,6 +112,7 @@ class TrustRepository(context: Context) {
 
     init {
         synchronized(lock) { _pcs.value = load() }
+        io.github.hellcatxyz.openlink.files.Checkpoints.prune(context, _sharing.value.epoch)
     }
 
     private fun load(): List<TrustedPc> {
@@ -144,6 +145,7 @@ class TrustRepository(context: Context) {
         val next = listOf(pc) + _pcs.value.filter { it.id != pc.id }
         val safe = _sharing.value.without(pc.id)
         write(next, safe)
+        if (safe != _sharing.value) io.github.hellcatxyz.openlink.files.Checkpoints.prune(context, safe.epoch)
         _sharing.value = safe
         _pcs.value = next
     }
@@ -160,6 +162,7 @@ class TrustRepository(context: Context) {
         try {
             write(_pcs.value, next)
             _sharing.value = next
+            io.github.hellcatxyz.openlink.files.Checkpoints.prune(context, next.epoch)
         } catch (e: IOException) {
             _sharing.value = old.copy(enabled = false, epoch = next.epoch)
             throw e
@@ -207,6 +210,7 @@ class TrustRepository(context: Context) {
     /** Removal takes effect in memory first, then is written (specification §9). */
     fun remove(id: String): Boolean = synchronized(lock) {
         _sharing.value = _sharing.value.without(id)
+        io.github.hellcatxyz.openlink.files.Checkpoints.prune(context, _sharing.value.epoch)
         val next = _pcs.value.filter { it.id != id }
         _pcs.value = next
         try {

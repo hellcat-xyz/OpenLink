@@ -124,6 +124,8 @@ pub struct PeerSupport {
     pub webcam: bool,
     /// Separately scoped document trees.
     pub explorer: bool,
+    /// Optional resumable document transfers.
+    pub explorer_resume: bool,
     /// `gallery`.
     pub gallery: bool,
 }
@@ -144,6 +146,9 @@ impl PeerSupport {
             screen: features && capabilities.contains(crate::protocol::CAP_SCREEN),
             webcam: features && capabilities.contains(crate::protocol::CAP_WEBCAM),
             explorer: features && capabilities.contains(crate::protocol::CAP_EXPLORER),
+            explorer_resume: features
+                && capabilities.contains(crate::protocol::CAP_EXPLORER)
+                && capabilities.contains(crate::protocol::CAP_EXPLORER_RESUME),
             gallery: features && capabilities.contains(crate::protocol::CAP_GALLERY),
         }
     }

@@ -246,7 +246,13 @@ async fn real_android_documents() {
             assert_eq!(previews, 2);
             let path = scratch.join("cancel");
             let size = 64 * 1024 * 1024;
-            fs::File::create(&path).unwrap().set_len(size).unwrap();
+            let mut source = fs::File::create(&path).unwrap();
+            for i in 0..1024_u32 {
+                let mut bytes = vec![0x3c; 65536];
+                bytes[..4].copy_from_slice(&i.to_be_bytes());
+                source.write_all(&bytes).unwrap();
+            }
+            drop(source);
             let progress = Arc::new(Progress::default());
             let send = lease.upload(
                 folder,
@@ -255,14 +261,14 @@ async fn real_android_documents() {
                 Source {
                     path: path.clone(),
                     size,
-                    modified: None,
+                    modified: fs::metadata(&path).unwrap().modified().ok(),
                 },
                 progress.clone(),
             );
             let (result, ()) = tokio::join!(send, async {
                 timeout(wait, async {
                     while progress.bytes.load(std::sync::atomic::Ordering::Relaxed)
-                        < 2 * 1024 * 1024
+                        < 8 * 1024 * 1024
                     {
                         tokio::time::sleep(Duration::from_millis(20)).await;
                     }
@@ -270,15 +276,14 @@ async fn real_android_documents() {
                 .await
                 .unwrap();
                 if revoke {
-                    println!("Revoking after 2 MiB");
+                    println!("Revoking after 8 MiB");
                     signal("deny");
                 } else {
-                    println!("Cancelling after 2 MiB");
+                    println!("Cancelling after 8 MiB");
                     lease.close();
                 }
             });
             assert!(result.is_err());
-            fs::remove_file(path).unwrap();
             if revoke {
                 tokio::time::sleep(Duration::from_secs(1)).await;
                 let denied = engine.open_explorer(&id).unwrap();
@@ -323,10 +328,80 @@ async fn real_android_documents() {
                     .items
                     .is_empty()
             );
+            let resumed = Arc::new(Progress::default());
             again
-                .page(Request::Delete { id: &current.id })
+                .upload(
+                    &current.id,
+                    "cancel.bin",
+                    false,
+                    Source {
+                        path: path.clone(),
+                        size,
+                        modified: fs::metadata(&path).unwrap().modified().ok(),
+                    },
+                    resumed.clone(),
+                )
                 .await
                 .unwrap();
+            let upload_offset = resumed.reused.load(std::sync::atomic::Ordering::Relaxed);
+            if revoke {
+                assert_eq!(upload_offset, 0);
+            } else {
+                assert!(upload_offset > 0 && upload_offset < size);
+            }
+            println!("Retried upload at byte {upload_offset}");
+            let entries = again
+                .page(Request::List {
+                    id: &current.id,
+                    offset: 0,
+                })
+                .await
+                .unwrap();
+            assert_eq!(entries.items.len(), 1);
+            let down = Arc::new(Progress::default());
+            let receive = again.download(&entries.items[0], scratch.clone(), down.clone());
+            let (outcome, ()) = tokio::join!(receive, async {
+                timeout(wait, async {
+                    while down.bytes.load(std::sync::atomic::Ordering::Relaxed) < 4 * 1024 * 1024 {
+                        tokio::time::sleep(Duration::from_millis(10)).await;
+                    }
+                })
+                .await
+                .unwrap();
+                again.close();
+            });
+            assert!(outcome.is_err());
+            assert!(!scratch.join("cancel.bin").exists());
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            let third = engine.open_explorer(&id).unwrap();
+            let roots = third.page(Request::Roots).await.unwrap();
+            let entries = third
+                .page(Request::List {
+                    id: &roots.items[0].id,
+                    offset: 0,
+                })
+                .await
+                .unwrap();
+            let new_id = &entries.items.iter().find(|f| f.name == run).unwrap().id;
+            let docs = third
+                .page(Request::List {
+                    id: new_id,
+                    offset: 0,
+                })
+                .await
+                .unwrap();
+            let finished = Arc::new(Progress::default());
+            third
+                .download(&docs.items[0], scratch.clone(), finished.clone())
+                .await
+                .unwrap();
+            let download_offset = finished.reused.load(std::sync::atomic::Ordering::Relaxed);
+            assert!(download_offset > 0 && download_offset < size);
+            assert_eq!(digest(&path), digest(&scratch.join("cancel.bin")));
+            println!("Retried download at byte {download_offset}, SHA-256 equal");
+            fs::remove_file(scratch.join("cancel.bin")).unwrap();
+            fs::remove_file(path).unwrap();
+            third.page(Request::Delete { id: new_id }).await.unwrap();
             println!("Reconnected, no partials");
             return;
         }
@@ -387,6 +462,7 @@ async fn real_android_documents() {
     let status = child.wait().unwrap();
     let passed = reader.join().unwrap();
     let _ = fs::remove_file(scratch.join("trusted-devices.json"));
+    let _ = fs::remove_dir(scratch.join("explorer-parts"));
     let _ = fs::remove_dir(&scratch);
     if let Err(err) = outcome {
         std::panic::resume_unwind(err);

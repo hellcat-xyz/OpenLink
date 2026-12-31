@@ -1,0 +1,32 @@
+[
+  {
+    "op": "prepare_write",
+    "id": "AAAAAAAAAAAAAAAAAAAAAA",
+    "size": 8388608,
+    "name": "sample.bin",
+    "keep": false,
+    "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "seq": 1
+  },
+  {
+    "op": "push",
+    "id": "AAAAAAAAAAAAAAAAAAAAAA",
+    "start": 1048576,
+    "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 2
+  },
+  {
+    "op": "prepare_read",
+    "id": "AAAAAAAAAAAAAAAAAAAAAA",
+    "size": 8388608,
+    "seq": 3
+  },
+  {
+    "op": "pull",
+    "id": "AAAAAAAAAAAAAAAAAAAAAA",
+    "start": 1048576,
+    "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 4
+  }
+]

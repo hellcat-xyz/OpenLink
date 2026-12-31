@@ -396,6 +396,7 @@ function Browser({ viewer, progress, reconnect, started }: {
         {intent === "delete" && <p>{picked.slice(0, 5).map(i => i.name).join(", ")}{picked.length > 5 && "…"}</p>}
         {naming && <input autoFocus aria-label="Name" value={name} maxLength={255} placeholder="Name…" onChange={e => setName(e.target.value)}
           onKeyDown={e => { if (e.key === "Enter" && name.trim()) void commit(); }} />}
+        {typeof intent === "object" && !invalidDrop && <p>After an interruption, select the same files and destination. OpenLink verifies saved data before resuming when supported.</p>}
         {intent !== "delete" && !invalidDrop && <label>If a name exists
           <select value={keep ? "keep" : "skip"} disabled={intent === "paste" && clip?.cut} onChange={e => setKeep(e.target.value === "keep")}>
             <option value="skip">Skip</option><option value="keep">Keep both</option>

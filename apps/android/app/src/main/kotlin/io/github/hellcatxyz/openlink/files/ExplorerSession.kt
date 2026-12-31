@@ -21,6 +21,7 @@ internal class ExplorerSession(
     private val trust: TrustRepository,
     private val established: () -> Boolean,
     private val connect: suspend ((Socket) -> Unit) -> SSLSocket,
+    private val resume: Boolean,
 ) {
     private class Lease(val epoch: Long) {
         val signal = CancellationSignal()
@@ -83,11 +84,27 @@ internal class ExplorerSession(
                             if (time - window >= 1000) { window = time; requests = 0 }
                             if (++requests > 128) delay(1000 - (time - window))
                             val r = wire.decode(bytes)
+                            if (r.op != "push" && r.op != "pull") docs.resetOffer()
+                            var length = r.size
                             var source: StreamSource? = null
                             var sink: StreamSink? = null
                             var payload = ByteArray(0)
                             val status = try {
                                 when (r.op) {
+                                    "prepare_write", "prepare_read" -> {
+                                        if (!resume) throw FolderError(4)
+                                        payload = docs.prepare(r)
+                                    }
+                                    "push" -> {
+                                        if (!resume) throw FolderError(4)
+                                        val (remaining, upload) = docs.resumeUpload(r)
+                                        length = remaining
+                                        sink = upload
+                                    }
+                                    "pull" -> {
+                                        if (!resume) throw FolderError(4)
+                                        source = docs.resumeDownload(r)
+                                    }
                                     "download" -> source = docs.download(r)
                                     "upload" -> sink = docs.upload(r)
                                     else -> payload = docs.perform(r)
@@ -117,7 +134,7 @@ internal class ExplorerSession(
                                 FileStream.send(input, out, listOf(it), Progress(), ::cancelled) { socket.soTimeout = 120000 }
                             }
                             sink?.let {
-                                FileStream.receive(input, out, listOf(requireNotNull(r.size)), it, Progress(), ::cancelled)
+                                FileStream.receive(input, out, listOf(requireNotNull(length)), it, Progress(), ::cancelled)
                             }
                         }
                     }

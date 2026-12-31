@@ -21,6 +21,25 @@ class ExplorerWireTest {
         assertEquals(requests[5].to, requests[6].to)
     }
 
+    @Test fun checkedResumeFrames() {
+        val file = File(System.getProperty("openlink.fixtures"), "explorer/resume.json")
+        val wire = ExplorerWire()
+        val cases = Json.parseToJsonElement(file.readText()).jsonArray
+        val requests = cases.map { wire.decode(it.toString().toByteArray()) }
+        assertEquals(listOf("prepare_write", "push", "prepare_read", "pull"), requests.map { it.op })
+        assertEquals(1048576L, requests.last().start)
+        assertEquals("b".repeat(64), requests.first().version)
+        for (bad in listOf("-1", "1073741825", "1.0", "null")) {
+            assertThrows(IllegalArgumentException::class.java) {
+                ExplorerWire().decode(cases[1].toString().replace("1048576", bad).toByteArray())
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ExplorerWire().decode(cases[0].toString().replace("a".repeat(64), "ABC").toByteArray())
+        }
+        assertThrows(IllegalArgumentException::class.java) { wire.decode(cases.last().toString().toByteArray()) }
+    }
+
     @Test fun replayAndOutOfOrder() {
         val wire = ExplorerWire()
         val delete = """{"op":"delete","seq":2,"id":"$id"}""".toByteArray()

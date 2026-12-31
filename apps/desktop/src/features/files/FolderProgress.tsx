@@ -25,6 +25,7 @@ export function TransferSummary({ progress }: { progress: FolderProgress }) {
   return <div className="folder-progress" role="status">
       <strong>{progress.result || "Transferring"}</strong>
       <span>{progress.completed} verified{progress.skipped > 0 && " · " + progress.skipped + " skipped"} · {formatBytes(progress.bytes)}</span>
+      {progress.resumed > 0 && <span>{formatBytes(progress.resumed)} reused</span>}
       {!progress.result && <>
         <progress max={Math.max(1, progress.total)} value={progress.bytes} aria-label="Bytes transferred" />
         {progress.speed > 0 && <span>{formatBytes(progress.speed)}/s · {formatEta((progress.total - progress.bytes) / progress.speed)} left in current file</span>}

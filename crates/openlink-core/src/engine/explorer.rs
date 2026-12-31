@@ -1,4 +1,25 @@
 //! Document operations on an authenticated, sequential binary lease.
+use crate::files::stream::checkpoint;
+pub(crate) use checkpoint::Scope;
+const EMPTY_DIGEST: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+fn eligible(size: u64) -> bool {
+    (checkpoint::MIN..=checkpoint::MAX).contains(&size)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WriteOffer {
+    offset: u64,
+    digest: String,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReadOffer {
+    key: String,
+    digest: String,
+}
+
 use super::{CommandError, gallery::Gallery};
 use crate::files::{
     names,
@@ -91,7 +112,8 @@ pub enum Request<'a> {
 }
 
 pub(crate) enum Transfer {
-    Upload(Source, Arc<Progress>),
+    Upload(Source, Arc<Progress>, u64),
+    Pull(PathBuf, Target, Arc<Progress>, checkpoint::Part),
     Download(PathBuf, Target, Arc<Progress>),
 }
 
@@ -102,8 +124,11 @@ impl Transfer {
         cancel: &CancellationToken,
     ) -> Result<(), CommandError> {
         let result = match self {
-            Self::Upload(source, progress) => {
-                stream::send(socket, Arc::from([source]), &progress, cancel).await
+            Self::Pull(dir, target, progress, part) => {
+                part.receive(socket, dir, target, &progress, cancel).await
+            }
+            Self::Upload(source, progress, start) => {
+                stream::send_from(socket, Arc::from([source]), &progress, cancel, start).await
             }
             Self::Download(dir, target, progress) => {
                 let tag = Key16::random().ok_or(CommandError::Busy)?.to_wire();
@@ -222,6 +247,32 @@ impl Explorer {
         self.call(op, max, None).await
     }
 
+    async fn inspect(
+        &self,
+        source: &Source,
+        length: u64,
+    ) -> Result<(String, String), CommandError> {
+        let source = source.clone();
+        let gate = self.0.cancel.clone();
+        tokio::task::spawn_blocking(move || checkpoint::inspect(&source, length, &gate))
+            .await
+            .map_err(|_| CommandError::NotConnected)?
+            .map_err(|_| CommandError::Refused("Source changed or unavailable".into()))
+    }
+
+    async fn prepare<T: serde::de::DeserializeOwned>(
+        &self,
+        body: serde_json::Value,
+    ) -> Result<Option<T>, CommandError> {
+        match self.call(body, 512, None).await {
+            Ok(bytes) => serde_json::from_slice(&bytes)
+                .map(Some)
+                .map_err(|_| CommandError::InvalidInput("checkpoint")),
+            Err(CommandError::NotSupported) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
     /// Transfer one explicit local source using the normal file pipeline.
     pub async fn upload(
         &self,
@@ -234,9 +285,30 @@ impl Explorer {
         if source.size > MAX {
             return Err(CommandError::InvalidInput("size"));
         }
+        if self.0.resume.is_some() && source.modified.is_some() && eligible(source.size) {
+            let (digest, version) = self.inspect(&source, source.size).await?;
+            let request = serde_json::json!({"op":"prepare_write","id":id,"name":name,"size":source.size,"keep":keep,"digest":digest,"version":version});
+            if let Some(offer) = self.prepare::<WriteOffer>(request).await? {
+                if offer.offset > source.size || !checkpoint::valid(&offer.digest) {
+                    return Err(CommandError::InvalidInput("checkpoint"));
+                }
+                let mut start = 0;
+                let mut prefix = EMPTY_DIGEST;
+                if offer.offset != 0 && self.inspect(&source, offer.offset).await?.0 == offer.digest
+                {
+                    start = offer.offset;
+                    prefix = &offer.digest;
+                }
+                let push = serde_json::json!({"op":"push","id":id,"start":start,"digest":prefix});
+                return self
+                    .call(push, 0, Some(Transfer::Upload(source, progress, start)))
+                    .await
+                    .map(|_| ());
+            }
+        }
         let body =
             serde_json::json!({"op":"upload","id":id,"name":name,"size":source.size,"keep":keep});
-        self.call(body, 0, Some(Transfer::Upload(source, progress)))
+        self.call(body, 0, Some(Transfer::Upload(source, progress, 0)))
             .await
             .map(|_| ())
     }
@@ -257,6 +329,48 @@ impl Explorer {
             name: names::sanitize(&item.name),
             size,
         };
+        if let Some(scope) = self
+            .0
+            .resume
+            .clone()
+            .filter(|_| item.modified.is_some() && eligible(size))
+        {
+            let prepare = serde_json::json!({"op":"prepare_read","id":item.id,"size":size});
+            if let Some(offer) = self.prepare::<ReadOffer>(prepare).await? {
+                if !checkpoint::valid(&offer.key) || !checkpoint::valid(&offer.digest) {
+                    return Err(CommandError::InvalidInput("checkpoint"));
+                }
+                let dest = dir.clone();
+                let entry = target.clone();
+                let gate = self.0.cancel.clone();
+                let part = tokio::task::spawn_blocking(move || {
+                    scope.open(&offer.key, &offer.digest, &dest, &entry, &gate)
+                })
+                .await
+                .map_err(|_| CommandError::NotConnected)?;
+                if let Ok(part) = part {
+                    let pull = serde_json::json!({"op":"pull","id":item.id,"start":part.offset,"digest":part.prefix});
+                    // A mismatch rejects the offer before any stream or publication.
+                    // Discard the bad private prefix and issue a fresh ordinary read only.
+                    let result = self
+                        .call(
+                            pull,
+                            0,
+                            Some(Transfer::Pull(
+                                dir.clone(),
+                                target.clone(),
+                                progress.clone(),
+                                part,
+                            )),
+                        )
+                        .await;
+                    if !matches!(&result,Err(CommandError::Refused(msg)) if msg == "Checkpoint mismatch")
+                    {
+                        return result.map(|_| ());
+                    }
+                }
+            }
+        }
         self.call(body, 0, Some(Transfer::Download(dir, target, progress)))
             .await
             .map(|_| ())

@@ -412,6 +412,8 @@ impl Engine {
             .load()
             .map_err(EngineError::TrustStore)?;
         let (inner, snapshot) = state::Shared::new(&config, identity, persistence, loaded)?;
+        let parts = inner.checkpoint_dir.clone();
+        tokio::task::spawn_blocking(move || crate::files::stream::checkpoint::prune(&parts, None));
         let listener = bind(&config).await;
         let task = conn::start(Arc::clone(&inner), listener, config.advertise);
         Ok(Self {

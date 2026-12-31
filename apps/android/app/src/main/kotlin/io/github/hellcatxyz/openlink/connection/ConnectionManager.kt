@@ -298,7 +298,7 @@ class ConnectionManager(
         val fileConnection: suspend () -> javax.net.ssl.SSLSocket = { connectTo(Alpn.FILE) }
         val config = SessionConfig(
             localHello = hello(
-                listOf(Capabilities.DEVICE_INFO, Capabilities.BATTERY, Capabilities.FEATURES, Capabilities.NOTIFICATIONS, Capabilities.CLIPBOARD, Capabilities.FILES, Capabilities.REPLIES, Capabilities.MEDIA, Capabilities.RING, Capabilities.SCREEN, Capabilities.GALLERY, Capabilities.EXPLORER, Capabilities.WEBCAM),
+                listOf(Capabilities.DEVICE_INFO, Capabilities.BATTERY, Capabilities.FEATURES, Capabilities.NOTIFICATIONS, Capabilities.CLIPBOARD, Capabilities.FILES, Capabilities.REPLIES, Capabilities.MEDIA, Capabilities.RING, Capabilities.SCREEN, Capabilities.GALLERY, Capabilities.EXPLORER, Capabilities.EXPLORER_RESUME, Capabilities.WEBCAM),
             ),
         )
         val active = ClientSession.start(socket, config)
@@ -335,7 +335,7 @@ class ConnectionManager(
                 context, pc.id, trust, {
                     Capabilities.EXPLORER in peerCaps && Capabilities.FEATURES in peerCaps &&
                         !active.peerUnpaired.value && active.state.value is SessionState.Established
-                }, connectGallery,
+                }, connectGallery, Capabilities.EXPLORER_RESUME in peerCaps,
             )
             val features = scope.launch {
                 FeatureLink(active, pc.id, peerCaps, trust, notifications, clipboard, files, media, ringer, screen, webcam, gallery, galleryAccess, explorer) { _effective.value = it }.run()

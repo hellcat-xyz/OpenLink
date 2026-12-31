@@ -27,6 +27,8 @@ pub use webcam::CAP_WEBCAM;
 pub const CAP_GALLERY: &str = "gallery";
 /// Browsing explicitly shared local document trees.
 pub const CAP_EXPLORER: &str = "explorer";
+/// Checked suffix transfers within a document lease.
+pub const CAP_EXPLORER_RESUME: &str = "explorer_resume";
 pub mod screen_frame;
 
 pub use decode::{ConnState, DecodeError, decode};

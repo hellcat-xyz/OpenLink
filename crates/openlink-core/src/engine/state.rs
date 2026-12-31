@@ -166,6 +166,7 @@ fn lock(state: &Mutex<State>) -> MutexGuard<'_, State> {
 pub(super) struct Shared {
     pub fingerprint: Fingerprint,
     pub device_name: String,
+    pub checkpoint_dir: std::path::PathBuf,
     pub session_hello: Hello,
     pub pairing_hello: Hello,
     pub timing: EngineTiming,
@@ -279,6 +280,7 @@ impl Shared {
         let shared = Arc::new(Self {
             fingerprint,
             device_name: config.device_name.clone(),
+            checkpoint_dir: config.data_dir.join("explorer-parts"),
             session_hello: hello(
                 config,
                 &[
@@ -295,6 +297,7 @@ impl Shared {
                     crate::protocol::CAP_WEBCAM,
                     crate::protocol::CAP_GALLERY,
                     crate::protocol::CAP_EXPLORER,
+                    crate::protocol::CAP_EXPLORER_RESUME,
                 ],
             )?,
             pairing_hello: hello(config, &[])?,

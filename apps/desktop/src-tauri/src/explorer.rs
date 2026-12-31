@@ -305,6 +305,8 @@ pub struct FolderProgress {
     total: f64,
     #[specta(type = u32)]
     speed: f64,
+    #[specta(type = u32)]
+    resumed: f64,
     completed: u32,
     skipped: u32,
     result: Option<String>,
@@ -314,6 +316,7 @@ pub struct FolderProgress {
 pub fn explorer_progress(state: State<'_, ExplorerState>) -> Option<FolderProgress> {
     let batch = state.slot().batch.clone()?;
     let bytes = batch.progress.bytes.load(Ordering::Relaxed) as f64;
+    let resumed = batch.progress.reused.load(Ordering::Relaxed) as f64;
     let result = batch
         .result
         .lock()
@@ -324,7 +327,8 @@ pub fn explorer_progress(state: State<'_, ExplorerState>) -> Option<FolderProgre
         device: batch.device.clone(),
         bytes,
         total: batch.bytes.load(Ordering::Relaxed) as f64,
-        speed: bytes / batch.since.elapsed().as_secs_f64().max(0.1),
+        resumed,
+        speed: (bytes - resumed).max(0.0) / batch.since.elapsed().as_secs_f64().max(0.1),
         completed: batch.acknowledged.load(Ordering::Relaxed),
         skipped: batch.skipped.load(Ordering::Relaxed),
         result,

@@ -348,6 +348,7 @@ public object Capabilities {
     public const val WEBCAM: String = "webcam"
     public const val SCREEN: String = "screen"
     public const val EXPLORER: String = "explorer"
+    public const val EXPLORER_RESUME: String = "explorer_resume"
     public const val GALLERY: String = "gallery"
 }
 

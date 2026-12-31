@@ -410,3 +410,23 @@ fn document_requests_match_shared_wire_sequence() {
         assert_eq!(case["size"], 4_294_967_297_u64);
     }
 }
+
+#[test]
+fn resume_request_fixtures_use_exact_integers_and_digests() {
+    let rows: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+        "../../../protocol/fixtures/v1/explorer/resume.json"
+    ))
+    .unwrap();
+    let id = "AAAAAAAAAAAAAAAAAAAAAA";
+    let digest = "a".repeat(64);
+    let version = "b".repeat(64);
+    assert_eq!(
+        rows,
+        vec![
+            serde_json::json!({"op":"prepare_write","id":id,"name":"sample.bin","size":8388608,"keep":false,"digest":digest,"version":version,"seq":1}),
+            serde_json::json!({"op":"push","id":id,"start":1048576,"digest":digest,"seq":2}),
+            serde_json::json!({"op":"prepare_read","id":id,"size":8388608,"seq":3}),
+            serde_json::json!({"op":"pull","id":id,"start":1048576,"digest":digest,"seq":4}),
+        ]
+    );
+}

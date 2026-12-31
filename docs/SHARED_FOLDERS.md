@@ -40,9 +40,26 @@ consider the first 64 items. Download prompts for a Windows folder. A batch is l
 to 4,096 entries and 32 levels, one file at a time. Windows rejects links and junctions
 and sanitizes names. Skip or keep both on conflicts. Moving skips known conflicts.
 The provider may adjust a name. Existing folders are never merged automatically.
-No conditional replace or resume is advertised. Unknown-length files cannot transfer.
-After interruption check the destination, refresh and select missing items to restart.
-Already verified files and new directories remain. Android staging uses a random
+Unknown-length files cannot transfer. There is no safe conditional replacement.
+
+### Continue an interrupted transfer
+
+Refresh and inspect the destination first. A connection can fail after publication
+but before confirmation. Leave completed files in place and select only missing
+files, using the same source, PC, share and destination. For a partly copied
+folder, open the matching subfolder and select its missing files individually.
+
+With two compatible apps, OpenLink can reuse a verified prefix for an unchanged
+file from 8 MiB through 1 GiB. The provider must support seeking and report a
+revision. The receiver needs space for private staging and the final copy.
+Hashing before and after the transfer can take time. The transfer panel shows
+how many bytes were reused. Older versions, changed files, incompatible streams
+and unavailable checkpoints start from zero. There is no background retry.
+
+A cancelled transfer may leave private data on the receiver. Up to two recent
+prefixes are retained for up to 24 hours of eligibility. Cleanup runs at startup
+and on later checkpoint use. Changing the folder permissions or unpairing
+invalidates previous checkpoints. Already verified files and new directories remain. Android staging uses a random
 OpenLink-*.part name until verification. A process kill or lost OS permission can
 leave one behind. Check that no transfer is running before removing a partial.
 

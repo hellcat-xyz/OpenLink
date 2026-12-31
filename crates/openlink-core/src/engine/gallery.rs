@@ -58,6 +58,7 @@ pub(crate) struct Job {
     pub transfer: Option<super::explorer::Transfer>,
     pub payload: Vec<u8>,
     pub max_response: usize,
+    pub long_running: bool,
     pub reply: oneshot::Sender<Result<Vec<u8>, CommandError>>,
 }
 
@@ -65,6 +66,7 @@ pub(crate) struct Job {
 pub struct Gallery {
     pub(crate) queue: mpsc::Sender<Job>,
     pub(crate) cancel: CancellationToken,
+    pub(crate) resume: Option<super::explorer::Scope>,
 }
 
 impl Gallery {
@@ -108,11 +110,20 @@ impl Gallery {
     ) -> Result<Vec<u8>, CommandError> {
         let (reply, result) = oneshot::channel();
         let streaming = transfer.is_some();
+        let long_running = serde_json::from_slice::<serde_json::Value>(&payload)
+            .ok()
+            .is_some_and(|v| {
+                matches!(
+                    v["op"].as_str(),
+                    Some("copy" | "prepare_read" | "prepare_write" | "pull")
+                )
+            });
         self.queue
             .try_send(Job {
                 transfer,
                 payload,
                 max_response,
+                long_running,
                 reply,
             })
             .map_err(|err| match err {
@@ -149,13 +160,14 @@ mod tests {
         let lease = Gallery {
             queue,
             cancel: CancellationToken::new(),
+            resume: None,
         };
         let source = Source {
             path: "unused".into(),
             size: 0,
             modified: None,
         };
-        let job = Transfer::Upload(source, Default::default());
+        let job = Transfer::Upload(source, Default::default(), 0);
         let call = lease.submit(Vec::new(), 0, Some(job));
         tokio::pin!(call);
         let mut queued = None;

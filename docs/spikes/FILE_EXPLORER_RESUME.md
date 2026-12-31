@@ -191,3 +191,21 @@ the final Windows guard and queue edits. Keep the validation caveats below.
    conditional replace. No native outbound drag, cross-share move or Android folder
    copy. Inspect destinations after interrupted actions before manually retrying.
    Review these limitations before considering a release. No versions changed.
+
+## Continuation after 1528d6d ? negotiated transfers
+
+Retained the 14 explorer commits on c187385 and the separate b069a3f research.
+Added optional explorer_resume, receiver-private prefixes and fresh full-content
+verification before publication. Eligibility is 8 MiB to 1 GiB, seekable local
+storage and a pinned source revision. No replacement or automatic retry of writes.
+Kotlin core tests and side-by-side APK builds succeeded. Next run both live prefix
+tests, native recursive UI tests and matched isolated desktop measurements.
+No A26 appeared on the initial ADB check. See later entries for final evidence.
+
+Windows Rust suite passed 207 tests. Emulator-only tests passed with 1,200
+entries, PDF and thumbnail, 64 MiB upload from byte 8,388,608 after cancellation,
+download from byte 4,194,304 and matching SHA-256. On revocation after 8 MiB
+the old handle failed, no roots were returned and the restored upload started
+at zero. The Gallery revision and RemoteInput regressions are fixed in e11ed2b
+and 7bd7bea. Next use the two isolated dev-profile builds in target/resume-base
+and target/resume-next for the same connected UI measurements.

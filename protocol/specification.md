@@ -726,11 +726,41 @@ safe component up to 255 UTF-8 bytes. Size is an exact nonnegative safe integer.
 Boolean keep requests a unique name on collision when supported. False rejects known
 conflicts. Replacement is unsupported. The current file stream runs immediately on
 this claimed binary channel without a second header, one file with SHA-256 and ACK.
-Stream failures end the lease. No resume offset is advertised. Pages are at most
+Stream failures end the lease. Pages are at most
 256 KiB with items (0..96 entries) and optional next offset. Each item has id, name,
 mime, folder boolean, optional size and modified (Unix ms), and actions drawn from
 create, rename, move, copy, delete, download, thumbnail. Do not infer grants from
 metadata. Phone rechecks before access and finalization.
+
+#### 11.14.1 Optional `explorer_resume`
+
+Only when both ends advertise this additional capability, an eligible single file
+(8 MiB through 1 GiB inclusive with known revision) may use the following frames.
+The capability supports negotiation. It does not promise random access to a document.
+All digest, version and key values are 64 lowercase hexadecimal SHA-256 characters.
+
+| op | Additional fields | Success |
+| --- | --- | --- |
+| prepare_write | id, name, size, keep, digest, version | JSON {offset, digest} for the private prefix |
+| prepare_read | id, size | JSON {key, digest} for the current revision and whole content |
+| push | id, start, digest | Empty payload then upload suffix |
+| pull | id, start, digest | Empty payload then download suffix |
+
+Prepare hashes the whole source, binds its revision to the authenticated peer,
+current grant, document and size, checks seekability and authorizes one immediately
+following push or pull for the same id and direction. The upload version binds
+source identity, size, modification time and content. The opaque read key changes
+when authorization or the source changes. Neither token grants access. Reopening
+requires new handles and another prepare. Status 4 on prepare selects ordinary
+transfer. No negotiation with old peers.
+
+Start is in 0..size and digest hashes exactly that prefix, including the empty
+string at zero. Push uses either the verified offered offset or zero to restart.
+A mismatched pull prefix returns empty status 9 before streaming. Discard it and
+start a new read at zero. Section 11.7.3 covers size minus start bytes, including
+its suffix checksum. The receiver must also verify the entire result against the
+original digest before non-replacing publication and ACK. Do not automatically
+retry writes following an ambiguous outcome. See the shared resume fixture.
 
 ## 12. Versioning
 

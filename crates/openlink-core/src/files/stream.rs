@@ -12,7 +12,10 @@
 //! file is read twice.
 
 use std::fs::{File, OpenOptions};
-use std::io::{ErrorKind, Read, Write};
+use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
+
+#[path = "checkpoint.rs"]
+pub(crate) mod checkpoint;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -49,6 +52,8 @@ pub const ACK_OK: u8 = 0;
 pub struct Progress {
     /// Bytes of file content sent or received.
     pub bytes: AtomicU64,
+    /// Verified bytes reused from previous attempts.
+    pub reused: AtomicU64,
     /// Files completed (sent with digest, or verified and finalized).
     pub files_done: AtomicUsize,
 }
@@ -214,6 +219,7 @@ fn unchanged(meta: &std::fs::Metadata, source: &Source) -> bool {
 fn read_one(
     index: usize,
     source: &Source,
+    start: u64,
     data: &mpsc::Sender<ReadChunk>,
     free: &mut mpsc::Receiver<Vec<u8>>,
 ) -> Result<(), StreamError> {
@@ -223,7 +229,14 @@ fn read_one(
         return Err(StreamError::SourceChanged(index));
     }
     let mut ctx = digest::Context::new(&digest::SHA256);
-    let mut remaining = source.size;
+    let mut remaining = source
+        .size
+        .checked_sub(start)
+        .ok_or(StreamError::SourceChanged(index))?;
+    if start > 0 {
+        file.seek(SeekFrom::Start(start))
+            .map_err(|e| storage(index, e))?;
+    }
     while remaining > 0 {
         let Some(mut buf) = free.blocking_recv() else {
             return Err(StreamError::Cancelled);
@@ -263,12 +276,27 @@ pub async fn send<S>(
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
+    send_from(stream, sources, progress, cancel, 0).await
+}
+
+pub(crate) async fn send_from<S: AsyncRead + AsyncWrite + Unpin>(
+    stream: &mut S,
+    sources: Arc<[Source]>,
+    progress: &Progress,
+    cancel: &CancellationToken,
+    start: u64,
+) -> Result<(), StreamError> {
+    if start != 0 && sources.len() != 1 {
+        return Err(StreamError::SourceChanged(0));
+    }
+    progress.reused.fetch_add(start, Ordering::Relaxed);
+    progress.bytes.fetch_add(start, Ordering::Relaxed);
     let (data_tx, mut data_rx) = mpsc::channel::<ReadChunk>(BUFFERS);
     let (free_tx, mut free_rx) = buffers();
     let count = sources.len();
     let worker = tokio::task::spawn_blocking(move || {
         for (index, source) in sources.iter().enumerate() {
-            if let Err(error) = read_one(index, source, &data_tx, &mut free_rx) {
+            if let Err(error) = read_one(index, source, start, &data_tx, &mut free_rx) {
                 let _ = data_tx.blocking_send(ReadChunk::Failed(error));
                 return;
             }

@@ -49,6 +49,7 @@ impl Shared {
             .map_err(|_| CommandError::Busy)?;
         let (queue, jobs) = mpsc::channel(4);
         let cancel = self.cancel.child_token();
+        let mut resume = None;
         {
             let mut state = self.lock();
             let device = state
@@ -68,6 +69,13 @@ impl Shared {
             }
             if !explorer && !effective(device).gallery {
                 return Err(CommandError::NotPermitted);
+            }
+            if explorer && device.feat.support.explorer_resume {
+                resume = Some(crate::engine::explorer::Scope::new(
+                    self.checkpoint_dir.clone(),
+                    id,
+                    device.stored.paired_at_ms,
+                ));
             }
             let command = if explorer {
                 Message::ExplorerOpen { token }
@@ -112,7 +120,11 @@ impl Shared {
                 }
             }
         });
-        Ok(Gallery { queue, cancel })
+        Ok(Gallery {
+            queue,
+            cancel,
+            resume,
+        })
     }
 }
 
@@ -179,12 +191,24 @@ pub(in crate::engine) async fn serve(
             job.payload
                 .extend_from_slice(format!(",\"seq\":{seq}}}").as_bytes());
         }
+        // On-phone copies and checkpoint verification can require a full local read.
+        let timeout_limit = if explorer && job.long_running {
+            Duration::from_secs(300)
+        } else {
+            REQUEST_TIMEOUT
+        };
         let result = tokio::select! {
             biased;
             () = cancel.cancelled() => return,
-            result = timeout(REQUEST_TIMEOUT, exchange(&mut stream, &job, seq)) => result,
+            result = timeout(timeout_limit, exchange(&mut stream, &job, seq)) => result,
         };
         let Ok(Ok(response)) = result else { return };
+        if matches!(&response, Err(CommandError::Refused(msg)) if msg == "Checkpoint mismatch")
+            && let Some(crate::engine::explorer::Transfer::Pull(_, _, _, part)) =
+                job.transfer.take()
+        {
+            part.discard();
+        }
         if response.is_ok()
             && let Some(transfer) = job.transfer
             && let Err(error) = transfer.run(&mut stream, &cancel).await
@@ -221,6 +245,7 @@ async fn exchange(
             3 if seq != 0 => CommandError::InvalidInput("folder request"),
             6 if seq != 0 => CommandError::Refused("Name already exists".into()),
             7 if seq != 0 => CommandError::Refused("Folder or operation limit reached".into()),
+            9 if seq != 0 => CommandError::Refused("Checkpoint mismatch".into()),
             8 if seq != 0 => CommandError::Refused("Not enough phone storage".into()),
             2 => CommandError::Refused(
                 "This item is no longer available. Refresh the gallery.".into(),

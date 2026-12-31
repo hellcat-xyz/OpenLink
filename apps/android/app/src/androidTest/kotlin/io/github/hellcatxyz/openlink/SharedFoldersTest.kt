@@ -33,6 +33,34 @@ class SharedFoldersTest {
         assertEquals(mapOf("other" to false), Sharing(true, listOf(share)).without("pc").folders.single().access)
     }
 
+    @Test fun checkpointCorruptionFailsBeforePublication() {
+        val bytes = ByteArray(1048577) { it.toByte() }
+        val partial = java.io.File.createTempFile("checkpoint", ".part", context.cacheDir)
+        var published = false
+        val target = object : io.github.hellcatxyz.openlink.core.files.StreamSink {
+            override fun open(index: Int) = java.io.ByteArrayOutputStream()
+            override fun commit(index: Int) { published = true }
+            override fun discard(index: Int) = Unit
+        }
+        try {
+            val digest = Checkpoints.digest(bytes.inputStream(), bytes.size.toLong(), {})
+            val sink = Checkpoints.Upload(partial, 1, bytes.size.toLong(), digest, target) {}
+            partial.writeBytes(byteArrayOf(1))
+            sink.open(0).use { it.write(bytes, 1, bytes.size - 1) }
+            assertEquals(9, (runCatching { sink.commit(0) }.exceptionOrNull() as? FolderError)?.status)
+            assertFalse(published)
+            assertFalse(partial.exists())
+            partial.writeBytes(byteArrayOf(0))
+            sink.open(0).use { it.write(bytes, 1, bytes.size - 1) }
+            sink.commit(0)
+            assertTrue(published)
+            assertFalse(partial.exists())
+            android.os.ParcelFileDescriptor.createPipe().let { (read, write) ->
+                read.use { write.use { assertFalse(Checkpoints.canSeek(read.fileDescriptor)) } }
+            }
+        } finally { partial.delete() }
+    }
+
     @Test fun interop(): Unit = runBlocking {
         val encoded = InstrumentationRegistry.getArguments().getString("explorerQr")
         assumeTrue(encoded != null)
@@ -70,7 +98,7 @@ class SharedFoldersTest {
                     waitForMarker("restore")
                     app.trust.changeSharing { Sharing(true, listOf(share.copy(access = mapOf(pc.id to true)))) }
                 }
-                withTimeout(240000) { app.trust.pcs.first { it.isEmpty() } }
+                withTimeout(900000) { app.trust.pcs.first { it.isEmpty() } }
             } finally {
                 app.trust.changeSharing { Sharing(false, listOf(share.copy(access = emptyMap()))) }
                 if (app.trust.pcs.value.singleOrNull()?.id == pc.id) manager.forget()

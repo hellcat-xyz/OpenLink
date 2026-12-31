@@ -19,7 +19,13 @@ public class ExplorerWire {
     public data class Request(
         val seq: Int, val op: String, val id: String?, val to: String?, val name: String?,
         val offset: Int, val size: Long?, val keep: Boolean,
+        val start: Long = 0, val digest: String? = null, val version: String? = null,
     )
+
+    public companion object {
+        public const val MIN_RESUME: Long = 8L shl 20
+        public const val MAX_RESUME: Long = 1L shl 30
+    }
 
     private var last = 0
 
@@ -42,7 +48,9 @@ public class ExplorerWire {
             "mkdir", "rename" -> listOf("id", "name", "keep")
             "copy", "move" -> listOf("id", "to", "keep")
             "upload" -> listOf("id", "name", "size", "keep")
-            "download" -> listOf("id", "size")
+            "download", "prepare_read" -> listOf("id", "size")
+            "prepare_write" -> listOf("id", "name", "size", "keep", "digest", "version")
+            "push", "pull" -> listOf("id", "start", "digest")
             else -> throw IllegalArgumentException()
         }
         require(obj.keys == (fields + listOf("op", "seq")).toSet())
@@ -57,8 +65,13 @@ public class ExplorerWire {
             JsonPrimitive(false) -> false
             else -> throw IllegalArgumentException()
         } else false
+        fun hash(key: String) = if (key in fields) text(key).also { hash ->
+            require(hash.length == 64 && hash.all { it in '0'..'9' || it in 'a'..'f' })
+        } else null
         return Request(seq, op, id("id"), id("to"), name,
             if ("offset" in fields) number("offset").also { require(it in 0..16384) }.toInt() else 0,
-            if ("size" in fields) number("size").also { require(it in 0..FeatureLimits.MAX_SAFE_INTEGER) } else null, keep)
+            if ("size" in fields) number("size").also { require(it in 0..FeatureLimits.MAX_SAFE_INTEGER) } else null, keep,
+            if ("start" in fields) number("start").also { require(it in 0..MAX_RESUME) } else 0,
+            hash("digest"), hash("version"))
     }
 }
