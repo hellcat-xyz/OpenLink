@@ -116,7 +116,7 @@ class NotificationHub(private val context: Context, private val preferences: Pre
         refreshAccess()
     }
 
-    internal fun posted(sbn: StatusBarNotification, ranking: NotificationListenerService.Ranking?) = offer(Input.Posted(sbn, ranking))
+    internal fun posted(sbn: StatusBarNotification, ranking: NotificationRank?) = offer(Input.Posted(sbn, ranking))
 
     internal fun removed(sbn: StatusBarNotification) = offer(Input.Removed(sbn.key))
 
@@ -162,7 +162,7 @@ class NotificationHub(private val context: Context, private val preferences: Pre
     private sealed interface Input {
         class SetReplies(val enabled: Boolean) : Input
         class Reply(val key: String, val replyId: String, val text: String, val result: CompletableDeferred<ReplyResult>) : Input
-        class Posted(val sbn: StatusBarNotification, val ranking: NotificationListenerService.Ranking?) : Input
+        class Posted(val sbn: StatusBarNotification, val ranking: NotificationRank?) : Input
         class Removed(val sbnKey: String) : Input
         class Activate(val sink: NotificationSink) : Input
         data object Deactivate : Input
@@ -223,7 +223,7 @@ class NotificationHub(private val context: Context, private val preferences: Pre
         if (iconsSent.add(id)) emit(Message.NotificationIcon(id, png))
     }
 
-    private suspend fun onPosted(sbn: StatusBarNotification, ranking: NotificationListenerService.Ranking?) {
+    private suspend fun onPosted(sbn: StatusBarNotification, ranking: NotificationRank?) {
         val extracted = extractor.extract(sbn, ranking, preferences.notificationFilter.value)
         val key = NotificationExtractor.hash(sbn.key)
         if (extracted == null) {
@@ -276,7 +276,7 @@ class NotificationHub(private val context: Context, private val preferences: Pre
             .sortedByDescending { it.postTime }
             .mapNotNull { sbn ->
                 val r = ranking?.let { map -> NotificationListenerService.Ranking().takeIf { map.getRanking(sbn.key, it) } }
-                extractor.extract(sbn, r, filter)?.let { sbn.key to it }
+                extractor.extract(sbn, NotificationRank.from(r), filter)?.let { sbn.key to it }
             }
             .take(FeatureLimits.MAX_NOTIFICATIONS)
         entries.clear()

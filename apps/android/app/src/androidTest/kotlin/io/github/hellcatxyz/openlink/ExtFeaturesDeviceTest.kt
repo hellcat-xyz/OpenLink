@@ -86,12 +86,20 @@ class ExtFeaturesDeviceTest {
                 m.item
             }
 
+            // A missing ranking must still suppress the item. Supply the two public
+            // framework values a real listener receives for the following posts.
+            val rank = io.github.hellcatxyz.openlink.notifications.NotificationRank(
+                android.service.notification.NotificationListenerService.Ranking.VISIBILITY_NO_OVERRIDE,
+                android.app.NotificationManager.IMPORTANCE_DEFAULT,
+            )
+            assertNull(io.github.hellcatxyz.openlink.notifications.NotificationExtractor(context, app.preferences)
+                .extract(chat(1, "unknown", pi), null, app.preferences.notificationFilter.value))
             // Replies off: no reply id is advertised.
-            hub.posted(chat(1, "one", pi), null)
+            hub.posted(chat(1, "one", pi), rank)
             assertNull(posted().reply)
 
             hub.setReplies(true)
-            hub.posted(chat(1, "two", pi), null)
+            hub.posted(chat(1, "two", pi), rank)
             val first = posted()
             val id1 = requireNotNull(first.reply)
             assertEquals(ReplyResult.STALE, hub.reply(first.key, "wrong-id", "hi"))
@@ -101,7 +109,7 @@ class ExtFeaturesDeviceTest {
             assertEquals(ReplyResult.STALE, hub.reply(first.key, id1, "again"))
 
             // Replacement while composing: the old id is stale, the new one works.
-            hub.posted(chat(1, "three", pi), null)
+            hub.posted(chat(1, "three", pi), rank)
             val second = posted()
             assertNotEquals(id1, second.reply)
             assertEquals(ReplyResult.STALE, hub.reply(second.key, id1, "late"))
@@ -112,7 +120,7 @@ class ExtFeaturesDeviceTest {
 
             // Private notification without private previews: redacted, never replyable.
             val pi2 = PendingIntent.getBroadcast(context, 2, Intent(ACTION_REPLY).setPackage(context.packageName), PendingIntent.FLAG_MUTABLE)
-            hub.posted(chat(2, "private", pi2, Notification.VISIBILITY_PRIVATE), null)
+            hub.posted(chat(2, "private", pi2, Notification.VISIBILITY_PRIVATE), rank)
             val private = posted()
             assertNull(private.reply)
             assertEquals(ReplyResult.UNAVAILABLE, hub.reply(private.key, "any", "x"))

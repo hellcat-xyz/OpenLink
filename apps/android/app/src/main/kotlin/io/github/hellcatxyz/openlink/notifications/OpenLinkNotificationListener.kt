@@ -24,7 +24,7 @@ class OpenLinkNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?, rankingMap: RankingMap?) {
         if (sbn == null) return
         val ranking = rankingMap?.let { map -> Ranking().takeIf { map.getRanking(sbn.key, it) } }
-        hub?.posted(sbn, ranking)
+        hub?.posted(sbn, NotificationRank.from(ranking))
         app?.media?.notificationChanged(sbn)
     }
 

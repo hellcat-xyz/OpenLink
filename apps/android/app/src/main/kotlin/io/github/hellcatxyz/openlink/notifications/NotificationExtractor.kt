@@ -21,6 +21,15 @@ import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.Base64
 
+/** Copy only the ranking fields used by the privacy and alert policies. */
+internal data class NotificationRank(val lockscreenVisibilityOverride: Int, val importance: Int) {
+    companion object {
+        fun from(ranking: NotificationListenerService.Ranking?): NotificationRank? =
+            if (ranking == null || Build.VERSION.SDK_INT < 31) null
+            else NotificationRank(ranking.lockscreenVisibilityOverride, ranking.importance)
+    }
+}
+
 /** A notification ready to mirror, without its sequence number, plus its app icon. */
 class Extracted(
     val item: NotificationItem,
@@ -49,7 +58,7 @@ class NotificationExtractor(private val context: Context, private val preference
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<String, ByteArray>?>?) = size > 64
     }
 
-    fun extract(sbn: StatusBarNotification, ranking: NotificationListenerService.Ranking?, filter: NotificationFilter): Extracted? {
+    internal fun extract(sbn: StatusBarNotification, ranking: NotificationRank?, filter: NotificationFilter): Extracted? {
         val pkg = sbn.packageName
         if (pkg == context.packageName || !isPackageName(pkg)) return null
         val n = sbn.notification ?: return null
@@ -87,7 +96,7 @@ class NotificationExtractor(private val context: Context, private val preference
         val cleanBig = sanitizeText(big, FeatureLimits.MAX_BIG_TEXT_LEN).takeIf { it.isNotEmpty() && it != cleanText }
 
         val icon = info?.let { iconFor(pkg, it) }
-        val importance = ranking?.importance ?: NotificationManager.IMPORTANCE_DEFAULT
+        val importance = ranking.importance
         val alerts = importance >= NotificationManager.IMPORTANCE_DEFAULT
         val item = NotificationItem(
             key = hash(sbn.key),
