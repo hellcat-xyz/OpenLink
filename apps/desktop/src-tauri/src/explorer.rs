@@ -389,6 +389,8 @@ async fn choose(app: &AppHandle, selection: Selection) -> Result<Vec<Work>, Stri
             else {
                 return Ok(vec![]);
             };
+            #[cfg(windows)]
+            let dir = download_root(&dir)?;
             return Ok(ids
                 .into_iter()
                 .map(|id| Work::Down(id, dir.clone(), 0))
@@ -474,10 +476,19 @@ pub async fn explorer_transfer(
         let result = run(&lease, &batch, work, keep).await;
         *batch.result.lock().unwrap_or_else(PoisonError::into_inner) = Some(match result {
             Ok(()) => "Completed".into(),
+            Err(e) if e.ends_with("before retrying.") => e,
             Err(e) => format!("{e} Check the destination before retrying."),
         });
     });
     Ok(true)
+}
+
+// MoveFileExW in the atomic publisher needs a verbatim path beyond MAX_PATH.
+// Resolve only a pinned local folder. Every queued child is pinned again at use.
+#[cfg(windows)]
+fn download_root(dir: &Path) -> Result<PathBuf, String> {
+    let _guards = pin(dir, true)?;
+    fs::canonicalize(dir).map_err(|_| LOCAL.into())
 }
 
 // Hold every component without FILE_SHARE_DELETE through the no-replace commit.
@@ -744,6 +755,32 @@ mod tests {
         fs::remove_dir(if result.is_err() { base } else { renamed })?;
         assert!(result.is_err());
         Ok(())
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn publishes_beyond_the_legacy_windows_path_limit() -> std::io::Result<()> {
+        let base = std::env::current_dir()?
+            .join(Key16::random().ok_or(std::io::ErrorKind::Other)?.to_wire());
+        fs::create_dir(&base)?;
+        let root = download_root(&base).map_err(std::io::Error::other)?;
+        let first = root.join("a".repeat(118));
+        let dest = first.join("b".repeat(118));
+        fs::create_dir_all(&dest)?;
+        let guards = pin(&dest, true).map_err(std::io::Error::other)?;
+        let part = dest.join("transfer.part");
+        assert!(part.as_os_str().len() > 260);
+        fs::write(&part, b"new")?;
+        fs::write(dest.join("end.bin"), b"old")?;
+        let final_path = openlink_core::files::stream::finalize(&dest, "end.bin", &part)?;
+        assert_eq!(fs::read(&final_path)?, b"new");
+        assert_eq!(fs::read(dest.join("end.bin"))?, b"old");
+        fs::remove_file(final_path)?;
+        fs::remove_file(dest.join("end.bin"))?;
+        drop(guards);
+        fs::remove_dir(dest)?;
+        fs::remove_dir(first)?;
+        fs::remove_dir(base)
     }
 
     #[test]
