@@ -66,6 +66,11 @@ the revision changed or the checkpoint is unavailable. See the
   <p><img src="docs/assets/files-dark.png" alt="Upload progress, speed, time remaining and cancellation" loading="lazy"></p>
 </details>
 
+<p align="center">
+  <img src="docs/assets/android-connected.png" width="270" alt="OpenLink on Android connected to the test PC with folders shared and the address redacted" loading="lazy">
+  <img src="docs/assets/android-folders.png" width="270" alt="Android shared folder settings with read-only access for one PC and Allow changes switched off" loading="lazy">
+</p>
+
 ## Use your phone as a webcam
 
 <img src="docs/assets/webcam-preview-dark.png" alt="OpenLink previewing a synthetic Android camera scene, with target, incoming and rendered FPS visible">
