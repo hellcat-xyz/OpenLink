@@ -17,7 +17,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/overview-light.png">
-  <img src="docs/assets/overview-dark.png" alt="OpenLink Overview on Windows with a connected Android emulator and device status">
+  <img src="docs/assets/overview-dark.png" alt="OpenLink Overview with a connected Galaxy A26 and its battery level. Address and device ID are redacted.">
 </picture>
 
 OpenLink connects Android and Windows over your local network. Use your phone as a wireless webcam, mirror its screen, browse its gallery, reply to supported notifications, or share text and files. Pair once with a QR code and a six-digit confirmation. Day-to-day use works offline, with no account or cloud service.
@@ -134,16 +134,14 @@ Available capture modes depend on the Android camera and H.264 encoder. The app 
 
 ## Screenshots
 
-### Additional Gallery screenshots
-
-[Full-resolution photo viewer with image details](docs/assets/gallery-photo.png)
-
 ### Phone Gallery
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/gallery-light.png">
   <img src="docs/assets/gallery-dark.png" alt="OpenLink Gallery showing an Android MediaStore album with photo thumbnails, search, sorting and an album download button" loading="lazy">
 </picture>
+
+[Full-resolution photo viewer with image details](docs/assets/gallery-photo.png)
 
 ### Screen mirroring
 
@@ -158,6 +156,7 @@ Available capture modes depend on the Android camera and H.264 encoder. The app 
 
   <p><img src="docs/assets/notifications-reply-dark.png" alt="OpenLink Notifications showing a Field Notes reminder with a reply being composed" loading="lazy"></p>
   <p><img src="docs/assets/files-empty-light.png" alt="An empty subfolder in the compact light layout with breadcrumb navigation and upload controls" loading="lazy"></p>
+  <p><img src="docs/assets/files-transfers-dark.png" alt="The separate Transfers tab with ordinary file offers disabled for the paired phone" loading="lazy"></p>
   <p><img src="docs/assets/clipboard-dark.png" alt="OpenLink Clipboard showing synthetic text shared from the Android emulator" loading="lazy"></p>
   <p><img src="docs/assets/settings-light.png" alt="OpenLink window, tray and startup settings" loading="lazy"></p>
   <p align="center"><img src="docs/assets/android-screen-sharing.png" width="340" alt="OpenLink on Android showing screen-sharing permission and readiness for the connected PC" loading="lazy"></p>

@@ -4,8 +4,10 @@ Versions use SemVer with a pre-release suffix (`0.4.0-alpha.1`) in `Cargo.toml`
 (`workspace.package`) and `Cargo.lock`, `apps/desktop/package.json` (+ `package-lock.json`),
 `apps/desktop/src-tauri/tauri.conf.json` and the Android `versionName`. The Android
 `versionCode` must increase with every published APK. The published
-`0.4.0-alpha.1` source uses code 4. Verify the previous signed APK before
-assigning the next code.
+`0.4.0-alpha.1` APK uses code 4. The 2027-01-01 preflight verified the
+GitHub APK against its published SHA256SUMS.txt and confirmed its application
+ID and the certificate fingerprint below with aapt and apksigner. Recheck
+the latest published release before assigning the next code.
 
 ## Android release key (once)
 

@@ -24,8 +24,15 @@ Single source of truth for progress, risks, open questions and recorded results.
   Native dialogs returned matching directory and SHA-256 manifests, including
   Unicode, empty folders and a long path. A junction delivered zero files.
   Reserved names were sanitized. See [physical measurements](PERFORMANCE.md#galaxy-a26-wireless-checks).
-- The README uses real Files and Settings captures. Other screenshot updates
-  and remaining release gates are tracked in the [handoff](spikes/FILE_EXPLORER_RESUME.md).
+- After reboot the real provider test passed without another picker grant.
+  The debug app removed the expired synthetic checkpoint on startup.
+  Read-only paired browsing withheld write controls, and an Explorer drop
+  could not be confirmed. A disconnected drop queued nothing on reconnect.
+- A separate Wi-Fi interruption stopped the upload at 92 MiB. The app
+  reconnected and displayed the root, with no published file. The test
+  checked navigation too early and unpaired before retry, which cleared
+  the partial. **Hold release** until the same Wi-Fi-loss test verifies a
+  resumed file before unpairing. See the [handoff](spikes/FILE_EXPLORER_RESUME.md).
 
 ### Earlier emulator coverage
 

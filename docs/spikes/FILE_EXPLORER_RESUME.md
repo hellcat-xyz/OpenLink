@@ -17,10 +17,29 @@ and [measurements](../PERFORMANCE.md#galaxy-a26-wireless-checks).
   (reserved names), 04231f54 (UI), 27d40fb1 (public synthetic captures),
   25d2dae7 and 3198f819 (paired release-profile comparison), c6a92359
   (384 MiB verified round trip). Never commit raw captures or test profiles.
-- Pending reboot grant and expired-part check, independent Wi-Fi interruption,
-  read-only and disconnected drops, remaining Android and Windows screenshots,
-  final release audit and signing. Keep release gates closed. No version bump,
-  production artifact, publish or merge. Do not reuse old transport IDs.
+- d34a4b4 records performance. After the approved reboot the real provider test
+  passed, and the expired synthetic private part was removed on startup.
+  d3371ec adds opt-in read-only pairing. 29c4d5c7 verified a read-only drop
+  with disabled confirmation and a disconnected drop without auto-send on
+  recovery. 170091c adds the Android captures. 351261c3 covers desktop
+  permission-off screens and both Overview themes. Earlier active-feature
+  captures with the current sidebar were retained. A complete refresh of
+  active-feature screenshots and final release review are still pending.
+- **Blocked on the Wi-Fi interruption retry.** In 6f6c77a7 the owner toggled
+  laptop Wi-Fi during an 896 MiB upload. It stopped at 92 MiB, reconnected
+  and displayed the shared root. No destination file was published. The
+  harness looked for the child before the root arrived and timed out.
+  Its unpair cleanup invalidated the prefix. The owner asked to leave Wi-Fi on.
+  Do not disconnect it or change Windows location settings.
+- When the owner is ready for another interruption, verify the current USB
+  transport, paired test network and synthetic-only grant. Use the isolated
+  release-profile target and local target/a26-wifi.cjs with the updated
+  transport and fresh run ID. It now waits for the root and reopens it before
+  retry. Verify that no destination was published, the resumed count is
+  positive and the resulting SHA-256 matches before forgetting the test PC.
+  Large disposable payloads were removed. The side-by-side app and small
+  synthetic directory remain for retesting. Keep the signed application
+  untouched. Do not reuse old transport IDs, sign or publish before gates pass.
 
 ## Earlier checkpoint, 2027-01-01
 
