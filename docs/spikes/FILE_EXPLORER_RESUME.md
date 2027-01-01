@@ -1,5 +1,41 @@
 # Remote file explorer handoff
 
+## Latest checkpoint, 2027-01-01
+
+F9 partially verified, F10 documentation updated. This section supersedes
+earlier restart-only notes, long-path failures and older next-step lists.
+Base c187385 and checkpoint 1528d6d are intact. Gallery and reply fixes
+e11ed2b and 7bd7bea, negotiated resume 0b8c3d3, breadcrumb fix e59047f,
+Windows path fix 998e312 and evidence ccc2ea3 are on this branch.
+
+- Strict Clippy passed. Rust core and desktop passed 207 tests before the
+  path regression, then 12 enabled desktop tests passed including that
+  regression. Kotlin passed 71 core and six JVM interop tests. Android
+  passed both loopback tests after the debug packages were precompiled.
+  The first attempt was killed at startup amid system-wide emulator ANRs.
+- The sluggish two-core emulator showed the corrected 815 px breadcrumb
+  and keyboard navigation, but PDF rasterization fell back to metadata.
+  The earlier PDF and image raster checks passed. The harness timed out
+  at 83 files on the slow emulator. Do not use that run as a completion.
+- On a fresh API 37 emulator with host graphics and four virtual CPUs,
+  998e312 passed two native Windows dialog round trips. The original
+  110-file shape included 22 directories, empty subtrees, Unicode, duplicate
+  basenames and a path longer than 260 characters. Android and Windows
+  manifests matched. Junction traversal was rejected. A cancelled 96 MiB
+  upload reused 16 MiB and downloaded with an identical SHA-256.
+  Evidence is under target/perf/explorer-4e58f325 and explorer-3b2c7e80.
+  See [measurements](../PERFORMANCE.md#native-windows-transfers-after-the-long-path-correction).
+- Next use the Galaxy A26 checklist below. Verify Windows Explorer drops
+  on an uninterrupted desktop with a synthetic source and a visible test
+  destination. Cover mixed selections, duplicate consumption, conflicts,
+  cancellation, read-only denial and disconnect. Prior attempts were
+  obstructed and did not prove delivery. The desktop was in active use
+  at the last check. Do not interfere with owner input.
+- Recheck competing source edits, link substitution, actual low space,
+  Wi-Fi loss and reboot, plus matched release-profile memory, sustained
+  task counts and device power. No A26 was visible. Do not release or
+  claim conditional replacement, outbound native drag or full shell integration.
+
 ## F0 and F1
 
 Clean branch feat/remote-file-explorer from c187385. The six local performance commits

@@ -9,6 +9,22 @@ Single source of truth for progress, risks, open questions and recorded results.
 
 ## Shared folder release checks, 2027-01-01
 
+- Final Windows verification on 998e312 used a separate loopback Tauri test build
+  with the production Files interface, native upload and download dialogs and
+  the side-by-side API 37 debug app. Both a five-file tree and the 110-file,
+  22-directory tree passed in both directions. Android and returned Windows
+  manifests matched file contents and empty directories, including paths over
+  260 characters. A synthetic junction was refused. A created parent may remain.
+- Strict Clippy passed on all core and desktop targets. JVM interop passed 6/6.
+  The API 37 loopback tests passed 2/2 after precompiling the two debug packages.
+  A heavily loaded emulator had killed the instrumentation process before test
+  startup. Its PDF preview also fell back to metadata, while the earlier live
+  rasterization tests passed. The compact real WebView confirmed the breadcrumb
+  fix and keyboard back navigation.
+- Final 96 MiB transfer through the native Windows dialogs reused 16 MiB after
+  cancellation and returned identical bytes. See the [performance report](PERFORMANCE.md#native-windows-transfers-after-the-long-path-correction).
+  The Galaxy A26 and a reliable full Windows Explorer drag matrix remain
+  unverified. Keep this branch unreleased.
 - Local commits e11ed2b, 7bd7bea, 0b8c3d3, e59047f and 998e312 extend
   1528d6d. All 14 previous explorer commits and six performance commits remain.
   No release, version, production signing or cellular branch changes.

@@ -270,3 +270,39 @@ was in WebView2. This short run cannot distinguish renderer retention from
 growth over longer sessions. Three separate live engine reads took 1.80,
 1.98 and 1.73 s during a build. PDF and thumbnail responses were 12,379 and
 2,863 bytes. No background thumbnail cache is maintained.
+
+### Native Windows transfers after the long-path correction
+
+Tested 998e312 on 2027-01-01 with the isolated debug Tauri build and the
+side-by-side debug app on a fresh API 37 emulator using host graphics and
+four virtual CPUs. No build ran during this check. This is a different AVD
+configuration from the paired desktop comparison. The pre-explorer baseline
+has no corresponding SAF transfer operation. Do not infer relative speed.
+
+In target/perf/explorer-3b2c7e80, 110 files (2,223,489 bytes) and 22
+subdirectories took 47.807 s to upload and 23.727 s to return through
+the native folder dialogs. Times run from native confirmation to observing
+completion and include enumeration and publication. Relative directory
+and SHA-256 manifests matched on all three sides. The smaller five-file
+probe also passed. The junction probe delivered no files.
+
+The following are observed maxima in short sampling windows, not guaranteed
+whole-operation peaks. MiB values exclude the debug console. Use the raw
+processes.csv files in that run to separate the native host and WebView2.
+
+| Sample | Host private bytes | Host private working set | Tree private bytes | Tree private working set |
+| --- | ---: | ---: | ---: | ---: |
+| Recursive upload | 14.52 | 10.33 | 270.95 | 117.59 |
+| Recursive download | 19.16 | 12.73 | 261.90 | 117.13 |
+| After cancellation | 16.30 | 11.78 | 259.06 | 117.95 |
+| Resumed 96 MiB upload | 20.95 | 16.38 | 260.86 | 121.80 |
+| 96 MiB download | 19.06 | 14.38 | 244.94 | 125.20 |
+
+After cancellation the native host showed 705 median handles and 28 threads,
+against 707 and 36 during recursive upload. Its median private working set
+was 11.73 MiB after cancellation. This does not demonstrate full return to
+idle. No forced memory reclamation was used. The upload reused 16 MiB and
+transmitted the remaining 80 MiB in 130.809 s including revalidation and
+finalization (0.61 MiB/s). The 96 MiB return took 56.112 s (1.71 MiB/s)
+and its SHA-256 matched the original. Speed varied considerably. A single emulated
+run is insufficient to attribute this slowdown to the checkpoint protocol.

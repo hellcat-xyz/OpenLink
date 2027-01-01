@@ -183,3 +183,16 @@ concurrent local changes to a provider's backing store are outside the peer
 security boundary. Avoid shared or attacker-controlled Windows destinations.
 A kill during the final provider copy may strand a randomly named staging
 document. Never delete a file from the user's share solely by filename.
+
+### Windows publication retest, 2027-01-01
+
+The native download initially stopped after two files at a path beyond the
+legacy Win32 length limit. The existing no-replace publisher calls MoveFileExW.
+At 998e312, Windows opens and checks the selected directory and every ancestor
+before obtaining a verbatim path. Queued children are checked again. A local
+test published a file beyond 260 characters while preserving a competing
+destination. The isolated Tauri application then returned a five-file tree
+through the real native dialogs, including a file with a relative path longer
+than 260 characters. Both manifests matched the source. A separate junction
+pointing to another synthetic directory was rejected with zero files delivered.
+A same-account adversary controlling the destination remains outside this test.
