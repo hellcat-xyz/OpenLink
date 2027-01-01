@@ -700,6 +700,10 @@ magic OLX1, a separate slot, and a separate token namespace. No Gallery or ordin
 file-offer grant confers folder access. Empty roots are valid. Phone sends
 `explorer_reset` without a body when grants change. Both ends discard the lease,
 outstanding operations, handles and listings on reset or session end.
+The data channel can close before the control message arrives. Treat a
+socket close as interruption, never as confirmation that a permission
+change has been processed. Discard even a newly opened lease if it
+predates the reset. Do not replay a pending mutation.
 
 Sequential requests use the section 11.12 length prefix and 8192 byte bound. Every flat JSON
 object has op and strictly increasing integer seq (1..2147483647). No extra fields.

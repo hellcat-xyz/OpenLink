@@ -1,6 +1,28 @@
 # Remote file explorer handoff
 
-## Latest checkpoint, 2027-01-01
+## Physical verification, 2027-01-01
+
+This supersedes the older A26-unavailable notes. Application code is unchanged
+since 998e312. On top of 220e72f, 728a96b adds physical interop and fixes
+the test race after a restored grant. d814691 updates screenshots and notes.
+See [results](../DEVELOPMENT_STATUS.md#physical-galaxy-a26-on-the-phone-hotspot)
+and [measurements](../PERFORMANCE.md#galaxy-a26-wireless-checks).
+
+- A26 API 37 over the phone hotspot, debug package only. Owner selected
+  Documents/OpenLinkSynthetic. Native provider, SAS pairing, transfer,
+  restore, cancellation and revocation tests passed. The first restore
+  attempt raced a reset. The test now waits for the control epoch.
+- Ignored local evidence under target/perf/explorer- with suffixes 1c01a89d
+  (dialogs), b55edef1 (Explorer drops), ea9a211f (process death), 55cea58b
+  (reserved names), 04231f54 (UI), 27d40fb1 (public synthetic captures),
+  25d2dae7 and 3198f819 (paired release-profile comparison), c6a92359
+  (384 MiB verified round trip). Never commit raw captures or test profiles.
+- Pending reboot grant and expired-part check, independent Wi-Fi interruption,
+  read-only and disconnected drops, remaining Android and Windows screenshots,
+  final release audit and signing. Keep release gates closed. No version bump,
+  production artifact, publish or merge. Do not reuse old transport IDs.
+
+## Earlier checkpoint, 2027-01-01
 
 F9 partially verified, F10 documentation updated. This section supersedes
 earlier restart-only notes, long-path failures and older next-step lists.

@@ -22,6 +22,11 @@ remove that grant. Unpairing removes that PC from every share. Existing copies s
 on the receiving device. If a folder is moved or its Android permission is lost, revoke
 the unavailable share and pick it again.
 
+After changing access, wait for the PC to refresh its shared folders. If
+you see **Reconnect**, use it and reopen the folder before selecting any
+missing files. A disconnected session cannot confirm the outcome of the
+last operation.
+
 ## Browse and manage
 
 Double-click a folder or select it and press Enter. Use the breadcrumbs or Alt+Left

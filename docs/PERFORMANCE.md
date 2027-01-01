@@ -306,3 +306,70 @@ transmitted the remaining 80 MiB in 130.809 s including revalidation and
 finalization (0.61 MiB/s). The 96 MiB return took 56.112 s (1.71 MiB/s)
 and its SHA-256 matched the original. Speed varied considerably. A single emulated
 run is insufficient to attribute this slowdown to the checkpoint protocol.
+
+### Galaxy A26 wireless checks
+
+The A26 ran API 37 and the isolated debug app. Data used the phone's
+hotspot. USB carried instrumentation and independent fixture checks.
+Three complete reads of 1,200 unique children took 2.328, 2.385 and
+2.254 seconds. In the revocation rerun they took 2.447, 2.322 and 2.301
+seconds. The two raster responses were 12,379 and 2,863 bytes.
+
+The isolated Windows development application transferred 110 files
+(2,223,489 bytes) and 22 directories using the native dialogs. Upload
+took 20.473 seconds and download took 17.810 seconds from picker confirmation
+to observed completion. Short samples reached 285.36 and 276.03 MiB tree
+private commit and 123.87 and 125.42 MiB private working set respectively.
+The mixed Explorer drop added one sibling file. Both folder round trips
+matched relative paths, empty directories and SHA-256. The 96 MiB process
+death test reused 79 MiB and verified the final hash. These development
+measurements are separate from release-profile idle results.
+
+USB charging, the hotspot and instrumentation prevent a reliable estimate
+of battery drain attributable to OpenLink. No isolated power reading was taken.
+
+### Matched release-profile desktop samples on the A26 hotspot
+
+Compared c187385 with the application code at 998e312. Both used a separate
+Tauri identity, ephemeral pairing keys, an explicit Wi-Fi listener, advertising
+off and WebView2 automation. The same side-by-side Android debug package
+and synthetic grant were used for both. These are optimized desktop builds,
+not signed production packages. Memory is median MiB. CPU is mean percent
+of one core. Open samples used Files transfers for 12 seconds, then the
+window was released for 15 seconds. Neither run forced memory reclamation.
+
+| Metric | Baseline | Candidate |
+| --- | ---: | ---: |
+| Connected tray private commit | 5.883 | 6.012 |
+| Connected tray private working set | 4.492 | 4.605 |
+| Tray handles / threads | 338 / 22 | 333 / 22 |
+| Tray CPU | 0.000% | 0.000% |
+| Open tree private commit | 226.012 | 246.438 |
+| Open tree private working set | 90.230 | 91.340 |
+| WebView2 private commit | 220.00 | 240.35 |
+| WebView2 private working set | 85.68 | 86.75 |
+| Open tree CPU | 0.312% | 0.737% |
+| Android background PSS, six samples | 100.786 | 99.538 |
+
+In sample six, the largest WebView2 process accounted for 19.78 MiB
+of the commit increase with a 0.10 MiB increase in its private working
+set. The candidate's CPU samples over 1% were in WebView2. Both open
+runs had median CPU of zero. These short runs show a commit regression
+and intermittent activity. They cannot establish a sustained CPU change.
+The phone numbers measure the same app under different desktop peers.
+
+Across three window recreation cycles, tray handles were 338, 354, 357
+on the baseline and 336, 352, 353 on the candidate. With the 1,200-item
+catalog open, the candidate tree used 266.43 MiB private commit and
+122.65 MiB private working set. After eight refreshes the medians were
+257.23 and 136.86 MiB. Native median handles stayed at 385.
+
+On a separate 384 MiB test, cancellation retained 51 MiB. Retrying sent
+333 MiB in 11.712 s (28.43 MiB/s). The return took 11.667 s (32.91 MiB/s).
+Times include verification and publication from native picker confirmation
+through observed completion. The final SHA-256 matched. Sampled tree peaks
+for private commit / private working set were 270.35 / 123.90 MiB during
+upload and 272.95 / 124.42 MiB during download. Immediately after cancellation
+the medians were 258.87 / 113.36 MiB with 689 native handles, above the
+pre-dialog idle sample. Native dialogs load additional shell components.
+This does not establish complete recovery after cancellation.

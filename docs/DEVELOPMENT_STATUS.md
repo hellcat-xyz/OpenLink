@@ -9,6 +9,26 @@ Single source of truth for progress, risks, open questions and recorded results.
 
 ## Shared folder release checks, 2027-01-01
 
+### Physical Galaxy A26 on the phone hotspot
+
+- Verified API 37 and the separate debug package. The owner granted only
+  OpenLinkSynthetic. The real provider test passed read-only denial, creation,
+  nested copy and move, rename, deletion, stale handles, cancellation and
+  simulated insufficient space. Production Android was untouched.
+- Wireless pairing compared both codes. Search, 1,200-entry pagination,
+  PDF and image previews, permission revocation, checkpoint invalidation,
+  process death and verified retries passed. The first restore test raced
+  the control reset. The corrected interop test in 728a96b passed.
+- Native Explorer drops passed for one file, multiple files and a mixed
+  selection containing a nested folder. Cancel, skip and keep both worked.
+  Native dialogs returned matching directory and SHA-256 manifests, including
+  Unicode, empty folders and a long path. A junction delivered zero files.
+  Reserved names were sanitized. See [physical measurements](PERFORMANCE.md#galaxy-a26-wireless-checks).
+- The README uses real Files and Settings captures. Other screenshot updates
+  and remaining release gates are tracked in the [handoff](spikes/FILE_EXPLORER_RESUME.md).
+
+### Earlier emulator coverage
+
 - Final Windows verification on 998e312 used a separate loopback Tauri test build
   with the production Files interface, native upload and download dialogs and
   the side-by-side API 37 debug app. Both a five-file tree and the 110-file,
@@ -23,8 +43,7 @@ Single source of truth for progress, risks, open questions and recorded results.
   fix and keyboard back navigation.
 - Final 96 MiB transfer through the native Windows dialogs reused 16 MiB after
   cancellation and returned identical bytes. See the [performance report](PERFORMANCE.md#native-windows-transfers-after-the-long-path-correction).
-  The Galaxy A26 and a reliable full Windows Explorer drag matrix remain
-  unverified. Keep this branch unreleased.
+  This run preceded the physical checks above.
 - Local commits e11ed2b, 7bd7bea, 0b8c3d3, e59047f and 998e312 extend
   1528d6d. All 14 previous explorer commits and six performance commits remain.
   No release, version, production signing or cellular branch changes.
