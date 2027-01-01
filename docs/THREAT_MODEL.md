@@ -196,3 +196,13 @@ through the real native dialogs, including a file with a relative path longer
 than 260 characters. Both manifests matched the source. A separate junction
 pointing to another synthetic directory was rejected with zero files delivered.
 A same-account adversary controlling the destination remains outside this test.
+
+### Physical permission change during upload
+
+On the Galaxy A26, removing the test PC's permission after 8 MiB interrupted
+the transfer. A new lease returned no roots and refused the previous handle.
+After access was explicitly restored, the folder was empty and retry began
+at byte zero. Download resume then reused 4 MiB and the full SHA-256 matched.
+The first test raced a delayed control reset after restoration. The rerun
+waited for both the new permission epoch and lease closure. This exercised
+OpenLink authorization independently of Android system URI revocation.

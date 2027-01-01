@@ -272,3 +272,9 @@ Its normal checksum is followed by verification of the whole file while copying
 into the existing publication path. Progress distinguishes verified reused bytes
 from network traffic. There is no journal of executable operations or background
 retry service. Provider documents are never opened for append.
+
+Authorization changes close the data socket and send `explorer_reset` on
+the control connection. The two events can arrive in either order. The Files
+page keys its explorer by device and permission epoch. After a grant changes,
+wait for the new epoch before opening a fresh lease. A socket closing alone
+does not acknowledge a policy update.

@@ -1,5 +1,7 @@
-//! Opt-in API 37 disposable emulator check. Only use with an empty side-by-side test app,
+//! Opt-in API 37 device check. Only use with an empty side-by-side test app,
 //! one synthetic picker grant and the SDK's adb executable in OPENLINK_TEST_ADB.
+//! For hardware set OPENLINK_TEST_TRANSPORT to the ADB transport ID and
+//! OPENLINK_TEST_HOST to this PC's private Wi-Fi IPv4 address.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
 use base64::Engine as _;
 use openlink_core::{
@@ -33,13 +35,31 @@ fn digest(file: &std::path::Path) -> Vec<u8> {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "requires disposable emulator-5554 and explicit OpenLinkSynthetic SAF grant"]
+#[ignore = "requires an isolated debug app and explicit OpenLinkSynthetic SAF grant"]
 async fn real_android_documents() {
     let adb = std::env::var("OPENLINK_TEST_ADB").unwrap();
+    let transport = std::env::var("OPENLINK_TEST_TRANSPORT").ok();
+    let (selector, target, bind, advertised) = match transport.as_deref() {
+        Some(id) => {
+            assert!(id.parse::<u64>().unwrap() > 0);
+            let host: std::net::Ipv4Addr = std::env::var("OPENLINK_TEST_HOST")
+                .unwrap()
+                .parse()
+                .unwrap();
+            assert!(host.is_private());
+            ("-t", id, host, host)
+        }
+        None => (
+            "-s",
+            "emulator-5554",
+            std::net::Ipv4Addr::LOCALHOST,
+            [10, 0, 2, 2].into(),
+        ),
+    };
     let scratch = std::env::temp_dir().join(Key16::random().unwrap().to_wire());
     fs::create_dir(&scratch).unwrap();
     let mut cfg = EngineConfig::new("Explorer test".into(), "0.4.0".into(), scratch.clone());
-    cfg.listen = "127.0.0.1:0".parse().unwrap();
+    cfg.listen = (bind, 0).into();
     cfg.advertise = false;
     let engine = Engine::start(cfg, Identity::generate().unwrap())
         .await
@@ -61,7 +81,7 @@ async fn real_android_documents() {
         panic!("no pairing window")
     };
     let mut payload = QrPayload::parse(&qr_payload).unwrap();
-    payload.addresses = vec![([10, 0, 2, 2], port).into()];
+    payload.addresses = vec![(advertised, port).into()];
     let encoded = base64::engine::general_purpose::STANDARD.encode(payload.encode().as_bytes());
     let revoke = std::env::var_os("OPENLINK_TEST_REVOKE").is_some();
     let marker = if revoke {
@@ -72,8 +92,8 @@ async fn real_android_documents() {
     let signal = |suffix: &str| {
         let status = Command::new(&adb)
             .args([
-                "-s",
-                "emulator-5554",
+                selector,
+                target,
                 "shell",
                 "run-as",
                 "io.github.hellcatxyz.openlink.webcamtest",
@@ -86,8 +106,8 @@ async fn real_android_documents() {
     };
     let mut child = Command::new(&adb)
         .args([
-            "-s",
-            "emulator-5554",
+            selector,
+            target,
             "shell",
             "am",
             "instrument",
@@ -289,8 +309,26 @@ async fn real_android_documents() {
                 let denied = engine.open_explorer(&id).unwrap();
                 assert!(denied.page(Request::Roots).await.unwrap().items.is_empty());
                 assert!(denied.page(Request::Stat { id: folder }).await.is_err());
+                // The data socket can close before the control link delivers
+                // ExplorerReset. Opening early would invalidate the new lease.
+                let epoch = features
+                    .borrow()
+                    .devices
+                    .iter()
+                    .find(|d| d.id == id)
+                    .unwrap()
+                    .explorer_epoch;
                 signal("restore");
                 timeout(wait, async {
+                    features
+                        .wait_for(|snapshot| {
+                            snapshot
+                                .devices
+                                .iter()
+                                .any(|d| d.id == id && d.connected && d.explorer_epoch != epoch)
+                        })
+                        .await
+                        .unwrap();
                     while !denied.closed() {
                         tokio::time::sleep(Duration::from_millis(50)).await;
                     }
