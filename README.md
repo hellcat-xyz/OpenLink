@@ -30,6 +30,42 @@ OpenLink connects Android and Windows over your local network. Use your phone as
   <a href="#building-from-source">Build from source</a>
 </p>
 
+## Browse shared Android folders from Windows
+
+The **v0.5.0-alpha.1 candidate** adds a wireless file explorer. Until publication,
+[build both apps from this branch](#building-from-source). The downloads above
+are for the previous release.
+
+1. Pair your devices. On Android, open **Settings → Shared folders** and choose
+   **Add local folder**. Confirm a folder in Android's picker.
+2. Select each PC that may read it. Enable **Allow changes** only for PCs that
+   may also upload, rename, move and permanently delete items. Switch on
+   **Allow remote browsing**. You can revoke access on the phone at any time.
+3. On Windows, open **Files → Browse**. Search by name, include subfolders,
+   or switch between list and grid views. Open properties to preview images,
+   short text, the first page of a PDF or small supported media files.
+
+Upload and download files or whole folders. On a name conflict, skip the item
+or keep both. OpenLink doesn't replace existing files. Android must support
+the requested operation, and moves stay within one share. Only folders you
+choose from Android's system local storage provider are eligible.
+
+After an interruption, check the destination and retry missing files individually.
+For unchanged files from 8 MiB through 1 GiB, compatible devices can verify and
+reuse a saved prefix. Transfers restart from zero if the provider can't seek,
+the revision changed or the checkpoint is unavailable. See the
+[shared folders guide](docs/SHARED_FOLDERS.md) for limits and cleanup.
+
+<img src="docs/assets/files-list.png" alt="Files on Windows browsing the Fieldwork folder shared from Android">
+
+<details>
+  <summary>Grid, nested folders, image preview and transfer progress</summary>
+  <p><img src="docs/assets/files-grid.png" alt="Fieldwork in grid view" loading="lazy"></p>
+  <p><img src="docs/assets/files-nested.png" alt="Navigating from Fieldwork to Photos using the folder path" loading="lazy"></p>
+  <p><img src="docs/assets/files-preview.png" alt="An image preview with file properties and a download action" loading="lazy"></p>
+  <p><img src="docs/assets/files-dark.png" alt="Upload progress, speed, time remaining and cancellation" loading="lazy"></p>
+</details>
+
 ## Use your phone as a webcam
 
 <img src="docs/assets/webcam-preview-dark.png" alt="OpenLink previewing a synthetic Android camera scene, with target, incoming and rendered FPS visible">
@@ -81,7 +117,7 @@ Available capture modes depend on the Android camera and H.264 encoder. The app 
 - **Text sharing in both directions.** Send the Windows clipboard or typed text to the phone,
   and share text from the phone to the PC. Optionally, every copy on Windows is sent to one phone
   automatically, and copies on the phone are sent while OpenLink is open on it.
-- **File transfer in both directions.** Each transfer uses its own encrypted connection and a
+- **File offers in both directions.** Under **Files → Transfers**, each transfer uses its own encrypted connection and a
   fixed amount of memory regardless of file size; free space and the destination file system
   (for example FAT32's 4 GiB per-file limit) set the practical limit. The largest file tested
   so far is 1 GiB. Every incoming transfer needs your approval, and each file is kept only if
@@ -116,18 +152,16 @@ Available capture modes depend on the Android camera and H.264 encoder. The app 
   <summary>Notification replies, clipboard, file transfers and device settings</summary>
 
   <p><img src="docs/assets/notifications-reply-dark.png" alt="OpenLink Notifications showing a Field Notes reminder with a reply being composed" loading="lazy"></p>
-  <p><img src="docs/assets/files-dark.png" alt="OpenLink Files showing the completed Coastal Notes image transfer from Android" loading="lazy"></p>
+  <p><img src="docs/assets/files-empty-light.png" alt="An empty subfolder in the compact light layout with breadcrumb navigation and upload controls" loading="lazy"></p>
   <p><img src="docs/assets/clipboard-dark.png" alt="OpenLink Clipboard showing synthetic text shared from the Android emulator" loading="lazy"></p>
-  <p><img src="docs/assets/settings-dark.png" alt="OpenLink Settings showing the System, Light and Dark theme options" loading="lazy"></p>
+  <p><img src="docs/assets/settings-light.png" alt="OpenLink window, tray and startup settings" loading="lazy"></p>
   <p align="center"><img src="docs/assets/android-screen-sharing.png" width="340" alt="OpenLink on Android showing screen-sharing permission and readiness for the connected PC" loading="lazy"></p>
 </details>
 
 ## Status
 
-v0.4.0-alpha.1 adds Webcam. Update both apps before using it.
-
-The development branch adds [Shared folders](docs/SHARED_FOLDERS.md) under Files.
-Both devices need a development build. Folder access starts disabled.
+The published v0.4.0-alpha.1 includes Webcam. Shared folders require a newer
+build on both devices and start disabled. Pairing alone grants no folder access.
 
 OpenLink is in public alpha. Keep backups of files you transfer. See the
 [published release notes](https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.4.0-alpha.1) and

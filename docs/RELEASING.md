@@ -1,10 +1,11 @@
 # Releasing
 
-Versions use SemVer with a pre-release suffix (`0.3.0-alpha.1`) in `Cargo.toml`
+Versions use SemVer with a pre-release suffix (`0.4.0-alpha.1`) in `Cargo.toml`
 (`workspace.package`) and `Cargo.lock`, `apps/desktop/package.json` (+ `package-lock.json`),
 `apps/desktop/src-tauri/tauri.conf.json` and the Android `versionName`. The Android
-`versionCode` is a plain integer that must increase with every published APK. It is `3` for
-`0.3.0-alpha.1`.
+`versionCode` must increase with every published APK. The published
+`0.4.0-alpha.1` source uses code 4. Verify the previous signed APK before
+assigning the next code.
 
 ## Android release key (once)
 
