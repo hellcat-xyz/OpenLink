@@ -4,6 +4,8 @@ Single source of truth for progress, risks, open questions and recorded results.
 
 ## Current state
 
+- v0.5.0-alpha.1 adds the [wireless file explorer](SHARED_FOLDERS.md). Android version code is 5. See the [release notes](release-notes/v0.5.0-alpha.1.md).
+
 - v0.4.0-alpha.1 adds Webcam. Android version code is 4. See the [release notes](release-notes/v0.4.0-alpha.1.md).
 - Physical screen-mirroring checks are tracked in the [verification report](SCREEN_MIRRORING_VERIFICATION.md) and [acceptance checklist](SCREEN_MIRRORING_ACCEPTANCE.md).
 
@@ -31,8 +33,9 @@ Single source of truth for progress, risks, open questions and recorded results.
 - A separate Wi-Fi interruption stopped the upload at 92 MiB. The app
   reconnected and displayed the root, with no published file. The test
   checked navigation too early and unpaired before retry, which cleared
-  the partial. **Hold release** until the same Wi-Fi-loss test verifies a
-  resumed file before unpairing. See the [handoff](spikes/FILE_EXPLORER_RESUME.md).
+  the partial. The corrected rerun on 2027-01-01 passed. The paired PC
+  reopened the share and resumed at 122 MiB. All 896 MiB matched by
+  SHA-256, with no duplicate or partial left. See the [handoff](spikes/FILE_EXPLORER_RESUME.md).
 
 ### Earlier emulator coverage
 
@@ -84,7 +87,7 @@ Single source of truth for progress, risks, open questions and recorded results.
 - [Shared folders](SHARED_FOLDERS.md) adds explicit per-PC Android consent and a
   lazy Files browser using pinned TLS, opaque lease-scoped document handles and
   existing file stream workers. The first implementation accepts only the verified
-  system external-storage documents provider. See the [protocol](../protocol/specification.md#1114-explorer-development)
+  system external-storage documents provider. See the [protocol](../protocol/specification.md#1114-explorer)
   and [security review](THREAT_MODEL.md#shared-document-trees-review-development).
 - API 37 side-by-side debug instrumentation exercised the real system picker grant,
   authorization, tree operations and staged files. A Windows Rust test engine verified

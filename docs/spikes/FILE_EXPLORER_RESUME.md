@@ -23,23 +23,17 @@ and [measurements](../PERFORMANCE.md#galaxy-a26-wireless-checks).
   with disabled confirmation and a disconnected drop without auto-send on
   recovery. 170091c adds the Android captures. 351261c3 covers desktop
   permission-off screens and both Overview themes. Earlier active-feature
-  captures with the current sidebar were retained. A complete refresh of
-  active-feature screenshots and final release review are still pending.
-- **Blocked on the Wi-Fi interruption retry.** In 6f6c77a7 the owner toggled
-  laptop Wi-Fi during an 896 MiB upload. It stopped at 92 MiB, reconnected
-  and displayed the shared root. No destination file was published. The
-  harness looked for the child before the root arrived and timed out.
-  Its unpair cleanup invalidated the prefix. The owner asked to leave Wi-Fi on.
-  Do not disconnect it or change Windows location settings.
-- When the owner is ready for another interruption, verify the current USB
-  transport, paired test network and synthetic-only grant. Use the isolated
-  release-profile target and local target/a26-wifi.cjs with the updated
-  transport and fresh run ID. It now waits for the root and reopens it before
-  retry. Verify that no destination was published, the resumed count is
-  positive and the resulting SHA-256 matches before forgetting the test PC.
-  Large disposable payloads were removed. The side-by-side app and small
-  synthetic directory remain for retesting. Keep the signed application
-  untouched. Do not reuse old transport IDs, sign or publish before gates pass.
+  captures with the current sidebar were retained. A complete
+  set of permission-off screens supplements those active views.
+- Wi-Fi gate passed in 27881a30 after the earlier 6f6c77a7 harness timeout.
+  Windows logged WLAN disconnect and reconnect at 22:18:50 and 22:19:15.
+  The retry waited for the authenticated peer and the reopened folder.
+  It reused 127,926,272 bytes of 939,524,096. The original and destination
+  SHA-256 were 8d6f6ee3263c687fcb5ee09a06e5531bb5819bb6ce00aba037d21ed368fda1e9.
+  The directory gained exactly one item, with no private part remaining.
+  Only then did the harness forget the disposable peer. No repeat needed.
+- Preparing v0.5.0-alpha.1 from cc10f2c. Keep owner signing separate.
+  Verify signed payload, certificate, published assets and remote refs.
 
 ## Earlier checkpoint, 2027-01-01
 

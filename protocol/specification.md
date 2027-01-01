@@ -692,7 +692,7 @@ The phone displays the requesting PC and camera facing. After fresh approval and
 
 The separate mutually authenticated TLS connection negotiates `openlink-webcam/1`. Its 36-byte preface contains ASCII `OLW1`, the 16 raw stream bytes and 16 raw token bytes. There is a single ten-second deadline for the preface. Successful admission consumes the token. The connection uses the bounded AVC framing in §11.11.3. Ending the control session or revoking either grant invalidates the data connection. A new control connection requires a new request and consent.
 
-### 11.14 `explorer` (development)
+### 11.14 `explorer`
 
 Requires both `features` and `explorer`. PC sends `explorer_open` with a canonical 16-byte
 single-use token as in section 11.12. Use that pinned TLS transport and claim deadline with

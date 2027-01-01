@@ -1,4 +1,4 @@
-# Shared folders on Android (development)
+# Shared folders on Android
 
 OpenLink can browse folders you pick on your phone. Both apps need the explorer
 capability. No network drive, storage server, cloud provider or background sync is involved.

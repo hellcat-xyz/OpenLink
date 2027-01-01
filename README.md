@@ -23,18 +23,16 @@
 OpenLink connects Android and Windows over your local network. Use your phone as a wireless webcam, mirror its screen, browse its gallery, reply to supported notifications, or share text and files. Pair once with a QR code and a six-digit confirmation. Day-to-day use works offline, with no account or cloud service.
 
 <p align="center">
-  <b>OpenLink v0.4.0-alpha.1</b><br>
-  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.4.0-alpha.1/OpenLink-windows-x64-setup.exe">Download for Windows</a> ·
-  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.4.0-alpha.1/OpenLink-android.apk">Download for Android</a> ·
-  <a href="https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.4.0-alpha.1">Release notes</a> ·
+  <b>OpenLink v0.5.0-alpha.1</b><br>
+  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.5.0-alpha.1/OpenLink-windows-x64-setup.exe">Download for Windows</a> ·
+  <a href="https://github.com/hellcat-xyz/OpenLink/releases/download/v0.5.0-alpha.1/OpenLink-android.apk">Download for Android</a> ·
+  <a href="https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.5.0-alpha.1">Release notes</a> ·
   <a href="#building-from-source">Build from source</a>
 </p>
 
 ## Browse shared Android folders from Windows
 
-The **v0.5.0-alpha.1 candidate** adds a wireless file explorer. Until publication,
-[build both apps from this branch](#building-from-source). The downloads above
-are for the previous release.
+Update both apps to v0.5.0-alpha.1. Access starts off for every PC, including devices you already paired.
 
 1. Pair your devices. On Android, open **Settings → Shared folders** and choose
    **Add local folder**. Confirm a folder in Android's picker.
@@ -81,7 +79,7 @@ the revision changed or the checkpoint is unavailable. See the
 
 **Preview** plays video inside OpenLink with rotation, mirroring, fullscreen and performance statistics. Leaving the preview or closing its window ends it.
 
-**Virtual camera** requires Windows 11 x64 and the separate [OpenLink Camera installer](https://github.com/hellcat-xyz/OpenLink/releases/download/v0.4.0-alpha.1/OpenLinkCamera-x64-setup.exe). Windows asks for administrator authorization to install the component in Program Files and register its Media Foundation COM source for the system camera service. Run OpenLink as your normal user, start the virtual camera, then select **OpenLink Camera** in your video app. It can keep streaming while OpenLink is in the tray. If an older component is installed, stop sharing, close camera consumers and uninstall the old component in Windows Settings before installing the new one.
+**Virtual camera** requires Windows 11 x64 and the separate [OpenLink Camera installer](https://github.com/hellcat-xyz/OpenLink/releases/download/v0.5.0-alpha.1/OpenLinkCamera-x64-setup.exe). Windows asks for administrator authorization to install the component in Program Files and register its Media Foundation COM source for the system camera service. Run OpenLink as your normal user, start the virtual camera, then select **OpenLink Camera** in your video app. It can keep streaming while OpenLink is in the tray. If an older component is installed, stop sharing, close camera consumers and uninstall the old component in Windows Settings before installing the new one.
 
 Available capture modes depend on the Android camera and H.264 encoder. The app can offer 480p, 720p or 1080p at 24, 30 or 60 FPS. Some phones use a 120 FPS sensor mode with encoder input capped at 60 FPS. Bright lighting helps. Zoom, exposure and flashlight depend on the camera and are disabled at 60 FPS. The preview reports requested, incoming and rendered FPS separately. The virtual camera supplies 720p output at 30 or 60 FPS according to the request and can repeat fresh frames when the phone delivers fewer frames.
 
@@ -134,6 +132,8 @@ Available capture modes depend on the Android camera and H.264 encoder. The app 
 
 ## Screenshots
 
+Each feature asks for its own access. See the Windows controls before you enable [notifications](docs/assets/notifications-permission.png), [clipboard](docs/assets/clipboard-permission.png), [media](docs/assets/media-permission.png), [screen mirroring](docs/assets/screen-permission.png), [Gallery](docs/assets/gallery-permission.png) or [webcam](docs/assets/webcam-permission.png).
+
 ### Phone Gallery
 
 <picture>
@@ -164,11 +164,10 @@ Available capture modes depend on the Android camera and H.264 encoder. The app 
 
 ## Status
 
-The published v0.4.0-alpha.1 includes Webcam. Shared folders require a newer
-build on both devices and start disabled. Pairing alone grants no folder access.
+v0.5.0-alpha.1 adds wireless folder browsing. Existing file offers and Gallery keep their own permissions.
 
 OpenLink is in public alpha. Keep backups of files you transfer. See the
-[published release notes](https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.4.0-alpha.1) and
+[published release notes](https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.5.0-alpha.1) and
 [development status](docs/DEVELOPMENT_STATUS.md) for test coverage and open issues.
 
 | Platform | Minimum supported | Tested on |
@@ -181,9 +180,9 @@ Versions between the minimum and the tested ones are expected to work but have n
 ## Installation
 
 1. Download `OpenLink-windows-x64-setup.exe` and `OpenLink-android.apk` from the
-   [release page](https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.4.0-alpha.1),
+   [release page](https://github.com/hellcat-xyz/OpenLink/releases/tag/v0.5.0-alpha.1),
    or [build from source](#building-from-source). Verify the downloads against
-   [`SHA256SUMS.txt`](https://github.com/hellcat-xyz/OpenLink/releases/download/v0.4.0-alpha.1/SHA256SUMS.txt).
+   [`SHA256SUMS.txt`](https://github.com/hellcat-xyz/OpenLink/releases/download/v0.5.0-alpha.1/SHA256SUMS.txt).
 2. **Windows:** run the installer. WebView2 Runtime must already be installed. The unsigned installer may trigger a SmartScreen warning. After verifying the checksum, select **More info > Run anyway** if Windows offers that option.
 3. **Android:** open the APK on the phone. Android asks you to allow installs from the app you
    opened it with (browser or Files); allow it, install, then you can turn that permission off

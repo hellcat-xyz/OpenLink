@@ -235,11 +235,11 @@ Specification §11.7, decisions D-12 and D-26, threat T27.
   permission, acceptance, integrity checks, destination naming and cancellation still apply.
   Revocation stops pending Gallery offers and active Gallery-origin transfers.
 
-## 16. Shared folders (development)
+## 16. Shared folders
 
 The [Files browser](SHARED_FOLDERS.md) loads on demand. Ordinary transfers and
 Gallery retain independent permissions. A paired PC can request an explorer lease
-when both peers negotiate [explorer](../protocol/specification.md#1114-explorer-development).
+when both peers negotiate [explorer](../protocol/specification.md#1114-explorer).
 The phone checks per-share grants independently for reads and mutations.
 
 - Android keeps picker grants in the system and persists share labels and access
