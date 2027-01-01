@@ -262,3 +262,13 @@ The phone checks per-share grants independently for reads and mutations.
 - Android renders PDF page one in an isolated process and obtains thumbnails from
   the local provider. Text and allowlisted small media previews remain in memory
   only while open. Original files are never launched by the explorer.
+
+The optional `explorer_resume` handshake runs inside that same lease. A receiver
+keeps an app-private prefix named by a hash of peer, revision, destination and
+authorization scope. It has no independent access rights. A new request must
+resolve a fresh handle and match current metadata, the whole source digest and
+the prefix digest. A single-use prepare response precedes the suffix stream.
+Its normal checksum is followed by verification of the whole file while copying
+into the existing publication path. Progress distinguishes verified reused bytes
+from network traffic. There is no journal of executable operations or background
+retry service. Provider documents are never opened for append.

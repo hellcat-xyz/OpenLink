@@ -154,3 +154,32 @@ test covered an unavailable grant before commit, an unknown PC and denied
 creation through a read-only lease. Hostile custom providers are excluded by
 the provider allowlist. Other manufacturers and external OS permission loss
 during a blocked provider call still need verification.
+
+### Resuming shared files
+
+A prefix is untrusted input. Neither a matching name nor an offset authorizes
+a read or a write. The authenticated OLX1 lease binds the request to one PC.
+The phone checks the share, access mode, persisted grant and file metadata
+again. The key includes the policy epoch and grant time, so changing consent
+invalidates the old prefix. Windows additionally scopes the prefix to the
+phone fingerprint, pairing time and chosen destination. Reconnecting or
+restarting cannot replay a write. A later user selection obtains a new handle
+and fresh one-use offer. Another intervening request consumes the offer.
+
+A seek test uses only a readable source or an exclusively created staging
+document. Check the previously received prefix against the source before
+transmitting a suffix. Independently verify the stream checksum and complete
+digest before publication. Fail closed on truncation or changed revision.
+A lost final acknowledgement remains ambiguous. Inspect the destination and
+never replay the mutation automatically. Existing destinations cannot be
+replaced by this policy. The local provider can choose a collision suffix.
+
+Cancellation can retain unencrypted app-private file bytes on disk. Files
+are eligible for 24 hours, with opportunistic cleanup rather than a timer.
+An offline PC cannot learn of Android revocation immediately. On reconnection
+the old scope no longer matches. Access revocation cannot erase bytes already
+received on another device. A compromised local account, a malicious OS or
+concurrent local changes to a provider's backing store are outside the peer
+security boundary. Avoid shared or attacker-controlled Windows destinations.
+A kill during the final provider copy may strand a randomly named staging
+document. Never delete a file from the user's share solely by filename.

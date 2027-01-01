@@ -7,6 +7,34 @@ Single source of truth for progress, risks, open questions and recorded results.
 - v0.4.0-alpha.1 adds Webcam. Android version code is 4. See the [release notes](release-notes/v0.4.0-alpha.1.md).
 - Physical screen-mirroring checks are tracked in the [verification report](SCREEN_MIRRORING_VERIFICATION.md) and [acceptance checklist](SCREEN_MIRRORING_ACCEPTANCE.md).
 
+## Shared folder release checks, 2027-01-01
+
+- Local commits e11ed2b, 7bd7bea, 0b8c3d3, e59047f and 998e312 extend
+  1528d6d. All 14 previous explorer commits and six performance commits remain.
+  No release, version, production signing or cellular branch changes.
+- Optional verified resume uses Android and Windows private files for eligible
+  seekable sources. The user must inspect the destination and reselect missing
+  files. No automatic retries, conditional overwrite or recursive folder merge.
+  See [user guide](SHARED_FOLDERS.md), [wire format](../protocol/specification.md#11141-optional-explorer_resume)
+  and [security review](THREAT_MODEL.md#resuming-shared-files).
+- The core and desktop run passed 207 Rust tests. After adding the long-path
+  regression, all 12 enabled desktop tests passed again. The real clipboard
+  test remains opt-in. Kotlin core passed 71 tests. Both debug APKs built.
+  The 69-command IPC check, TypeScript, Vite production build and Edge UI
+  tests passed. Vite still warns about the main chunk size.
+- On API 37 the Gallery test now checks the initial permission transition.
+  The RemoteInput test supplies the listener's immutable rank snapshot and
+  verifies absent ranks still fail closed. Shared folders, both Gallery suites,
+  notification reply, ring, media and artwork ran together without failure.
+  Synthetic emulator webcam capture passed separately. Rust tests covered
+  clipboard, media, mirroring, webcam transport, file streaming and protocol.
+- Live 64 MiB cancellation tests reused verified bytes in both directions.
+  Revocation required a new grant and discarded the old prefix. Force-stopping
+  the debug app during a Windows upload and relaunching it recovered 9 MiB of
+  96 MiB and produced the correct SHA-256. A real native download sanitized
+  reserved device names. See [measurements](PERFORMANCE.md) and
+  [remaining gates](spikes/FILE_EXPLORER_RESUME.md).
+
 ## Shared folder development, 2026-12-31
 
 - Unreleased work on feat/remote-file-explorer builds on c187385. The calling branch

@@ -226,3 +226,47 @@ for 64 MiB (3.15 and 3.59 MiB/s). Digests matched. This repeat ran alongside
 Rust regression tests. Timing variability and host load rule out a reliable
 before/after throughput comparison. The separate access-revocation test stopped
 an upload after 2 MiB and found no partials after reauthorization.
+
+## Matched explorer development checks, 2026-12-31
+
+Compared c187385 with 0b8c3d3 on the same Windows host. Both used the Cargo dev
+profile with bundled Vite production assets, a separate app ID, fresh WebView2
+profile, ephemeral identity, no discovery and loopback only. These are test
+adaptations under target, not shipping configuration. Each used the same
+candidate side-by-side Android debug app and disposable API 37 AVD with a
+synthetic share. Both opened Files on ordinary transfers, sent the phone UI home,
+then closed the window to the connected tray. No concurrent compilation, trimming
+or forced collection. See target/perf/explorer-fc7bb242 and explorer-c4feed07.
+
+Medians in MiB from measure-desktop.ps1, 13 open samples and 16 tray samples.
+Private commit is private bytes. Tree sums include OpenLink and WebView2 and
+exclude the debug console host. CPU is mean percent of one logical processor
+across stable intervals. WebView2 was absent from both tray samples.
+
+| Scope | Baseline commit | Candidate commit | Baseline private working set | Candidate private working set | Mean CPU before / after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Connected tray | 6.801 | 7.016 | 5.148 | 5.344 | 0 / 0.262 |
+| Files, app process | 6.930 | 7.129 | 5.230 | 5.414 | 0.071 / 0.214 |
+| Files, WebView2 | 184.238 | 179.523 | 124.836 | 120.984 | 1.420 / 1.551 |
+| Files, tree | 191.168 | 186.652 | 130.066 | 126.398 | 1.490 / 1.764 |
+
+Tray private bytes grew by 0.215 MiB. The CPU delta came from two nonzero
+intervals out of 15. All other tray intervals and both tray medians were zero.
+There was no active browser or directory lease in this state. Single short
+samples do not establish a persistent change. Median tray app handles were
+339 and 342. Three additional cycles of restoring, connecting to Files and
+closing yielded 344/344/343 and 343/346/347 handles respectively, with
+20/20/19 and 20/20/20 threads. All restores retained the connection. These
+counts do not measure Tokio tasks. The candidate phone's background PSS with
+the two desktop builds was 85.286 and 85.225 MiB (six samples each with
+instrumentation). That comparison isolates the desktop change only.
+
+Only the candidate can display a document catalog. At 1,200 entries the tree
+median was 187.992 MiB private commit and 126.812 MiB private working set,
+peaking at 216.602 and 153.828 MiB. After eight refreshes, a theme change,
+selection and a resize, medians were 208.121 and 145.969 MiB. The native
+process held 373 handles and 20 threads at both points. Most of the increase
+was in WebView2. This short run cannot distinguish renderer retention from
+growth over longer sessions. Three separate live engine reads took 1.80,
+1.98 and 1.73 s during a build. PDF and thumbnail responses were 12,379 and
+2,863 bytes. No background thumbnail cache is maintained.

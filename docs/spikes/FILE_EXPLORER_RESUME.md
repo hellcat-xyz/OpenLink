@@ -209,3 +209,67 @@ the old handle failed, no roots were returned and the restored upload started
 at zero. The Gallery revision and RemoteInput regressions are fixed in e11ed2b
 and 7bd7bea. Next use the two isolated dev-profile builds in target/resume-base
 and target/resume-next for the same connected UI measurements.
+
+## Native Windows continuation
+
+Resume code 0b8c3d3 passed live cancellation and reauthorization tests.
+The matching debug build and c187385 were measured under target/perf/explorer-
+c4feed07 and fc7bb242. See PERFORMANCE.md. Real screenshots showed a clipped
+current breadcrumb in the small viewport, corrected in e59047f. The updated
+frontend build and Edge interaction assertions passed. Playwright rejected
+the test key name Alt+Left after sampling. Use Alt+ArrowLeft.
+
+Native upload dialog accepted 110 synthetic files and 22 subdirectories.
+Phone-side find and sha256sum matched the source manifest. adb pull itself
+failed beyond MAX_PATH. The original OpenLink download stopped after two files
+at that long path. Next verify the pinned verbatim path correction and repeat
+the native download against Batch-f291888e on this disposable emulator. The
+native test helpers are local only (target/resume-host.cjs and ol-picker.ps1).
+Explorer drag was obstructed by other active windows. Pointer movement alone
+did not yield a confirmed drop. Do not count it as passing.
+
+## Recovery checks and physical procedure
+
+At 998e312 the focused Windows suite passed 12 tests, including a deep
+no-replace commit and a simulated competing filename. The Windows dialog and
+API 37 debug app on 0b8c3d3 also tested a 96 MiB process interruption. After
+force-stopping only the debug package mid-upload, launching MainActivity
+reconnected, retained the picker permission and reused 9 MiB. Android's
+SHA-256 matched Windows. A separate native download returned four distinct
+files including _CON.txt and _aux.log. This was emulator testing only.
+
+### Galaxy A26 checklist
+
+1. Connect the A26, unlock and approve USB debugging if prompted. Run
+   `adb devices -l`, then `adb -s SERIAL shell getprop ro.product.model`.
+   Replace SERIAL with the verified Samsung serial throughout. Do not use
+   an unqualified install, clear, force-stop or uninstall command.
+2. From apps/android with the two release signing environment variables
+   unset, run `.\gradlew.bat --offline --max-workers=1 -PopenlinkSideBySide=true :app:assembleDebug`.
+   Read app/build/outputs/apk/debug/output-metadata.json and verify the
+   applicationId is exactly `io.github.hellcatxyz.openlink.webcamtest`.
+   Only install that APK via `adb -s SERIAL install -r app/build/outputs/apk/debug/app-debug.apk`.
+   Stop on signature mismatch. Do not replace or remove the signed application.
+3. Create a fresh empty synthetic subfolder under Documents. On the phone,
+   authorize local networking and pair the debug app with the isolated test
+   PC over Wi-Fi. Check the comparison code on both devices. Use Files to
+   pick only that subfolder and allow only the test PC. Check that no roots
+   appear before consent. Start read-only, test denied writes and enable edits.
+4. Drop one file, several files, a folder and a mixed selection from a dedicated
+   Explorer test folder. Check the destination, cancellation and skip/keep both,
+   select Download into a fresh test directory, and compare relative names,
+   empty folders and SHA-256 via Get-FileHash. Include a Unicode name, 1,200
+   small files and a 96 MiB synthetic file. Check move, copy, rename, previews
+   and confirmed deletion on synthetic copies only.
+5. Interrupt each direction after visible progress. Try Wi-Fi off/on, an app
+   restart and `adb -s SERIAL shell am force-stop io.github.hellcatxyz.openlink.webcamtest`.
+   Relaunch, inspect both folders and reselect the original missing file.
+   Verify reused bytes only on eligible seekable files and equal final hashes.
+   Change source contents and recheck. Revoke the PC while transferring.
+   Verify no further publication, no roots or old handles and no prefix reuse
+   after regrant. Test unpairing and removing the folder permission separately.
+6. With owner present, reboot normally, unlock and verify the surviving Android
+   grants. Recheck the Samsung provider flags and observe any unsupported
+   operations. Run scripts/measure-android.ps1 with the explicit serial and
+   debug package. Repeat matched idle and transfer samples, record device
+   power only with a suitable meter, and revoke the synthetic share afterward.
