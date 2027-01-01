@@ -69,6 +69,7 @@ class SharedFoldersTest {
         require(LocalTrees(context).inspect(Uri.parse(share.tree)) == "OpenLinkSynthetic")
         val payload = (QrPayload.parse(String(android.util.Base64.decode(encoded, 0))) as QrPayload.Result.Ok).payload
         val manager = app.connections
+        val readOnly = InstrumentationRegistry.getArguments().getString("explorerReadOnly") == "true"
         androidx.test.core.app.ActivityScenario.launch(MainActivity::class.java).use {
             manager.pair(payload)
             val code = withTimeout(30000) { manager.pairing.first { it is PairingState.Verify || it is PairingState.Failed } }
@@ -79,7 +80,7 @@ class SharedFoldersTest {
             withTimeout(45000) { manager.pairing.first { it is PairingState.Done } }
             val pc = app.trust.pcs.value.single()
             try {
-                app.trust.changeSharing { Sharing(true, listOf(share.copy(access = mapOf(pc.id to true)))) }
+                app.trust.changeSharing { Sharing(true, listOf(share.copy(access = mapOf(pc.id to !readOnly)))) }
                 withTimeout(60000) { manager.link.first { it is LinkState.Connected } }
                 val marker = InstrumentationRegistry.getArguments().getString("explorerRevoke")
                 if (marker != null && marker != "off") {
@@ -96,7 +97,7 @@ class SharedFoldersTest {
                     waitForMarker("deny")
                     app.trust.changeSharing { it.without(pc.id) }
                     waitForMarker("restore")
-                    app.trust.changeSharing { Sharing(true, listOf(share.copy(access = mapOf(pc.id to true)))) }
+                    app.trust.changeSharing { Sharing(true, listOf(share.copy(access = mapOf(pc.id to !readOnly)))) }
                 }
                 withTimeout(900000) { app.trust.pcs.first { it.isEmpty() } }
             } finally {
